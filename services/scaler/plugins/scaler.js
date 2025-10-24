@@ -4,6 +4,13 @@ const fp = require('fastify-plugin')
 const { setTimeout } = require('timers/promises')
 
 async function plugin (app) {
+  const algorithmVersion = app.env.PLT_SCALER_ALGORITHM_VERSION
+
+  if (algorithmVersion !== 'v1') {
+    app.log.info({ algorithmVersion }, '[Scaler V1] Scaler V1 plugin skipped - algorithm version is not v1')
+    return
+  }
+
   let isServerClosed = false
   const periodicTriggerInterval = (Number(process.env.PLT_SCALER_PERIODIC_TRIGGER) || 60) * 1000
   let periodicTriggerController = null
@@ -18,11 +25,11 @@ async function plugin (app) {
     try {
       await setTimeout(periodicTriggerInterval, null, { signal })
       if (!signal.aborted) {
-        app.log.info('Executing periodic scaler trigger')
+        app.log.info('[Scaler V1] Executing periodic scaler V1 trigger')
         try {
           await app.scalerExecutor.checkScalingOnMetrics()
         } catch (err) {
-          app.log.error({ err }, 'Error during periodic trigger execution')
+          app.log.error({ err }, '[Scaler V1] Error during periodic trigger execution')
         }
         // Schedule next trigger
         scheduleTrigger()
@@ -51,7 +58,7 @@ async function plugin (app) {
     }
 
     periodicTriggerController = new AbortController()
-    app.log.info({ interval: periodicTriggerInterval }, 'Starting periodic scaler trigger')
+    app.log.info({ interval: periodicTriggerInterval }, '[Scaler V1] Starting periodic scaler V1 trigger')
 
     // Start the recursive scheduling
     scheduleTrigger()
