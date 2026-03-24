@@ -50,6 +50,7 @@ test('signal-scaler-executor should be registered correctly', async (t) => {
   assert.strictEqual(typeof app.signalScalerExecutor.executeScaling, 'function')
   assert.strictEqual(typeof app.signalScalerExecutor.initialize, 'function')
   assert.strictEqual(typeof app.signalScalerExecutor.onConnect, 'function')
+  assert.strictEqual(typeof app.signalScalerExecutor.onReady, 'function')
   assert.strictEqual(typeof app.signalScalerExecutor.onDisconnect, 'function')
   assert.ok(app.signalScalerExecutor.predictor, 'predictor should be available')
 })
@@ -96,7 +97,7 @@ test('initialize should set up application state', async (t) => {
   await app.signalScalerExecutor.initialize()
 })
 
-test('onConnect and onDisconnect should manage instance lifecycle', async (t) => {
+test('onReady, onConnect and onDisconnect should manage instance lifecycle', async (t) => {
   const app = await buildServer(t, { PLT_SCALER_ALGORITHM_VERSION: 'v2' })
 
   const applicationId = randomUUID()
@@ -114,11 +115,17 @@ test('onConnect and onDisconnect should manage instance lifecycle', async (t) =>
 
   const controllerId = controllerData.k8SControllerId
 
-  // onConnect should not throw
-  await app.signalScalerExecutor.onConnect(applicationId, controllerId, deploymentId, podId, runtimeId, timestamp)
+  // onConnect before ready should not throw (instance doesn't exist yet, no-op)
+  await app.signalScalerExecutor.onConnect(applicationId, controllerId, runtimeId, timestamp)
+
+  // onReady should register the instance
+  await app.signalScalerExecutor.onReady(applicationId, controllerId, deploymentId, podId, runtimeId, timestamp)
 
   // onDisconnect should not throw
   await app.signalScalerExecutor.onDisconnect(applicationId, controllerId, runtimeId, timestamp + 1000)
+
+  // onConnect after disconnect should reactivate (not throw)
+  await app.signalScalerExecutor.onConnect(applicationId, controllerId, runtimeId, timestamp + 2000)
 })
 
 test('processSignals should store metrics and return alerts', async (t) => {
@@ -139,7 +146,7 @@ test('processSignals should store metrics and return alerts', async (t) => {
   })
 
   await app.signalScalerExecutor.initialize()
-  await app.signalScalerExecutor.onConnect(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+  await app.signalScalerExecutor.onReady(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
 
   // Create metrics samples with high ELU to trigger alert
   const serviceId = 'test-service'
@@ -194,7 +201,7 @@ test('processSignals should not create alerts when metrics are below threshold',
   })
 
   await app.signalScalerExecutor.initialize()
-  await app.signalScalerExecutor.onConnect(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+  await app.signalScalerExecutor.onReady(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
 
   // Create metrics samples with low ELU (below threshold)
   const serviceId = 'test-service'
@@ -256,7 +263,7 @@ test('processSignals should handle multiple services', async (t) => {
   })
 
   await app.signalScalerExecutor.initialize()
-  await app.signalScalerExecutor.onConnect(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+  await app.signalScalerExecutor.onReady(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
 
   // Create metrics for multiple services
   const signals = {
@@ -309,7 +316,7 @@ test('concurrent processSignals calls should be handled correctly', async (t) =>
   })
 
   await app.signalScalerExecutor.initialize()
-  await app.signalScalerExecutor.onConnect(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+  await app.signalScalerExecutor.onReady(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
 
   // Create two different metric batches
   const signals1 = {
@@ -374,7 +381,7 @@ test('processSignals should not scale when controller has scalingDisabled', asyn
   })
 
   await app.signalScalerExecutor.initialize()
-  await app.signalScalerExecutor.onConnect(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+  await app.signalScalerExecutor.onReady(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
 
   const signals = {
     'service-1': createMetricsSamples(5, 0.9, 100)
@@ -420,7 +427,7 @@ test('non-leader should not trigger scaling but should forward to leader', async
   })
 
   await app.signalScalerExecutor.initialize()
-  await app.signalScalerExecutor.onConnect(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+  await app.signalScalerExecutor.onReady(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
 
   const signals = {
     'service-1': createMetricsSamples(5, 0.9, 100)
