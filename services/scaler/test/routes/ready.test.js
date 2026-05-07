@@ -5,7 +5,7 @@ const { randomUUID } = require('node:crypto')
 const assert = require('node:assert/strict')
 const {
   buildServer,
-  generateK8sHeader,
+  generateMachineHeaders,
   startMachinist
 } = require('../helper')
 
@@ -45,11 +45,11 @@ test('POST /ready should register instance with v2 algorithm', async (t) => {
       applicationId,
       deploymentId,
       namespace,
-      podId
+      machineId: podId
     })
   })
 
-  server.getInstanceByPodId = async (pid, ns) => {
+  server.getInstanceByMachineId = async (pid, ns) => {
     if (pid === podId) {
       return { applicationId, deploymentId, podId, namespace, status: 'running' }
     }
@@ -63,7 +63,7 @@ test('POST /ready should register instance with v2 algorithm', async (t) => {
     url: '/ready',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(podId, namespace)
+      ...generateMachineHeaders(podId, namespace)
     },
     body: JSON.stringify({
       applicationId,
@@ -95,7 +95,7 @@ test('POST /ready should reject when algorithm version is not v2', async (t) => 
     url: '/ready',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(podId, namespace)
+      ...generateMachineHeaders(podId, namespace)
     },
     body: JSON.stringify({
       applicationId: randomUUID(),
@@ -137,7 +137,7 @@ test('POST /ready should require k8s context', async (t) => {
 
   const body = JSON.parse(response.body)
   assert.ok(body.message)
-  assert.ok(body.message.includes('Missing k8s context'))
+  assert.ok(body.message.includes('Missing machine context'))
 })
 
 test('POST /ready should validate required fields', async (t) => {
@@ -157,7 +157,7 @@ test('POST /ready should validate required fields', async (t) => {
     url: '/ready',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(podId, namespace)
+      ...generateMachineHeaders(podId, namespace)
     },
     body: JSON.stringify({
       applicationId: randomUUID()

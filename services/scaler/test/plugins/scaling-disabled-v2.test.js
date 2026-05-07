@@ -5,7 +5,7 @@ const { randomUUID } = require('node:crypto')
 const assert = require('node:assert/strict')
 const {
   buildServer,
-  generateK8sHeader,
+  generateMachineHeaders,
   startMachinist
 } = require('../helper')
 
@@ -41,7 +41,7 @@ test('POST /signals returns empty alerts and creates no side effects when scalin
     url: '/signals',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(podId, namespace)
+      ...generateMachineHeaders(podId, namespace)
     },
     body: JSON.stringify({
       applicationId,

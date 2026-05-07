@@ -7,7 +7,7 @@ const { MockAgent, setGlobalDispatcher, getGlobalDispatcher } = require('undici'
 const { setTimeout: sleep } = require('node:timers/promises')
 const {
   buildServer,
-  generateK8sHeader,
+  generateMachineHeaders,
   startMachinist,
   cleanValkeyData
 } = require('../helper')
@@ -66,7 +66,7 @@ beforeEach(async (t) => {
 })
 
 function mockGetInstanceByPodId (server, instances) {
-  server.getInstanceByPodId = async (podId, namespace) => {
+  server.getInstanceByMachineId = async (podId, namespace) => {
     return instances[podId] || null
   }
 }
@@ -111,11 +111,11 @@ test('E2E: signal processing should return alerts for high ELU', async (t) => {
       applicationId,
       deploymentId,
       namespace,
-      podId
+      machineId: podId
     })
   })
 
-  // Mock getInstanceByPodId to return the instance
+  // Mock getInstanceByMachineId to return the instance
   mockGetInstanceByPodId(server, {
     [podId]: { applicationId, deploymentId, podId, namespace, status: 'running' }
   })
@@ -142,7 +142,7 @@ test('E2E: signal processing should return alerts for high ELU', async (t) => {
     url: '/signals',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(podId, namespace)
+      ...generateMachineHeaders(podId, namespace)
     },
     body: JSON.stringify({
       applicationId,
@@ -211,11 +211,11 @@ test('E2E: signal processing should not create alerts for low metrics', async (t
       applicationId,
       deploymentId,
       namespace,
-      podId
+      machineId: podId
     })
   })
 
-  // Mock getInstanceByPodId
+  // Mock getInstanceByMachineId
   mockGetInstanceByPodId(server, {
     [podId]: { applicationId, deploymentId, podId, namespace, status: 'running' }
   })
@@ -233,7 +233,7 @@ test('E2E: signal processing should not create alerts for low metrics', async (t
     url: '/signals',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(podId, namespace)
+      ...generateMachineHeaders(podId, namespace)
     },
     body: JSON.stringify({
       applicationId,
@@ -300,7 +300,7 @@ test('E2E: multiple pods sending signals should be handled independently', async
       applicationId,
       deploymentId,
       namespace,
-      podId: pod1Id
+      machineId: pod1Id
     })
   })
 
@@ -312,14 +312,14 @@ test('E2E: multiple pods sending signals should be handled independently', async
       applicationId,
       deploymentId,
       namespace,
-      podId: pod2Id
+      machineId: pod2Id
     })
   })
 
-  // Mock getInstanceByPodId for both pods
+  // Mock getInstanceByMachineId for both pods
   mockGetInstanceByPodId(server, {
-    [pod1Id]: { applicationId, deploymentId, podId: pod1Id, namespace, status: 'running' },
-    [pod2Id]: { applicationId, deploymentId, podId: pod2Id, namespace, status: 'running' }
+    [pod1Id]: { applicationId, deploymentId, machineId: pod1Id, namespace, status: 'running' },
+    [pod2Id]: { applicationId, deploymentId, machineId: pod2Id, namespace, status: 'running' }
   })
 
   await server.signalScalerExecutor.initialize()
@@ -341,7 +341,7 @@ test('E2E: multiple pods sending signals should be handled independently', async
     url: '/signals',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(pod1Id, namespace)
+      ...generateMachineHeaders(pod1Id, namespace)
     },
     body: JSON.stringify({
       applicationId,
@@ -355,7 +355,7 @@ test('E2E: multiple pods sending signals should be handled independently', async
     url: '/signals',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(pod2Id, namespace)
+      ...generateMachineHeaders(pod2Id, namespace)
     },
     body: JSON.stringify({
       applicationId,
@@ -414,11 +414,11 @@ test('E2E: multiple services in a single request', async (t) => {
       applicationId,
       deploymentId,
       namespace,
-      podId
+      machineId: podId
     })
   })
 
-  // Mock getInstanceByPodId
+  // Mock getInstanceByMachineId
   mockGetInstanceByPodId(server, {
     [podId]: { applicationId, deploymentId, podId, namespace, status: 'running' }
   })
@@ -438,7 +438,7 @@ test('E2E: multiple services in a single request', async (t) => {
     url: '/signals',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(podId, namespace)
+      ...generateMachineHeaders(podId, namespace)
     },
     body: JSON.stringify({
       applicationId,
@@ -503,7 +503,7 @@ test('E2E: checkScalingOnSignals processes scaling decision', async (t) => {
       applicationId,
       deploymentId,
       namespace,
-      podId
+      machineId: podId
     })
   })
 
@@ -515,7 +515,7 @@ test('E2E: checkScalingOnSignals processes scaling decision', async (t) => {
     }
   })
 
-  // Mock getInstanceByPodId
+  // Mock getInstanceByMachineId
   mockGetInstanceByPodId(server, {
     [podId]: { applicationId, deploymentId, podId, namespace, status: 'running' }
   })
@@ -533,7 +533,7 @@ test('E2E: checkScalingOnSignals processes scaling decision', async (t) => {
     url: '/signals',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(podId, namespace)
+      ...generateMachineHeaders(podId, namespace)
     },
     body: JSON.stringify({
       applicationId,
@@ -587,7 +587,7 @@ test('E2E: scaling respects min/max pod constraints', async (t) => {
       applicationId,
       deploymentId,
       namespace,
-      podId
+      machineId: podId
     })
   })
 
@@ -647,7 +647,7 @@ test('E2E: leader election works correctly', async (t) => {
       applicationId,
       deploymentId,
       namespace,
-      podId
+      machineId: podId
     })
   })
 
@@ -682,7 +682,7 @@ test('E2E: API returns error for non-v2 algorithm version', async (t) => {
     url: '/signals',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(podId, namespace)
+      ...generateMachineHeaders(podId, namespace)
     },
     body: JSON.stringify({
       applicationId,
@@ -737,11 +737,11 @@ test('E2E: concurrent signal processing from same pod', async (t) => {
       applicationId,
       deploymentId,
       namespace,
-      podId
+      machineId: podId
     })
   })
 
-  // Mock getInstanceByPodId
+  // Mock getInstanceByMachineId
   mockGetInstanceByPodId(server, {
     [podId]: { applicationId, deploymentId, podId, namespace, status: 'running' }
   })
@@ -759,7 +759,7 @@ test('E2E: concurrent signal processing from same pod', async (t) => {
       url: '/signals',
       headers: {
         'content-type': 'application/json',
-        'x-k8s': generateK8sHeader(podId, namespace)
+        ...generateMachineHeaders(podId, namespace)
       },
       body: JSON.stringify({
         applicationId,
@@ -772,7 +772,7 @@ test('E2E: concurrent signal processing from same pod', async (t) => {
       url: '/signals',
       headers: {
         'content-type': 'application/json',
-        'x-k8s': generateK8sHeader(podId, namespace)
+        ...generateMachineHeaders(podId, namespace)
       },
       body: JSON.stringify({
         applicationId,
@@ -832,11 +832,11 @@ test('E2E: heap threshold alerts work correctly', async (t) => {
       applicationId,
       deploymentId,
       namespace,
-      podId
+      machineId: podId
     })
   })
 
-  // Mock getInstanceByPodId
+  // Mock getInstanceByMachineId
   mockGetInstanceByPodId(server, {
     [podId]: { applicationId, deploymentId, podId, namespace, status: 'running' }
   })
@@ -854,7 +854,7 @@ test('E2E: heap threshold alerts work correctly', async (t) => {
     url: '/signals',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(podId, namespace)
+      ...generateMachineHeaders(podId, namespace)
     },
     body: JSON.stringify({
       applicationId,

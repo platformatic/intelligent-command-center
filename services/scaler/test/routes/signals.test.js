@@ -5,7 +5,7 @@ const { randomUUID } = require('node:crypto')
 const assert = require('node:assert/strict')
 const {
   buildServer,
-  generateK8sHeader,
+  generateMachineHeaders,
   startMachinist
 } = require('../helper')
 
@@ -49,12 +49,12 @@ test('POST /signals should process signals with v2 algorithm', async (t) => {
       applicationId,
       deploymentId,
       namespace,
-      podId
+      machineId: podId
     })
   })
 
-  // Mock getInstanceByPodId
-  server.getInstanceByPodId = async (pid, ns) => {
+  // Mock getInstanceByMachineId
+  server.getInstanceByMachineId = async (pid, ns) => {
     if (pid === podId) {
       return { applicationId, deploymentId, podId, namespace, status: 'running' }
     }
@@ -73,7 +73,7 @@ test('POST /signals should process signals with v2 algorithm', async (t) => {
     url: '/signals',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(podId, namespace)
+      ...generateMachineHeaders(podId, namespace)
     },
     body: JSON.stringify({
       applicationId,
@@ -137,7 +137,7 @@ test('POST /signals should reject when algorithm version is not v2', async (t) =
     url: '/signals',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(podId, namespace)
+      ...generateMachineHeaders(podId, namespace)
     },
     body: JSON.stringify({
       applicationId,
@@ -209,7 +209,7 @@ test('POST /signals should require k8s context', async (t) => {
 
   const body = JSON.parse(response.body)
   assert.ok(body.message)
-  assert.ok(body.message.includes('Missing k8s context'))
+  assert.ok(body.message.includes('Missing machine context'))
 })
 
 test('POST /signals should validate request body', async (t) => {
@@ -229,7 +229,7 @@ test('POST /signals should validate request body', async (t) => {
     url: '/signals',
     headers: {
       'content-type': 'application/json',
-      'x-k8s': generateK8sHeader(podId, namespace)
+      ...generateMachineHeaders(podId, namespace)
     },
     body: JSON.stringify({
       applicationId: randomUUID()

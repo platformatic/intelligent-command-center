@@ -10,10 +10,9 @@ function createTestController (applicationId, replicas = 2) {
   return {
     applicationId,
     deploymentId,
-    k8SControllerId: 'test-controller-' + Date.now(),
+    controllerId: 'test-controller-' + Date.now(),
     namespace: 'default',
-    apiVersion: 'apps/v1',
-    kind: 'Deployment',
+    providerMetadata: { kind: 'Deployment', apiVersion: 'apps/v1' },
     replicas
   }
 }
@@ -113,7 +112,7 @@ test('onReady, onConnect and onDisconnect should manage instance lifecycle', asy
     input: controllerData
   })
 
-  const controllerId = controllerData.k8SControllerId
+  const controllerId = controllerData.controllerId
 
   // onConnect before ready should not throw (instance doesn't exist yet, no-op)
   await app.signalScalerExecutor.onConnect(applicationId, controllerId, runtimeId, timestamp)
@@ -146,7 +145,7 @@ test('processSignals should store metrics and return alerts', async (t) => {
   })
 
   await app.signalScalerExecutor.initialize()
-  await app.signalScalerExecutor.onReady(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+  await app.signalScalerExecutor.onReady(applicationId, controllerData.controllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
 
   // Create metrics samples with high ELU to trigger alert
   const serviceId = 'test-service'
@@ -158,7 +157,7 @@ test('processSignals should store metrics and return alerts', async (t) => {
 
   const result = await app.signalScalerExecutor.processSignals({
     applicationId,
-    controllerId: controllerData.k8SControllerId,
+    controllerId: controllerData.controllerId,
     podId,
     runtimeId,
     deploymentId,
@@ -201,7 +200,7 @@ test('processSignals should not create alerts when metrics are below threshold',
   })
 
   await app.signalScalerExecutor.initialize()
-  await app.signalScalerExecutor.onReady(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+  await app.signalScalerExecutor.onReady(applicationId, controllerData.controllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
 
   // Create metrics samples with low ELU (below threshold)
   const serviceId = 'test-service'
@@ -213,7 +212,7 @@ test('processSignals should not create alerts when metrics are below threshold',
 
   const result = await app.signalScalerExecutor.processSignals({
     applicationId,
-    controllerId: controllerData.k8SControllerId,
+    controllerId: controllerData.controllerId,
     podId,
     runtimeId,
     deploymentId,
@@ -263,7 +262,7 @@ test('processSignals should handle multiple services', async (t) => {
   })
 
   await app.signalScalerExecutor.initialize()
-  await app.signalScalerExecutor.onReady(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+  await app.signalScalerExecutor.onReady(applicationId, controllerData.controllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
 
   // Create metrics for multiple services
   const signals = {
@@ -274,7 +273,7 @@ test('processSignals should handle multiple services', async (t) => {
 
   const result = await app.signalScalerExecutor.processSignals({
     applicationId,
-    controllerId: controllerData.k8SControllerId,
+    controllerId: controllerData.controllerId,
     podId,
     runtimeId,
     deploymentId,
@@ -316,7 +315,7 @@ test('concurrent processSignals calls should be handled correctly', async (t) =>
   })
 
   await app.signalScalerExecutor.initialize()
-  await app.signalScalerExecutor.onReady(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+  await app.signalScalerExecutor.onReady(applicationId, controllerData.controllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
 
   // Create two different metric batches
   const signals1 = {
@@ -331,7 +330,7 @@ test('concurrent processSignals calls should be handled correctly', async (t) =>
   const results = await Promise.all([
     app.signalScalerExecutor.processSignals({
       applicationId,
-      controllerId: controllerData.k8SControllerId,
+      controllerId: controllerData.controllerId,
       podId,
       runtimeId,
       deploymentId,
@@ -340,7 +339,7 @@ test('concurrent processSignals calls should be handled correctly', async (t) =>
     }),
     app.signalScalerExecutor.processSignals({
       applicationId,
-      controllerId: controllerData.k8SControllerId,
+      controllerId: controllerData.controllerId,
       podId,
       runtimeId,
       deploymentId,
@@ -381,7 +380,7 @@ test('processSignals should not scale when controller has scalingDisabled', asyn
   })
 
   await app.signalScalerExecutor.initialize()
-  await app.signalScalerExecutor.onReady(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+  await app.signalScalerExecutor.onReady(applicationId, controllerData.controllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
 
   const signals = {
     'service-1': createMetricsSamples(5, 0.9, 100)
@@ -389,7 +388,7 @@ test('processSignals should not scale when controller has scalingDisabled', asyn
 
   await app.signalScalerExecutor.processSignals({
     applicationId,
-    controllerId: controllerData.k8SControllerId,
+    controllerId: controllerData.controllerId,
     podId,
     runtimeId,
     deploymentId,
@@ -427,7 +426,7 @@ test('non-leader should not trigger scaling but should forward to leader', async
   })
 
   await app.signalScalerExecutor.initialize()
-  await app.signalScalerExecutor.onReady(applicationId, controllerData.k8SControllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+  await app.signalScalerExecutor.onReady(applicationId, controllerData.controllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
 
   const signals = {
     'service-1': createMetricsSamples(5, 0.9, 100)
@@ -435,7 +434,7 @@ test('non-leader should not trigger scaling but should forward to leader', async
 
   const result = await app.signalScalerExecutor.processSignals({
     applicationId,
-    controllerId: controllerData.k8SControllerId,
+    controllerId: controllerData.controllerId,
     podId,
     runtimeId,
     deploymentId,

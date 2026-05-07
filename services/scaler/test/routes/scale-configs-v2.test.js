@@ -34,7 +34,7 @@ test('should update load predictor Valkey cache when saving scale config (v2)', 
       method: 'POST',
       url: '/controllers',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ applicationId, deploymentId, namespace, podId })
+      body: JSON.stringify({ applicationId, deploymentId, namespace, machineId: podId })
     })
     assert.strictEqual(statusCode, 200)
   }
