@@ -9,15 +9,17 @@ const {
   startMachinist
 } = require('../helper')
 
-test('POST /signals returns empty alerts and creates no side effects when scaling is disabled', async (t) => {
+test('POST /signals processes signals but writes no scaling side effects when PLT_SCALER_SCALING_DISABLED is set', async (t) => {
   const applicationId = randomUUID()
+  const deploymentId = randomUUID()
   const podId = 'test-pod-disabled-v2'
   const namespace = 'platformatic'
+  const controllerId = 'test-controller'
   const runtimeId = randomUUID()
 
   await startMachinist(t, {
     getPodController: () => ({
-      name: 'test-controller',
+      name: controllerId,
       namespace,
       kind: 'Deployment',
       apiVersion: 'apps/v1',
@@ -30,9 +32,31 @@ test('POST /signals returns empty alerts and creates no side effects when scalin
     PLT_SCALER_SCALING_DISABLED: true
   })
 
+  // Mock as leader so signals scheduling fires
+  server.isScalerLeader = () => true
+
   t.after(async () => {
     await server.close()
   })
+
+  // Mock instance + controller lookups so processSignals can route the signal.
+  // We deliberately do NOT hit POST /controllers — that route creates a
+  // "controller registered" scaleEvent as a side effect, which would defeat
+  // the "no scaleEvents" assertion below.
+  server.getInstanceByMachineId = async (pid) => {
+    if (pid === podId) {
+      return { applicationId, deploymentId, podId, namespace, status: 'running' }
+    }
+    return null
+  }
+  server.getControllerByDeploymentId = async (appId, depId) => {
+    if (appId === applicationId && depId === deploymentId) {
+      return { id: randomUUID(), applicationId, controllerId, deploymentId, namespace, replicas: 3, scalingDisabled: false }
+    }
+    return null
+  }
+
+  await server.signalScalerExecutor.initialize()
 
   const now = Date.now()
 
@@ -78,6 +102,8 @@ test('POST /signals returns empty alerts and creates no side effects when scalin
     })
   })
 
+  // Signals are accepted (route no longer short-circuits) but produce no
+  // scaling action, no DB writes for scaleEvents, and no alerts in DB.
   assert.strictEqual(response.statusCode, 200)
   const body = JSON.parse(response.body)
   assert.deepStrictEqual(body, { alerts: [] })
