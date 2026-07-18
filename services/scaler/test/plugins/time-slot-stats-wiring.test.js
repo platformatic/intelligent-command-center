@@ -26,7 +26,7 @@ function createMetricsSamples (count, eluValue, heapValue, eluThreshold = 0.75, 
   }
 }
 
-test('Scaler v2 processing run records an unclamped target into the time-slot bucket', async (t) => {
+test('Scaler v2 processing run records both the unclamped and actual pod counts into the time-slot bucket', async (t) => {
   await cleanValkeyData()
 
   const applicationId = randomUUID()
@@ -83,6 +83,7 @@ test('Scaler v2 processing run records an unclamped target into the time-slot bu
 
   const bucket = await server.store.readBucket(applicationId)
   assert.ok(bucket, 'time-slot bucket should exist after a processing run')
-  assert.ok(bucket.targets.length >= 1, 'should have recorded at least one unclamped target')
-  assert.ok(bucket.targets.every((s) => s.value > 0), 'recorded targets should be positive')
+  assert.ok(bucket.targets.length >= 1, 'should have recorded at least one target')
+  assert.ok(bucket.targets.every((s) => s.unclamped > 0), 'recorded unclamped targets should be positive')
+  assert.ok(bucket.targets.every((s) => Number.isFinite(s.actual)), 'recorded actual pod counts should be finite numbers')
 })
