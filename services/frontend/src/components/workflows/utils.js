@@ -100,7 +100,7 @@ function tryDecodeBase64Devalue (str) {
 }
 
 // Fields that contain base64-encoded SDK data in event payloads
-const BINARY_FIELDS = new Set(['result', 'output', 'input', 'payload', 'metadata'])
+const BINARY_FIELDS = new Set(['result', 'output', 'input', 'payload', 'metadata', 'error'])
 
 // Recursively decode base64/devalue fields in event data for display
 export function decodeEventData (data) {
