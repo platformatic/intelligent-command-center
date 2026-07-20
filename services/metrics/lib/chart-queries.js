@@ -2,8 +2,18 @@
 
 const serviceIdFilter = (serviceId) => serviceId ? `, serviceId="${serviceId}"` : ''
 
-const createRSSMemoryPodChartQuery = (podId, serviceId = null) =>
-  `process_resident_memory_bytes{instanceId="${podId}"${serviceIdFilter(serviceId)}}`
+// Services running as separate OS processes have their own labeled RSS series;
+// worker-thread services do not (runtime-wide unlabeled series only, see
+// platformatic#3332). max() on both branches makes their label sets equal ({})
+// so `or` returns exactly one series.
+const createRSSMemoryPodChartQuery = (podId, serviceId = null) => {
+  const podWide = `max(process_resident_memory_bytes{instanceId="${podId}"})`
+  if (!serviceId) return podWide
+
+  const perService =
+    `max(process_resident_memory_bytes{instanceId="${podId}"${serviceIdFilter(serviceId)}})`
+  return `${perService} or ${podWide}`
+}
 
 const createTotalHEAPMemoryPodChartQuery = (podId, serviceId = null) => {
   if (!serviceId) {
