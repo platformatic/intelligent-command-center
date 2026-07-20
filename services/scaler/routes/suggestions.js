@@ -12,7 +12,9 @@ const suggestion = {
     slotOfDay: { type: 'integer' },
     scopeKeys: { type: 'array', items: { type: 'string' } },
     status: { type: 'string' }, // suggested | active | cancelled | expired
-    value: { type: 'integer' }, // the floor
+    value: { type: 'integer' }, // the floor, clamped into the hard pod window at generation
+    unclampedValue: { type: ['integer', 'null'] }, // the raw algorithm output the value was clamped from
+    clamped: { type: 'boolean' }, // derived marker, present (true) only when the clamp changed the value
     details: {
       type: 'object',
       properties: {

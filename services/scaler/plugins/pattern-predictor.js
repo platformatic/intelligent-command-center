@@ -38,7 +38,10 @@ module.exports = fp(async function (app) {
   const dayMidnightOf = (t) => Math.floor(new Date(t).getTime() / MS_PER_DAY) * MS_PER_DAY
 
   app.decorate('updatePredictions', async (applicationId) => {
-    const lastSlotEnd = await fetchLastSlotEnd(applicationId)
+    const [lastSlotEnd, scaleConfig] = await Promise.all([
+      fetchLastSlotEnd(applicationId),
+      app.getScaleConfig(applicationId)
+    ])
     if (lastSlotEnd == null) return 0
 
     const horizonEnd = lastSlotEnd + predictionDays * MS_PER_DAY
@@ -90,6 +93,18 @@ module.exports = fp(async function (app) {
       }))
     }
 
+    // Candidates are stored CLAMPED into the app's hard pod window, with the raw algorithm output
+    // kept alongside — a floor outside the window could never take effect (getScalingLimits clamps
+    // soft to hard), so offering one would mislead. Both sides clamp; max is applied last so it wins,
+    // matching getScalingLimits. A hard-limit change re-runs this generation (see saveScaleConfig),
+    // which refreshes only status='suggested' rows: an accepted suggestion is a frozen snapshot of
+    // the floor the user actually approved, and keeps its old clamp until cancelled and re-accepted.
+    for (const s of suggestions) {
+      s.unclampedValue = s.value
+      if (scaleConfig?.minPods != null && s.value < scaleConfig.minPods) s.value = scaleConfig.minPods
+      if (scaleConfig?.maxPods != null && s.value > scaleConfig.maxPods) s.value = scaleConfig.maxPods
+    }
+
     // Color the freshly written forecasts on the same history-derived bands as the time windows.
     if (written > 0) await app.updateWindowCategories(applicationId)
 
@@ -126,11 +141,11 @@ module.exports = fp(async function (app) {
         const chunk = suggestions.slice(i, i + 200)
         const values = sql.join(chunk.map((s) => sql`(
           ${suggestionCandidateId(s.identity)}, ${s.identity}, ${applicationId}, ${s.slotOfDay},
-          ${s.scopeKeys}, 'suggested', ${s.value},
+          ${s.scopeKeys}, 'suggested', ${s.value}, ${s.unclampedValue},
           ${JSON.stringify(s.details)}, ${JSON.stringify(s.distribution)})`), sql`, `)
         await tx.query(sql`
           INSERT INTO suggestions
-            (id, identity, application_id, slot_of_day, scope_keys, status, value, details, distribution)
+            (id, identity, application_id, slot_of_day, scope_keys, status, value, unclamped_value, details, distribution)
           VALUES ${values}`)
       }
     })
@@ -215,5 +230,5 @@ module.exports = fp(async function (app) {
   }
 }, {
   name: 'pattern-predictor',
-  dependencies: ['env', 'window-category']
+  dependencies: ['env', 'window-category', 'scale-config']
 })

@@ -49,7 +49,7 @@ module.exports = fp(async function (app) {
   // Everything EXCEPT `distribution` — that is the bulky per-day explainer and only goes out on
   // /details. Shipping it in the list would mean ~3 MB per dashboard load.
   const SUMMARY = ['id', 'identity', 'applicationId', 'slotOfDay', 'scopeKeys', 'status', 'value',
-    'details', 'until', 'acceptedAt', 'endedAt']
+    'unclampedValue', 'details', 'until', 'acceptedAt', 'endedAt']
 
   // The open suggestions for an app — candidates and accepted together, distinguished by `status`.
   //
@@ -68,7 +68,13 @@ module.exports = fp(async function (app) {
       limit: 1000
     })
     const accepted = new Set(rows.filter((r) => r.status === 'active').map((r) => r.identity))
-    return rows.filter((r) => r.status === 'active' || !accepted.has(r.identity))
+    const visible = rows.filter((r) => r.status === 'active' || !accepted.has(r.identity))
+    // `value` is stored already clamped (see pattern-predictor's generation); the marker is derived,
+    // so a legacy row with no recorded raw value simply never claims to be clamped.
+    for (const r of visible) {
+      if (r.unclampedValue != null && r.unclampedValue !== r.value) r.clamped = true
+    }
+    return visible
   })
 
   // Accept COPIES the candidate into a new 'active' row and LEAVES THE CANDIDATE IN PLACE.
@@ -102,6 +108,7 @@ module.exports = fp(async function (app) {
         slotOfDay: candidate.slotOfDay,
         scopeKeys: candidate.scopeKeys,
         value: candidate.value,
+        unclampedValue: candidate.unclampedValue,
         // The entity reads JSONB back as objects; save() does not re-serialize them.
         details: JSON.stringify(candidate.details),
         distribution: JSON.stringify(candidate.distribution ?? []),
