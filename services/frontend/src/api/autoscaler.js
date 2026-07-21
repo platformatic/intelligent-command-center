@@ -126,20 +126,17 @@ export async function getPodSignals (applicationId, podId) {
   }
 }
 
-// Only what the calendar actually draws. Without `fields` these auto-generated entity routes return
-// every column (slotEnd, slotOfDay, localSlotOfDay, applicationId, createdAt, …) — 1000 rows apiece,
-// twice, on every planner load.
+// Planner reads — one custom route per concern (so ranges can be fetched/preloaded
+// independently, e.g. pulling older history when scrolling back). They replace the raw entity
+// fetches (timeWindowStats / timeWindowPredictions / applicationPatternConfigs), which were
+// capped at db.limit.max, unordered, and leaked the percentile filter client-side.
+
 export async function getPlannerHistory (appId, from, to) {
   try {
     const query = new URLSearchParams()
-    // `category` is derived from actualPods; `pods` (unclamped) is kept only to distinguish a
-    // history row from a prediction row in groupTimeWindowStats. The calendar shows actualPods.
-    query.set('fields', 'id,slotStart,pods,actualPods,category')
-    query.set('where.applicationId.eq', appId)
-    query.set('where.slotStart.gte', from)
-    query.set('where.slotStart.lte', to)
-    query.set('limit', 1000)
-    const result = await callApi('scaler', `/timeWindowStats?${query.toString()}`)
+    query.set('from', from)
+    query.set('to', to)
+    const result = await callApi('scaler', `/applications/${appId}/planner/history?${query.toString()}`)
     return Array.isArray(result) ? result : []
   } catch {
     return []
@@ -149,25 +146,33 @@ export async function getPlannerHistory (appId, from, to) {
 export async function getPlannerPredictions (appId, from, to) {
   try {
     const query = new URLSearchParams()
-    query.set('fields', 'id,slotStart,predictedPods,category')
-    query.set('where.applicationId.eq', appId)
-    query.set('where.slotStart.gte', from)
-    query.set('where.slotStart.lte', to)
-    // p50 (median) — predictions include multiple percentiles per slot
-    query.set('where.percentile.eq', 'p50')
-    query.set('limit', 1000)
-    const result = await callApi('scaler', `/timeWindowPredictions?${query.toString()}`)
+    query.set('from', from)
+    query.set('to', to)
+    const result = await callApi('scaler', `/applications/${appId}/planner/predictions?${query.toString()}`)
     return Array.isArray(result) ? result : []
   } catch {
     return []
   }
 }
 
+// The planner's static context: cluster timezone, window size, category legend.
+export async function getPlannerConfig (appId) {
+  try {
+    return await callApi('scaler', `/applications/${appId}/planner/config`)
+  } catch {
+    return null
+  }
+}
+
 // Floor suggestions — candidates AND accepted ones in one list, told apart by `status`
 // ('suggested' | 'active'). Never carries the bulky per-day `distribution`; see getSuggestionDetails.
+// The browser's timezone rides along so the SERVER can render the viewer-local "when" strings
+// (details.whenLocal) — all calendar/offset rules stay server-side.
 export async function getSuggestions (appId) {
   try {
-    const result = await callApi('scaler', `/applications/${appId}/suggestions`)
+    const query = new URLSearchParams()
+    query.set('tz', Intl.DateTimeFormat().resolvedOptions().timeZone)
+    const result = await callApi('scaler', `/applications/${appId}/suggestions?${query.toString()}`)
     return Array.isArray(result) ? result : []
   } catch {
     return []
@@ -262,17 +267,6 @@ export async function getMetricSnapshots (eventId) {
 export async function getPodsHealth (appId) {
   try {
     return await callApi('scaler', `/api/v2/application/${appId}/pods/health`)
-  } catch {
-    return null
-  }
-}
-
-export async function getApplicationPatternConfigs (appId) {
-  try {
-    const query = new URLSearchParams()
-    query.set('where.applicationId.eq', appId)
-    const result = await callApi('scaler', `/applicationPatternConfigs?${query.toString()}`)
-    return Array.isArray(result) ? result[0] : null
   } catch {
     return null
   }

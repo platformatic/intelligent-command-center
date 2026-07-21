@@ -1,9 +1,10 @@
 'use strict'
 
 const fp = require('fastify-plugin')
+const { IANAZone } = require('luxon')
 
-// A suggestion as the frontend sees it. `scopeKeys` travels as an OPAQUE identity token — the client
-// echoes it back but never interprets it; the calendar rules stay on the server.
+// A suggestion as the frontend sees it. `scopeKeys` travels as an OPAQUE identity token — the
+// client echoes it back but never interprets it; the calendar rules stay on the server.
 const suggestion = {
   type: 'object',
   properties: {
@@ -13,12 +14,22 @@ const suggestion = {
     scopeKeys: { type: 'array', items: { type: 'string' } },
     status: { type: 'string' }, // suggested | active | cancelled | expired
     value: { type: 'integer' }, // the floor, clamped into the hard pod window at generation
-    unclampedValue: { type: ['integer', 'null'] }, // the raw algorithm output the value was clamped from
-    clamped: { type: 'boolean' }, // derived marker, present (true) only when the clamp changed the value
+    // the raw algorithm output the value was clamped from
+    unclampedValue: { type: ['integer', 'null'] },
+    // derived marker, present (true) only when the clamp changed the value
+    clamped: { type: 'boolean' },
     details: {
       type: 'object',
       properties: {
+        // The card title ("Every Monday · 5–6 PM") — rendered server-side at generation; the
+        // client shows it verbatim and never parses `when`.
+        title: { type: 'string' },
         when: { type: 'string' },
+        // The finished viewer-local row ("↳ your time: …"), present only when the client passed
+        // ?tz= AND its clock differs from the cluster's. Computed server-side
+        // (lib/pattern-predictor/local-when.js) — the client renders it verbatim.
+        whenLocal: { type: 'string' },
+        anchorTimezone: { type: 'string' }, // provenance: the calendar the rule was generated in
         baseline: { type: 'integer' },
         confidence: { type: 'number' },
         effects: {
@@ -45,11 +56,20 @@ const suggestion = {
 module.exports = fp(async function (app) {
   if (app.env.PLT_SCALER_ALGORITHM_VERSION === 'v1') return
 
-  // Candidates and accepted suggestions in ONE list, told apart by `status`. Never carries the per-day
-  // distribution — that is the bulky part and only goes out on /details.
+  // Candidates and accepted suggestions in ONE list, told apart by `status`. Never carries the
+  // per-day distribution — that is the bulky part and only goes out on /details.
   app.get('/applications/:applicationId/suggestions', {
-    schema: { response: { 200: { type: 'array', items: suggestion } } },
-    handler: async (req) => app.listSuggestions(req.params.applicationId)
+    schema: {
+      querystring: {
+        type: 'object',
+        properties: { tz: { type: 'string' } } // viewer's IANA timezone; invalid values are ignored
+      },
+      response: { 200: { type: 'array', items: suggestion } }
+    },
+    handler: async (req) => {
+      const tz = req.query.tz && IANAZone.isValidZone(req.query.tz) ? req.query.tz : null
+      return app.listSuggestions(req.params.applicationId, tz)
+    }
   })
 
   // The drill-in: the slot ids to highlight (generated, not queried) + the per-day redistribution.
@@ -59,7 +79,8 @@ module.exports = fp(async function (app) {
         200: {
           type: 'object',
           properties: {
-            occurrences: { type: 'array', items: { type: 'string' } }, // slot row ids, past + future
+            // slot row ids, past + future
+            occurrences: { type: 'array', items: { type: 'string' } },
             distribution: {
               type: 'array',
               items: {
@@ -101,8 +122,8 @@ module.exports = fp(async function (app) {
     handler: async (req) => app.cancelSuggestion(req.params.id)
   })
 
-  // The floor actually in force per slot over the horizon, after most-specific-wins resolution across
-  // every accepted suggestion. Not derivable from any single suggestion.
+  // The floor actually in force per slot over the horizon, after most-specific-wins resolution
+  // across every accepted suggestion. Not derivable from any single suggestion.
   app.get('/applications/:applicationId/scheduled', {
     schema: {
       response: {

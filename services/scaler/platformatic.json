@@ -27,12 +27,24 @@
         {
           "method": "POST",
           "path": "/signals"
+        },
+        {
+          "method": "GET",
+          "path": "/timeWindowStats"
+        },
+        {
+          "method": "GET",
+          "path": "/timeWindowPredictions"
+        },
+        {
+          "method": "GET",
+          "path": "/applicationPatternConfigs"
         }
       ]
     },
     "limit": {
       "default": 100,
-      "max": 1000
+      "max": 5000
     }
   },
   "migrations": {

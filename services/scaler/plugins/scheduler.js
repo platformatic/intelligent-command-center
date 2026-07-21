@@ -1,6 +1,7 @@
 'use strict'
 
 const fp = require('fastify-plugin')
+const { DateTime } = require('luxon')
 const { setTimeout: sleep } = require('node:timers/promises')
 const { assertValidTickMinutes, nextBoundaryDelayMs } = require('../lib/scheduler/tick')
 const { validateScheduleInput } = require('../lib/scheduler/validate')
@@ -79,8 +80,8 @@ module.exports = fp(async function (app) {
 
   // ---- Reconcile (store wiring around the pure computeSoftLimits) ----
   // Merges two floor sources: manual schedules and accepted suggestions. MANUAL WINS — a suggestion
-  // only supplies minPods where no manual schedule sets one. Suggestions resolve LIVE (the suggestions
-  // plugin owns the set-inclusion resolver); the materialized horizon is UI-only.
+  // only supplies minPods where no manual schedule sets one. Suggestions resolve LIVE (the
+  // suggestions plugin owns the set-inclusion resolver); the materialized horizon is UI-only.
   app.decorate('reconcileScheduleApplication', async (applicationId, now, schedules) => {
     const all = schedules ?? await app.listSchedules(applicationId)
     const soft = await computeSoftLimits({ applicationId, schedules: all, now, resolver })
@@ -95,13 +96,18 @@ module.exports = fp(async function (app) {
     if (min == null && max == null) {
       await app.store.clearSoftLimits(applicationId)
     } else {
-      await app.store.saveSoftLimits(applicationId, { min, max, scheduleIds: soft?.scheduleIds ?? [] }, softLimitTtlSeconds)
+      await app.store.saveSoftLimits(
+        applicationId,
+        { min, max, scheduleIds: soft?.scheduleIds ?? [] },
+        softLimitTtlSeconds
+      )
     }
 
-    // Writing the floor is not enough — the algorithms only apply limits as a CLAMP on a decision they
-    // are already making, and v2 only decides when pods stream signals. An idle application would sit
-    // below a scheduled floor forever. So actuate it, exactly as saveScaleConfig does for hard limits.
-    // Idempotent: it only touches the controller when the replica count is outside the window.
+    // Writing the floor is not enough — the algorithms only apply limits as a CLAMP on a decision
+    // they are already making, and v2 only decides when pods stream signals. An idle application
+    // would sit below a scheduled floor forever. So actuate it, exactly as saveScaleConfig does for
+    // hard limits. Idempotent: it only touches the controller when the replica count is outside the
+    // window.
     await app.enforceScalingLimits(applicationId)
   })
 
@@ -114,7 +120,8 @@ module.exports = fp(async function (app) {
     }
     // Suggestion-only apps have no manual schedule row — include them so their floor is enforced.
     if (app.listSuggestionApps) {
-      for (const appId of await app.listSuggestionApps()) if (!byApp.has(appId)) byApp.set(appId, [])
+      for (const appId of
+        await app.listSuggestionApps()) if (!byApp.has(appId)) byApp.set(appId, [])
     }
     // Each application is independent (separate Valkey keys) → reconcile in parallel.
     await Promise.all([...byApp].map(async ([applicationId, schedules]) => {
@@ -126,17 +133,20 @@ module.exports = fp(async function (app) {
     }))
   })
 
-  // Once-per-UTC-day maintenance: flip expired suggestions, then roll the materialized horizon forward
-  // (it's anchored at build time, so it needs a daily rebuild as new days enter / old ones age out).
-  const MS_PER_DAY = 24 * 60 * 60 * 1000
+  // Once-per-CLUSTER-day maintenance: flip expired suggestions, then roll the materialized horizon
+  // forward (it's anchored at build time, so it needs a daily rebuild as new days enter / old ones
+  // age out). Keyed to the cluster day so the nightly regeneration runs right after the cluster's
+  // midnight — "today's slots are forecast before they happen" in the calendar the model uses.
   let lastMaintenanceDay = null
   app.decorate('maintainSuggestions', async (now) => {
-    const today = Math.floor(now / MS_PER_DAY)
+    const dt = DateTime.fromMillis(now, { zone: app.env.PLT_SCALER_TIME_SLOT_TIMEZONE })
+    const today = dt.year * 10000 + dt.month * 100 + dt.day
     if (today === lastMaintenanceDay) return
     lastMaintenanceDay = today
 
     // 1. The nightly run: re-model every slot and replace the candidate suggestions. Not done on
-    //    window close — a closing window only changes its own slot's series (see time-slot-stats.js).
+    //    window close — a closing window only changes its own slot's series (see
+    //    time-slot-stats.js).
     if (app.updateAllPredictions) {
       try {
         await app.updateAllPredictions()
