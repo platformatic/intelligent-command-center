@@ -138,6 +138,7 @@ export default function Workflows ({ appId: appIdProp, applicationId, services }
     return (
       <RunsTable
         runs={filteredRuns}
+        appId={appId}
         services={services}
         onSelectRun={setSelectedRun}
         page={page}

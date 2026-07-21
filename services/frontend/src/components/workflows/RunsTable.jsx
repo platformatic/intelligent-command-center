@@ -13,7 +13,7 @@ import styles from './RunsTable.module.css'
 import typographyStyles from '~/styles/Typography.module.css'
 import commonStyles from '~/styles/CommonStyles.module.css'
 
-export default function RunsTable ({ runs, services, onSelectRun, page, hasMore, onPageChange }) {
+export default function RunsTable ({ runs, appId, services, onSelectRun, page, hasMore, onPageChange }) {
   const columns = [
     { label: 'Run ID', key: 'runId' },
     { label: 'Application', key: 'applicationName' },
@@ -35,7 +35,9 @@ export default function RunsTable ({ runs, services, onSelectRun, page, hasMore,
       case 'duration':
         return formatDuration(run.startedAt, run.completedAt)
       case 'applicationName':
-        return formatApplicationName(run.workflowName, services)
+        // The runs are fetched per application, so prefer that over inferring
+        // it from the workflow name.
+        return appId || formatApplicationName(run.workflowName, services)
       case 'workflowName':
         return formatWorkflowName(run.workflowName) || '-'
       case 'deploymentId':
