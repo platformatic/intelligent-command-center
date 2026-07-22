@@ -60,6 +60,22 @@ module.exports = {
   SUGGESTION_ALREADY_ACCEPTED: createError(
     `${ERROR_PREFIX}_SUGGESTION_ALREADY_ACCEPTED`, 'Suggestion already accepted: "%s"', 409
   ),
+  SUGGESTION_INVALID_UNTIL: createError(
+    `${ERROR_PREFIX}_SUGGESTION_INVALID_UNTIL`,
+    'until must land on a time-window boundary, got "%s"', 400
+  ),
+  CUSTOM_SCHEDULE_INVALID_LIMITS: createError(
+    `${ERROR_PREFIX}_CUSTOM_SCHEDULE_INVALID_LIMITS`, 'Invalid custom schedule limits: %s', 400
+  ),
+  CUSTOM_SCHEDULE_INVALID_TIME: createError(
+    `${ERROR_PREFIX}_CUSTOM_SCHEDULE_INVALID_TIME`, 'Invalid custom schedule time: %s', 400
+  ),
+  CUSTOM_SCHEDULE_INVALID_TIMEZONE: createError(
+    `${ERROR_PREFIX}_CUSTOM_SCHEDULE_INVALID_TIMEZONE`, 'Invalid custom schedule timezone: "%s"', 400
+  ),
+  CUSTOM_SCHEDULE_INVALID_RRULE: createError(
+    `${ERROR_PREFIX}_CUSTOM_SCHEDULE_INVALID_RRULE`, 'Invalid custom schedule rrule: "%s"', 400
+  ),
   INVALID_TIME_SLOT: createError(
     `${ERROR_PREFIX}_INVALID_TIME_SLOT`,
     'PLT_SCALER_TIME_SLOT_MINUTES must be an integer that divides 60 evenly (1,2,3,4,5,6,10,12,15,20,30,60); got %s'

@@ -9,6 +9,7 @@ const suggestion = {
   type: 'object',
   properties: {
     id: { type: 'string' }, // the ROW
+    source: { type: 'string' }, // 'algorithm' (suggestion) | 'user' (custom schedule)
     identity: { type: 'string' }, // the PATTERN — shared by a candidate and its accepted row
     slotOfDay: { type: 'integer' },
     scopeKeys: { type: 'array', items: { type: 'string' } },
@@ -135,7 +136,8 @@ module.exports = fp(async function (app) {
               slotStart: { type: 'string' },
               slotEnd: { type: 'string' },
               slotOfDay: { type: 'integer' },
-              value: { type: 'integer' },
+              value: { type: 'integer' }, // the ENFORCED floor (clamped into hard limits)
+              unclampedValue: { type: 'integer' }, // resolver output pre-clamp, UI annotation
               suggestionId: { type: 'string' }
             }
           }

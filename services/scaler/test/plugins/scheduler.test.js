@@ -2,23 +2,13 @@
 
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { randomUUID } = require('node:crypto')
 const { buildServer } = require('../helper')
-const { DateTime } = require('luxon')
-
-const WEEKDAYS = {
-  dtstart: '2026-01-05T09:00:00',
-  dtend: '2026-01-05T17:00:00',
-  rrule: 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',
-  timezone: 'Europe/Berlin'
-}
 
 test('exposes scheduler decorators', async (t) => {
   const server = await buildServer(t)
   t.after(() => server.close())
   const methods = [
-    'createSchedule', 'getSchedule', 'listSchedules', 'updateSchedule', 'deleteSchedule',
-    'setScheduleLimitResolver', 'reconcileScheduleApplication', 'reconcileSchedules',
+    'reconcileScheduleApplication', 'reconcileSchedules', 'maintainSuggestions',
     'startScheduler', 'stopScheduler'
   ]
   for (const m of methods) {
@@ -26,45 +16,25 @@ test('exposes scheduler decorators', async (t) => {
   }
 })
 
-test('createSchedule persists; listSchedules returns it', async (t) => {
-  const server = await buildServer(t)
+test('maintenance day-gate advances only on success and retries with backoff', async (t) => {
+  const server = await buildServer(t, { PLT_SCALER_SCHEDULER_ENABLED: 'false' })
   t.after(() => server.close())
-  const appId = randomUUID()
-  const s = await server.createSchedule(appId, { ...WEEKDAYS, name: 'biz', minPods: 5 })
-  assert.ok(s.id)
-  assert.equal((await server.listSchedules(appId)).length, 1)
-})
 
-test('createSchedule rejects invalid input', async (t) => {
-  const server = await buildServer(t)
-  t.after(() => server.close())
-  const appId = randomUUID()
-  await assert.rejects(() => server.createSchedule(appId, { ...WEEKDAYS, rrule: 'BOGUS', minPods: 2 }))
-})
+  // maintainSuggestions runs whatever decorators exist; stub the first step to fail once.
+  let calls = 0
+  server.updateAllPredictions = async () => {
+    calls++
+    if (calls === 1) throw new Error('boom')
+  }
 
-test('reconcileScheduleApplication writes/clears soft limits', async (t) => {
-  const server = await buildServer(t)
-  t.after(() => server.close())
-  const appId = randomUUID()
-  await server.createSchedule(appId, { ...WEEKDAYS, minPods: 5, maxPods: 9 })
-
-  const activeNow = DateTime.fromISO('2026-01-06T10:00:00', { zone: 'Europe/Berlin' }).toMillis()
-  await server.reconcileScheduleApplication(appId, activeNow)
-  assert.deepEqual(await server.getScalingLimits(appId), { minPods: 5, maxPods: 9 })
-
-  const inactiveNow = DateTime.fromISO('2026-01-06T20:00:00', { zone: 'Europe/Berlin' }).toMillis()
-  await server.reconcileScheduleApplication(appId, inactiveNow)
-  assert.equal(await server.getScalingLimits(appId), null)
-})
-
-test('setScheduleLimitResolver overrides the default', async (t) => {
-  const server = await buildServer(t)
-  t.after(() => server.close())
-  const appId = randomUUID()
-  await server.createSchedule(appId, { ...WEEKDAYS, minPods: 5, maxPods: 9 })
-  server.setScheduleLimitResolver(async () => ({ minPods: 1, maxPods: 2 }))
-
-  const activeNow = DateTime.fromISO('2026-01-06T10:00:00', { zone: 'Europe/Berlin' }).toMillis()
-  await server.reconcileScheduleApplication(appId, activeNow)
-  assert.deepEqual(await server.getScalingLimits(appId), { minPods: 1, maxPods: 2 })
+  const T0 = Date.UTC(2027, 5, 15, 0, 1) // an arbitrary fixed day, 00:01
+  await server.maintainSuggestions(T0) // fails → gate NOT advanced
+  await server.maintainSuggestions(T0 + 1000) // inside backoff → skipped
+  assert.equal(calls, 1)
+  await server.maintainSuggestions(T0 + 61_000) // past the first 60s backoff → retried, succeeds
+  assert.equal(calls, 2)
+  await server.maintainSuggestions(T0 + 62_000) // success recorded for today → skipped
+  assert.equal(calls, 2)
+  await server.maintainSuggestions(T0 + 24 * 60 * 60 * 1000) // next day → runs again
+  assert.equal(calls, 3)
 })

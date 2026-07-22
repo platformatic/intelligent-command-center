@@ -95,13 +95,19 @@ module.exports = fp(async function (app) {
     }
     await applyPodWindow(applicationId, controller, { minPods: config.minPods, maxPods: config.maxPods })
 
-    const saved = await app.platformatic.entities.applicationScaleConfig.save({
+    // Hard limits bound what the plan may promise, so the config write and the re-clamped horizon
+    // commit TOGETHER through the choke point (the decorator exists only on v2 — v1 has no plan).
+    const persist = (tx) => app.platformatic.entities.applicationScaleConfig.save({
       input: {
         applicationId,
         minPods: config.minPods,
         maxPods: config.maxPods
-      }
+      },
+      tx
     })
+    const saved = app.commitWithHorizonRebuild
+      ? await app.commitWithHorizonRebuild(applicationId, persist)
+      : await persist()
 
     await regenerateSuggestions(applicationId)
     return saved
@@ -121,18 +127,28 @@ module.exports = fp(async function (app) {
     }
   }
 
+  // Controller registration seeds the default hard window. It runs BEFORE the controller row is
+  // saved (see routes/controllers.js), so it cannot go through saveScaleConfig (which requires the
+  // controller and actuates) — but the config write still commits WITH a plan rebuild through the
+  // choke point, so the plan can never desync from the hard window it was clamped against.
   app.decorate('saveDefaultScaleConfig', async (applicationId) => {
     const scaleConfig = await app.getScaleConfig(applicationId)
     /* c8 ignore next */
     if (scaleConfig !== null) return
 
-    await app.platformatic.entities.applicationScaleConfig.save({
+    const persist = (tx) => app.platformatic.entities.applicationScaleConfig.save({
       input: {
         applicationId,
         minPods: defaultMinPods,
         maxPods: defaultMaxPods
-      }
+      },
+      tx
     })
+    if (app.commitWithHorizonRebuild) {
+      await app.commitWithHorizonRebuild(applicationId, persist)
+    } else {
+      await persist()
+    }
 
     await regenerateSuggestions(applicationId)
   })

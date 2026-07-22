@@ -70,4 +70,21 @@ function isActiveAt (schedule, now) {
   return false
 }
 
-module.exports = { isActiveAt, validateRrule, validateTimezone, durationMs }
+// All occurrence starts (epoch ms) within [fromMs, toMs). One-shot (no rrule): the dtstart
+// itself, if inside. Wall-clock expansion, same naive-UTC conventions as isActiveAt.
+function occurrenceStartsBetween (schedule, fromMs, toMs) {
+  const startMs = +new Date(schedule.dtstart)
+  if (!schedule.rrule) {
+    return startMs >= fromMs && startMs < toMs ? [startMs] : []
+  }
+  const zone = schedule.timezone || 'UTC'
+  const rule = new RRule({
+    ...RRule.parseString(schedule.rrule),
+    dtstart: toNaiveUTC(startMs, zone)
+  })
+  return rule.between(toNaiveUTC(fromMs, zone), toNaiveUTC(toMs, zone), true)
+    .map((naive) => fromNaiveUTC(naive, zone))
+    .filter((ms) => ms >= fromMs && ms < toMs)
+}
+
+module.exports = { isActiveAt, validateRrule, validateTimezone, durationMs, occurrenceStartsBetween }

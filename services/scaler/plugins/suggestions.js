@@ -6,10 +6,8 @@ const { slotId } = require('../lib/ids')
 const { localSlotOfDay } = require('../lib/time-slot-stats/time-slot')
 const errors = require('../lib/errors')
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000
-
 // Owns the `suggestions` table — CANDIDATES and ACCEPTED alike, told apart by `status` — and the
-// resolved horizon (`scheduled_slots`).
+// AUTHORITATIVE plan (`scheduled_slots`).
 //
 // A suggestion is a per-app recurring floor for one slot_of_day, named by its `identity`
 // (uuidv5 of app + slot + scope keys). ACCEPT COPIES the candidate into a new 'active' row and
@@ -17,8 +15,11 @@ const MS_PER_DAY = 24 * 60 * 60 * 1000
 // therefore survives the whole cycle — cancelling re-offers it at once, instead of leaving the
 // user with nothing until the next nightly run.
 //
-// Enforcement resolves LIVE at the scheduler tick (`resolveSuggestionNow`); `scheduled_slots` is a
-// derived cache for the UI, and the scaler never reads it.
+// `scheduled_slots` IS what enforcement applies: the scheduler tick reads the row covering `now`
+// and enforces its (already hard-clamped) value verbatim. The rebuild is therefore the SINGLE
+// resolution site, and every floor-affecting mutation runs through `commitWithHorizonRebuild`
+// so the mutation and the rebuilt plan commit in ONE transaction — or fail together (see
+// docs/superpowers/specs/2026-07-21-authoritative-scheduled-slots-design.md).
 module.exports = fp(async function (app) {
   const algorithmVersion = app.env.PLT_SCALER_ALGORITHM_VERSION
   if (algorithmVersion === 'v1') {
@@ -28,13 +29,17 @@ module.exports = fp(async function (app) {
 
   // suggestion-resolver and occurrences both reach into the pattern-predictor's scope matching, so
   // they are only requirable in the commercial build.
-  let prepare, resolveDay, occurrencesFor, proxyDayOf, slotStartOn, localizeWhen, suggestionTitle
+  let occurrencesFor, localizeWhen, suggestionTitle, buildHorizonSlots, clampMin, proxyDayOf,
+    scheduleFloors, renderWhen, scheduleOccurrences
   try {
-    ;({ prepare, resolveDay } = require('../lib/pattern-predictor/suggestion-resolver'))
     ;({ occurrencesFor } = require('../lib/pattern-predictor/occurrences'))
-    ;({ proxyDayOf, slotStartOn } = require('../lib/pattern-predictor/cluster-calendar'))
     ;({ localizeWhen } = require('../lib/pattern-predictor/local-when'))
     ;({ suggestionTitle } = require('../lib/pattern-predictor/suggestions'))
+    ;({ buildHorizonSlots, clampMin } = require('../lib/pattern-predictor/horizon'))
+    ;({ proxyDayOf } = require('../lib/pattern-predictor/cluster-calendar'))
+    ;({ scheduleFloors } = require('../lib/custom-schedules/schedule-floors'))
+    ;({ renderWhen } = require('../lib/custom-schedules/render-when'))
+    ;({ scheduleOccurrences } = require('../lib/custom-schedules/occurrences'))
   } catch {
     throw new Error(
       'The pattern scaling algorithm is not available in the OSS version of ICC. ' +
@@ -112,6 +117,31 @@ module.exports = fp(async function (app) {
         if (localized.whenLocal) r.details.whenLocal = localized.whenLocal
       }
     }
+    for (const r of visible) r.source = 'algorithm'
+
+    // Merge the user-created floors into the same feed, mapped to the suggestion summary shape.
+    // No confidence/distribution/unclampedValue — user intent has no algorithm evidence, and the
+    // clamp is applied (and visible) only in the plan rows.
+    const schedules = await app.platformatic.entities.customSchedule.find({
+      where: { applicationId: { eq: applicationId }, status: { eq: 'active' } },
+      limit: 1000
+    })
+    for (const s of schedules) {
+      visible.push({
+        id: s.id,
+        source: 'user',
+        status: s.status,
+        value: s.minPods,
+        slotOfDay: localSlotOfDay(+new Date(s.dtstart), windowMs, timezone), // feed sort key
+        until: null,
+        acceptedAt: s.createdAt,
+        endedAt: s.endedAt,
+        details: {
+          title: s.name || renderWhen(s),
+          when: renderWhen(s)
+        }
+      })
+    }
     return visible
   })
 
@@ -130,6 +160,15 @@ module.exports = fp(async function (app) {
   // The accepted row is therefore an explicit SNAPSHOT — value/details/distribution are frozen by
   // the copy, not by a status that regeneration happens to skip.
   app.decorate('acceptSuggestion', async (id, { until = null } = {}) => {
+    // `until` is honoured at slot granularity everywhere (the horizon excludes whole slots), so a
+    // mid-slot expiry cannot be represented — reject it before anything is written.
+    if (until != null) {
+      const untilMs = +new Date(until)
+      if (!Number.isFinite(untilMs) || untilMs % windowMs !== 0) {
+        throw new errors.SUGGESTION_INVALID_UNTIL(until)
+      }
+    }
+
     const rows = await sugEntity().find({ where: { id: { eq: id } }, limit: 1 })
     const candidate = rows[0]
     if (!candidate || candidate.status !== 'suggested') throw new errors.SUGGESTION_NOT_FOUND(id)
@@ -141,24 +180,25 @@ module.exports = fp(async function (app) {
     })
     if (live.length > 0) throw new errors.SUGGESTION_ALREADY_ACCEPTED(candidate.identity)
 
-    const saved = await sugEntity().save({
-      input: {
-        identity: candidate.identity,
-        applicationId: candidate.applicationId,
-        slotOfDay: candidate.slotOfDay,
-        scopeKeys: candidate.scopeKeys,
-        value: candidate.value,
-        unclampedValue: candidate.unclampedValue,
-        // The entity reads JSONB back as objects; save() does not re-serialize them.
-        details: JSON.stringify(candidate.details),
-        distribution: JSON.stringify(candidate.distribution ?? []),
-        status: 'active',
-        acceptedAt: new Date(),
-        until: untilInstant(until),
-        updatedAt: new Date()
-      }
-    })
-    await app.rebuildScheduledSlots(candidate.applicationId)
+    const saved = await app.commitWithHorizonRebuild(candidate.applicationId, (tx) =>
+      sugEntity().save({
+        input: {
+          identity: candidate.identity,
+          applicationId: candidate.applicationId,
+          slotOfDay: candidate.slotOfDay,
+          scopeKeys: candidate.scopeKeys,
+          value: candidate.value,
+          unclampedValue: candidate.unclampedValue,
+          // The entity reads JSONB back as objects; save() does not re-serialize them.
+          details: JSON.stringify(candidate.details),
+          distribution: JSON.stringify(candidate.distribution ?? []),
+          status: 'active',
+          acceptedAt: new Date(),
+          until: untilInstant(until),
+          updatedAt: new Date()
+        },
+        tx
+      }))
     return saved
   })
 
@@ -169,16 +209,22 @@ module.exports = fp(async function (app) {
   app.decorate('cancelSuggestion', async (id) => {
     const rows = await sugEntity().find({ where: { id: { eq: id } }, limit: 1 })
     const existing = rows[0]
-    if (!existing || existing.status !== 'active') throw new errors.SUGGESTION_NOT_FOUND(id)
-    await sugEntity().save({
-      input: {
-        id,
-        status: 'cancelled',
-        endedAt: new Date(),
-        updatedAt: new Date()
-      }
-    })
-    await app.rebuildScheduledSlots(existing.applicationId)
+    if (!existing || existing.status !== 'active') {
+      // UNIFIED cancel: the feed mixes both sources under one endpoint — an id the suggestions
+      // table doesn't own may be a custom schedule (cancelCustomSchedule throws NOT_FOUND if not).
+      if (app.cancelCustomSchedule) return app.cancelCustomSchedule(id)
+      throw new errors.SUGGESTION_NOT_FOUND(id)
+    }
+    await app.commitWithHorizonRebuild(existing.applicationId, (tx) =>
+      sugEntity().save({
+        input: {
+          id,
+          status: 'cancelled',
+          endedAt: new Date(),
+          updatedAt: new Date()
+        },
+        tx
+      }))
     return { id, status: 'cancelled' }
   })
 
@@ -191,7 +237,24 @@ module.exports = fp(async function (app) {
   app.decorate('getSuggestionDetails', async (id) => {
     const rows = await sugEntity().find({ where: { id: { eq: id } }, limit: 1 })
     const s = rows[0]
-    if (!s) throw new errors.SUGGESTION_NOT_FOUND(id)
+    if (!s) {
+      // UNIFIED details: the feed mixes both sources — the id may be a custom schedule. Its
+      // occurrences are generated from the RRULE; it has no distribution (no algorithm evidence).
+      const sched = (await app.platformatic.entities.customSchedule.find({
+        where: { id: { eq: id } }, limit: 1
+      }))[0]
+      if (!sched) throw new errors.SUGGESTION_NOT_FOUND(id)
+      return {
+        occurrences: scheduleOccurrences(sched, {
+          applicationId: sched.applicationId,
+          windowMs,
+          now: Date.now(),
+          pastLimit: occurrencesLimit,
+          horizonDays
+        }),
+        distribution: []
+      }
+    }
     return {
       occurrences: occurrencesFor(
         { slotOfDay: s.slotOfDay, scopeKeys: s.scopeKeys },
@@ -208,32 +271,6 @@ module.exports = fp(async function (app) {
     }
   })
 
-  // The live floor for THIS instant — the scheduler tick merges it with manual schedules (manual
-  // wins). Only this slot's active, unexpired suggestions matter. Returns { value, suggestionId }
-  // or null.
-  app.decorate('resolveSuggestionNow', async (applicationId, now) => {
-    // The instant's slot and day in the CLUSTER calendar: the wall-clock slot index of the
-    // containing window, and the cluster day as a proxy for the scope predicates.
-    const todayMid = proxyDayOf(now, timezone)
-    const slotOfDay = localSlotOfDay(Math.floor(now / windowMs) * windowMs, windowMs, timezone)
-    const rows = await sugEntity().find({
-      where: {
-        applicationId: { eq: applicationId },
-        slotOfDay: { eq: slotOfDay },
-        status: { eq: 'active' }
-      }
-    })
-    const usable = prepare(rows.map((r) => ({
-      id: r.id,
-      scopeKeys: r.scopeKeys,
-      value: r.value,
-      until: r.until
-    })))
-      .filter((p) => p.until == null || p.until > now)
-    if (usable.length === 0) return null
-    return resolveDay(usable, todayMid)
-  })
-
   // App ids with at least one active suggestion — so the tick covers suggestion-only apps too.
   // Raw SQL: DISTINCT is not expressible through the entity API.
   app.decorate('listSuggestionApps', async () => {
@@ -242,71 +279,99 @@ module.exports = fp(async function (app) {
     return (res.rows || res || []).map((r) => r.application_id)
   })
 
-  // Flip active → expired once past `until`. Leader-gated; returns the affected app ids.
-  // Raw SQL: an atomic conditional UPDATE … RETURNING is not expressible through the entity API.
+  // Flip active → expired once past `until`, one app at a time through the choke point — the
+  // status flip and the app's rebuilt plan commit together. Leader-gated; returns the app ids.
   app.decorate('expireDueSuggestions', async (now = Date.now()) => {
     const res = await db.query(sql`
-      UPDATE suggestions SET status = 'expired', ended_at = ${new Date(now)}, updated_at = now()
-      WHERE status = 'active' AND until IS NOT NULL AND until <= ${new Date(now)}
-      RETURNING application_id`)
-    return [...new Set((res.rows || res || []).map((r) => r.application_id))]
+      SELECT DISTINCT application_id FROM suggestions
+      WHERE status = 'active' AND until IS NOT NULL AND until <= ${new Date(now)}`)
+    const apps = (res.rows || res || []).map((r) => r.application_id)
+    for (const applicationId of apps) {
+      await app.commitWithHorizonRebuild(applicationId, (tx) => tx.query(sql`
+        UPDATE suggestions SET status = 'expired', ended_at = ${new Date(now)}, updated_at = now()
+        WHERE application_id = ${applicationId} AND status = 'active'
+          AND until IS NOT NULL AND until <= ${new Date(now)}`), now)
+    }
+    return apps
   })
 
-  // Rebuild the resolved horizon for one app: resolve each slot over the next `horizonDays` and
-  // write the winner per firing slot. Sparse — only slots something actually fires on get a row.
+  // Rebuild one app's plan INSIDE the given transaction — the single resolution site. Active
+  // suggestions → specificity → hard clamp (lib/pattern-predictor/horizon.js). Sparse: only
+  // slots where a floor is in force get a row.
   //
-  // It starts TODAY, not tomorrow. Enforcement resolves live at the tick (resolveSuggestionNow),
-  // which has no notion of a start day — accept a suggestion at 09:00 and today's remaining slots
-  // are already covered. Starting the horizon tomorrow would have the UI claim a floor takes
-  // effect tomorrow while the scaler was already applying it today.
-  //
-  // Today's already-elapsed slots get a row like any other. Nothing reads them: the scaler resolves
-  // live, and the calendar only paints a slot as scheduled when it is still in the future.
-  app.decorate('rebuildScheduledSlots', async (applicationId, now = Date.now()) => {
-    const rows = await sugEntity().find({
+  // The horizon starts TODAY, not tomorrow — accept a suggestion at 09:00 and today's remaining
+  // slots are covered at once. Today's already-elapsed slots get a row like any other: the tick
+  // only ever reads the row covering `now`, and the calendar only paints future slots.
+  async function rebuildInTx (tx, applicationId, now) {
+    const active = await sugEntity().find({
       fields: ['id', 'slotOfDay', 'scopeKeys', 'value', 'until'],
       where: { applicationId: { eq: applicationId }, status: { eq: 'active' } },
-      limit: 1000
+      limit: 1000,
+      tx
+    })
+    const hardRows = await app.platformatic.entities.applicationScaleConfig.find({
+      where: { applicationId: { eq: applicationId } },
+      orderBy: [{ field: 'createdAt', direction: 'desc' }],
+      limit: 1,
+      tx
     })
 
-    const bySlot = new Map()
-    for (const r of rows) {
-      if (!bySlot.has(r.slotOfDay)) bySlot.set(r.slotOfDay, [])
-      bySlot.get(r.slotOfDay).push({
+    const out = buildHorizonSlots({
+      suggestions: active.map((r) => ({
         id: r.id,
+        slotOfDay: r.slotOfDay,
         scopeKeys: r.scopeKeys,
         value: r.value,
         until: r.until
-      })
-    }
+      })),
+      hard: hardRows[0] ?? null,
+      now,
+      windowMs,
+      horizonDays,
+      timezone
+    })
 
-    const todayMid = proxyDayOf(now, timezone)
-    const out = []
-    for (const [slotOfDay, list] of bySlot) {
-      const prepared = prepare(list)
-      for (let d = 0; d < horizonDays; d++) {
-        const dayMs = todayMid + d * MS_PER_DAY
-        const slotStart = slotStartOn(dayMs, slotOfDay, windowMs, timezone)
-        const usable = prepared.filter((p) => p.until == null || p.until > slotStart)
-        const res = resolveDay(usable, dayMs)
-        if (!res) continue
-        out.push({
-          slotOfDay,
-          slotStart,
-          slotEnd: slotStart + windowMs,
-          value: res.value,
-          suggestionId: res.suggestionId
+    // Second source: custom user schedules. Schedules ≻ suggestions — a schedule floor REPLACES
+    // any suggestion floor on its slot (even a lower one). Same horizon range, same hard clamp.
+    const activeSchedules = await app.platformatic.entities.customSchedule.find({
+      where: { applicationId: { eq: applicationId }, status: { eq: 'active' } },
+      limit: 1000,
+      tx
+    })
+    const merged = new Map(out.map((r) => [r.slotStart, { ...r, scheduleId: null }]))
+    if (activeSchedules.length > 0) {
+      const todayMid = proxyDayOf(now, timezone)
+      const hardMin = hardRows[0]?.minPods ?? null
+      const hardMax = hardRows[0]?.maxPods ?? null
+      const floors = scheduleFloors({
+        schedules: activeSchedules,
+        horizonStartMs: todayMid,
+        horizonEndMs: todayMid + horizonDays * 24 * 60 * 60 * 1000,
+        windowMs
+      })
+      for (const f of floors) {
+        merged.set(f.slotStart, {
+          // Same wall-clock slot index convention as the suggestion rows (see time-slot lib).
+          slotOfDay: localSlotOfDay(f.slotStart, windowMs, timezone),
+          slotStart: f.slotStart,
+          slotEnd: f.slotEnd,
+          unclampedValue: f.value,
+          value: clampMin(f.value, hardMin, hardMax),
+          suggestionId: null,
+          scheduleId: f.scheduleId
         })
       }
     }
+    const rows = [...merged.values()].sort((a, b) => a.slotStart - b.slotStart)
 
     await sugSlotEntity().delete({
       where: { applicationId: { eq: applicationId } },
-      fields: ['id']
+      fields: ['id'],
+      tx
     })
-    for (let i = 0; i < out.length; i += 500) {
+    for (let i = 0; i < rows.length; i += 500) {
       await sugSlotEntity().insert({
-        inputs: out.slice(i, i + 500).map((r) => ({
+        inputs: rows.slice(i, i + 500).map((r) => ({
           // id is derived from (application_id, slot_start) — see lib/ids.js. The DB has no id
           // default, so a rebuild reproduces the SAME id for a slot instead of churning it.
           id: slotId('sched', applicationId, r.slotStart),
@@ -315,18 +380,67 @@ module.exports = fp(async function (app) {
           slotEnd: new Date(r.slotEnd),
           slotOfDay: r.slotOfDay,
           value: r.value,
-          suggestionId: r.suggestionId
-        }))
+          unclampedValue: r.unclampedValue,
+          suggestionId: r.suggestionId ?? null,
+          scheduleId: r.scheduleId ?? null
+        })),
+        tx
       })
     }
-    return out.length
+    return rows.length
+  }
+
+  // Post-commit, best-effort audit stamp (observability only — never fails the mutation).
+  async function stampRebuildAudit (applicationId) {
+    try {
+      await app.updatePatternConfig(applicationId, {
+        horizonRebuild: { lastSuccessAt: new Date().toISOString() }
+      })
+    } catch (err) {
+      app.log.error({ err, applicationId }, 'horizon rebuild audit stamp failed')
+    }
+  }
+
+  // THE choke point: every floor-affecting mutation runs through here — the mutation and the full
+  // plan rebuild commit in ONE transaction, or fail together. db.tx pins one pool connection
+  // (precedent: pattern-predictor's replaceCandidates), so readers — the tick included — see the
+  // old plan until commit; there is no empty-plan window.
+  app.decorate('commitWithHorizonRebuild', async (applicationId, mutate, now = Date.now()) => {
+    let result
+    let written
+    await db.tx(async (tx) => {
+      if (mutate) result = await mutate(tx)
+      written = await rebuildInTx(tx, applicationId, now)
+    })
+    await stampRebuildAudit(applicationId)
+    // A bare rebuild reports its row count (rebuildScheduledSlots' contract); a mutation's own
+    // result wins when one ran.
+    return mutate ? result : written
   })
 
-  // The resolved horizon for the UI, bounded by the [from, to] window the caller passes (the
+  app.decorate('rebuildScheduledSlots', (applicationId, now = Date.now()) =>
+    app.commitWithHorizonRebuild(applicationId, null, now))
+
+  // Leader start + the nightly roll: rebuild every app that has a plan to build. Per-app failures
+  // are logged and counted; any failure makes the call throw so the maintenance gate retries.
+  app.decorate('rebuildAllScheduledSlots', async () => {
+    let failures = 0
+    for (const applicationId of await app.listSuggestionApps()) {
+      try {
+        await app.rebuildScheduledSlots(applicationId)
+      } catch (err) {
+        failures++
+        app.log.error({ err, applicationId }, 'horizon rebuild failed')
+      }
+    }
+    if (failures > 0) throw new Error(`horizon rebuild failed for ${failures} application(s)`)
+  })
+
+  // The resolved plan for the UI, bounded by the [from, to] window the caller passes (the
   // sparse horizon, never the whole table — at most horizonDays × slots ≪ the 5000 cap).
   app.decorate('getScheduledSlots', (applicationId, fromMs, toMs) =>
     sugSlotEntity().find({
-      fields: ['slotStart', 'slotEnd', 'slotOfDay', 'value', 'suggestionId'],
+      fields: ['slotStart', 'slotEnd', 'slotOfDay', 'value', 'unclampedValue', 'suggestionId'],
       where: {
         applicationId: { eq: applicationId },
         slotStart: { gte: new Date(fromMs), lte: new Date(toMs) }
@@ -336,5 +450,5 @@ module.exports = fp(async function (app) {
     }))
 }, {
   name: 'suggestions',
-  dependencies: ['env', 'store']
+  dependencies: ['env', 'store', 'pattern-config']
 })

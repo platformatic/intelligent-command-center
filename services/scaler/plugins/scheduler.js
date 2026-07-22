@@ -4,10 +4,6 @@ const fp = require('fastify-plugin')
 const { DateTime } = require('luxon')
 const { setTimeout: sleep } = require('node:timers/promises')
 const { assertValidTickMinutes, nextBoundaryDelayMs } = require('../lib/scheduler/tick')
-const { validateScheduleInput } = require('../lib/scheduler/validate')
-const { computeSoftLimits } = require('../lib/scheduler/reconcile')
-const defaultResolver = require('../lib/scheduler/default-resolver')
-const errors = require('../lib/errors')
 
 module.exports = fp(async function (app) {
   const enabled = app.env.PLT_SCALER_SCHEDULER_ENABLED
@@ -16,91 +12,43 @@ module.exports = fp(async function (app) {
 
   const intervalMs = tickMinutes * 60 * 1000
   const softLimitTtlSeconds = tickMinutes * 60 * 2 // ~2× tick
-  const entity = () => app.platformatic.entities.scalerSchedule
 
-  let resolver = defaultResolver
+  // Local copy of the horizon builder's clamp (lib/pattern-predictor/horizon.js) — this plugin
+  // must not require lib/pattern-predictor, which is absent in the OSS build.
+  function clampMin (value, hardMin, hardMax) {
+    let v = value
+    if (hardMin != null && v < hardMin) v = hardMin
+    if (hardMax != null && v > hardMax) v = hardMax
+    return v
+  }
 
-  // ---- CRUD ----
-  app.decorate('createSchedule', async (applicationId, input) => {
-    validateScheduleInput(input)
-    return entity().save({
-      input: {
-        applicationId,
-        name: input.name ?? null,
-        dtstart: new Date(input.dtstart),
-        dtend: new Date(input.dtend),
-        rrule: input.rrule ?? null,
-        timezone: input.timezone ?? 'UTC',
-        minPods: input.minPods ?? null,
-        maxPods: input.maxPods ?? null,
-        priority: input.priority ?? 0,
-        enabled: input.enabled ?? true
-      }
+  // ---- Reconcile: the tick READS the authoritative plan (scheduled_slots) ----
+  // The row covering `now` is the floor, re-clamped into the CURRENT hard window as defense in
+  // depth — the plan already stores clamped values, but a missed rebuild must never let a stale
+  // floor breach the hard window; a divergence here is the signature of a missed rebuild trigger,
+  // so it WARNs. No row → no floor (silent: failure visibility lives at the builder side).
+  app.decorate('reconcileScheduleApplication', async (applicationId, now) => {
+    const rows = await app.platformatic.entities.scheduledSlot.find({
+      fields: ['value', 'unclampedValue', 'suggestionId'],
+      where: {
+        applicationId: { eq: applicationId },
+        slotStart: { lte: new Date(now) },
+        slotEnd: { gt: new Date(now) }
+      },
+      limit: 1
     })
-  })
 
-  app.decorate('getSchedule', async (id) => {
-    const rows = await entity().find({ where: { id: { eq: id } }, limit: 1 })
-    return rows.length ? rows[0] : null
-  })
-
-  app.decorate('listSchedules', async (applicationId) => {
-    return entity().find({ where: { applicationId: { eq: applicationId } } })
-  })
-
-  app.decorate('updateSchedule', async (id, patch) => {
-    const existing = await app.getSchedule(id)
-    if (!existing) throw new errors.SCHEDULE_NOT_FOUND(id)
-    const merged = { ...existing, ...patch }
-    validateScheduleInput(merged)
-    return entity().save({
-      input: {
-        id,
-        name: merged.name ?? null,
-        dtstart: new Date(merged.dtstart),
-        dtend: new Date(merged.dtend),
-        rrule: merged.rrule ?? null,
-        timezone: merged.timezone ?? 'UTC',
-        minPods: merged.minPods ?? null,
-        maxPods: merged.maxPods ?? null,
-        priority: merged.priority ?? 0,
-        enabled: merged.enabled ?? true,
-        updatedAt: new Date()
-      }
-    })
-  })
-
-  app.decorate('deleteSchedule', async (id) => {
-    await entity().delete({ where: { id: { eq: id } } })
-  })
-
-  app.decorate('setScheduleLimitResolver', (fn) => {
-    resolver = fn
-  })
-
-  // ---- Reconcile (store wiring around the pure computeSoftLimits) ----
-  // Merges two floor sources: manual schedules and accepted suggestions. MANUAL WINS — a suggestion
-  // only supplies minPods where no manual schedule sets one. Suggestions resolve LIVE (the
-  // suggestions plugin owns the set-inclusion resolver); the materialized horizon is UI-only.
-  app.decorate('reconcileScheduleApplication', async (applicationId, now, schedules) => {
-    const all = schedules ?? await app.listSchedules(applicationId)
-    const soft = await computeSoftLimits({ applicationId, schedules: all, now, resolver })
-
-    let min = soft?.min ?? null
-    const max = soft?.max ?? null
-    if (min == null && app.resolveSuggestionNow) {
-      const sug = await app.resolveSuggestionNow(applicationId, now)
-      if (sug) min = sug.value
-    }
-
-    if (min == null && max == null) {
+    if (rows.length === 0) {
       await app.store.clearSoftLimits(applicationId)
     } else {
-      await app.store.saveSoftLimits(
-        applicationId,
-        { min, max, scheduleIds: soft?.scheduleIds ?? [] },
-        softLimitTtlSeconds
-      )
+      const hard = await app.getScaleConfig(applicationId)
+      const min = clampMin(rows[0].value, hard?.minPods ?? null, hard?.maxPods ?? null)
+      if (min !== rows[0].value) {
+        app.log.warn(
+          { applicationId, planValue: rows[0].value, enforced: min },
+          'scheduler: plan value re-clamped at tick — missed rebuild trigger?')
+      }
+      await app.store.saveSoftLimits(applicationId, { min, max: null, scheduleIds: [] }, softLimitTtlSeconds)
     }
 
     // Writing the floor is not enough — the algorithms only apply limits as a CLAMP on a decision
@@ -112,59 +60,52 @@ module.exports = fp(async function (app) {
   })
 
   app.decorate('reconcileSchedules', async (now) => {
-    const rows = await entity().find({ where: { enabled: { eq: true } } })
-    const byApp = new Map()
-    for (const r of rows) {
-      if (!byApp.has(r.applicationId)) byApp.set(r.applicationId, [])
-      byApp.get(r.applicationId).push(r)
-    }
-    // Suggestion-only apps have no manual schedule row — include them so their floor is enforced.
-    if (app.listSuggestionApps) {
-      for (const appId of
-        await app.listSuggestionApps()) if (!byApp.has(appId)) byApp.set(appId, [])
-    }
+    if (!app.listSuggestionApps) return
+    const apps = await app.listSuggestionApps()
     // Each application is independent (separate Valkey keys) → reconcile in parallel.
-    await Promise.all([...byApp].map(async ([applicationId, schedules]) => {
+    await Promise.all(apps.map(async (applicationId) => {
       try {
-        await app.reconcileScheduleApplication(applicationId, now, schedules)
+        await app.reconcileScheduleApplication(applicationId, now)
       } catch (err) {
         app.log.error({ err, applicationId }, 'scheduler: reconcile failed for application')
       }
     }))
   })
 
-  // Once-per-CLUSTER-day maintenance: flip expired suggestions, then roll the materialized horizon
+  // Once-per-CLUSTER-day maintenance: flip expired suggestions, then roll the authoritative plan
   // forward (it's anchored at build time, so it needs a daily rebuild as new days enter / old ones
   // age out). Keyed to the cluster day so the nightly regeneration runs right after the cluster's
   // midnight — "today's slots are forecast before they happen" in the calendar the model uses.
-  let lastMaintenanceDay = null
+  //
+  // The scaler owns recovery (spec §5): the day-gate advances ONLY on success; a failure logs an
+  // ERROR and schedules a retry with escalating backoff (1m → 5m → 30m, capped) instead of
+  // silently waiting for tomorrow.
+  const RETRY_DELAYS_MS = [60_000, 300_000, 1_800_000]
+  let maintenance = { day: null, attempts: 0, nextRetryAt: 0 }
+
   app.decorate('maintainSuggestions', async (now) => {
     const dt = DateTime.fromMillis(now, { zone: app.env.PLT_SCALER_TIME_SLOT_TIMEZONE })
     const today = dt.year * 10000 + dt.month * 100 + dt.day
-    if (today === lastMaintenanceDay) return
-    lastMaintenanceDay = today
+    if (today === maintenance.day) return // already succeeded today
+    if (now < maintenance.nextRetryAt) return // inside backoff after a failure
 
-    // 1. The nightly run: re-model every slot and replace the candidate suggestions. Not done on
-    //    window close — a closing window only changes its own slot's series (see
-    //    time-slot-stats.js).
-    if (app.updateAllPredictions) {
-      try {
-        await app.updateAllPredictions()
-      } catch (err) {
-        app.log.error({ err }, 'scheduler: nightly regeneration failed')
-      }
-    }
-    // 2. Retire accepted suggestions that have passed their `until`.
-    if (app.expireDueSuggestions) await app.expireDueSuggestions(now)
-    // 3. Roll the materialized horizon forward (it is anchored at build time).
-    if (app.listSuggestionApps) {
-      for (const appId of await app.listSuggestionApps()) {
-        try {
-          await app.rebuildScheduledSlots(appId, now)
-        } catch (err) {
-          app.log.error({ err, applicationId: appId }, 'scheduler: horizon rebuild failed')
-        }
-      }
+    try {
+      // 1. The nightly run: re-model every slot and replace the candidate suggestions. Not done on
+      //    window close — a closing window only changes its own slot's series (time-slot-stats.js).
+      if (app.updateAllPredictions) await app.updateAllPredictions()
+      // 2. Retire accepted suggestions past their `until` — each flip rebuilds its app's plan
+      //    atomically through the choke point.
+      if (app.expireDueSuggestions) await app.expireDueSuggestions(now)
+      // 3. Roll the plan forward for every app with active suggestions (throws on any failure).
+      if (app.rebuildAllScheduledSlots) await app.rebuildAllScheduledSlots()
+      maintenance = { day: today, attempts: 0, nextRetryAt: 0 }
+    } catch (err) {
+      maintenance.attempts++
+      const delay = RETRY_DELAYS_MS[Math.min(maintenance.attempts - 1, RETRY_DELAYS_MS.length - 1)]
+      maintenance.nextRetryAt = now + delay
+      app.log.error(
+        { err, attempts: maintenance.attempts, retryInMs: delay },
+        'scheduler: daily maintenance failed — will retry')
     }
   })
 
@@ -174,6 +115,15 @@ module.exports = fp(async function (app) {
 
   async function loop () {
     const { signal } = controller
+    // Leader-start full rebuild (spec §2): heals env changes across redeploys, drift after
+    // failover, and manual tampering — no staleness detection needed, just rebuild.
+    if (app.rebuildAllScheduledSlots) {
+      try {
+        await app.rebuildAllScheduledSlots()
+      } catch (err) {
+        app.log.error({ err }, 'scheduler: leader-start horizon rebuild failed')
+      }
+    }
     while (!signal.aborted) {
       try {
         await sleep(nextBoundaryDelayMs(Date.now(), intervalMs), null, { signal })
