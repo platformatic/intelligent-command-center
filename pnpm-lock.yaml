@@ -100,7 +100,7 @@ importers:
     devDependencies:
       '@platformatic/next':
         specifier: ^3.54.0
-        version: 3.59.0(supports-color@7.2.0)
+        version: 3.63.0(supports-color@7.2.0)
       '@platformatic/runtime':
         specifier: ^3.54.0
         version: 3.59.0(supports-color@7.2.0)
@@ -1559,6 +1559,9 @@ packages:
   '@ioredis/commands@1.10.0':
     resolution: {integrity: sha512-UmeW7z4LfctwoQ5wkhVzgq8tXkreED2xZGpX+Bg+zA+WJFZCT6c062AfCK/Dfk81xZnnwdhJCUMkitihRaoC2Q==}
 
+  '@ioredis/commands@1.11.0':
+    resolution: {integrity: sha512-tuMmOu6dtyGFv/fzCjtapCJj/zgoHaFsqs3wKsroJSRXtlLmyL/t+B7uaQiavGk1F3WWFQcUqZwk92bpp9jKcA==}
+
   '@iovalkey/commands@0.1.0':
     resolution: {integrity: sha512-/B9W4qKSSITDii5nkBCHyPkIkAi+ealUtr1oqBJsLxjSRLka4pxun2VvMNSmcwgAMxgXtQfl0qRv7TE+udPJzg==}
 
@@ -2075,8 +2078,8 @@ packages:
     resolution: {integrity: sha512-7W0RaEx6rRmPRzvWz5u/I6yEc87XHV3V24hSPvgUicVGyARhRpzazjQCGWTsg3aRwpXhTgEyG068L6rbXnvo8A==}
     engines: {node: '>=22.19.0'}
 
-  '@platformatic/next@3.59.0':
-    resolution: {integrity: sha512-ecEOKWeQ1wnDf1U26o/uaoLqfLlwVRN3cSfwWTt6aJSq53R/tZ6A00dNJWhf22f0nzq6ZUGy28iyLwOcZ09o/Q==}
+  '@platformatic/next@3.63.0':
+    resolution: {integrity: sha512-UvtV2enKIY/hq99H72+CEdVp+d8/2pysGKcZzdVgkk13o8kdmwrq3usqRQLKq3ssheIul/w80wfKt2uVrHgUxw==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/node@3.59.0':
@@ -2853,8 +2856,8 @@ packages:
   ajv@8.20.0:
     resolution: {integrity: sha512-Thbli+OlOj+iMPYFBVBfJ3OmCAnaSyNn4M1vz9T6Gka5Jt9ba/HIR56joy65tY6kx/FCF5VXNB819Y7/GUrBGA==}
 
-  amaro@1.1.10:
-    resolution: {integrity: sha512-ceFv+QA3SlhFsn0hu8Q8oyj36YZdIgoJFpyS2sGJGK2dyncwcMWuBlNzhXfc1oLWtbDWM2Ol2rrzOYa+HNyEjg==}
+  amaro@1.1.11:
+    resolution: {integrity: sha512-Tg8KzTpeCUQ23RNSuA2GeVRxHhkHyq8U9jNpKRjiMQKY2C9iJ7pLlGw2iRy4nNMYtB+tkLghk3swCo13O68zDg==}
     engines: {node: '>=22'}
 
   ansi-regex@5.0.1:
@@ -6331,6 +6334,10 @@ packages:
     resolution: {integrity: sha512-cRZYrTDwWznlnRiPjggAGxZXanty6M8RV1ff8Wm4LWXBp7/IG8v5DnOm74DtUBp9OONpK75YlPnIjQqX0dBDtA==}
     engines: {node: '>=20.18.1'}
 
+  undici@7.29.0:
+    resolution: {integrity: sha512-IDxfleLmmbSskfWSUATiN1nfn2rDuvnMOqb5CWR92iIfojA0Ud+ulOAAEQ57LPr9rWmsreUyf5lwyao+7GNNVw==}
+    engines: {node: '>=20.18.1'}
+
   unicorn-magic@0.1.0:
     resolution: {integrity: sha512-lRfVq8fE8gz6QMBuDM6a+LO3IAzTi05H6gCVaUpir2E1Rwpo4ZUog45KpNXKC/Mn3Yb9UDuHumeFTo9iV/D9FQ==}
     engines: {node: '>=18'}
@@ -7633,6 +7640,9 @@ snapshots:
 
   '@ioredis/commands@1.10.0': {}
 
+  '@ioredis/commands@1.11.0':
+    optional: true
+
   '@iovalkey/commands@0.1.0': {}
 
   '@isaacs/cliui@8.0.2':
@@ -8163,7 +8173,7 @@ snapshots:
       pino-abstract-transport: 2.0.0
       semver: 7.8.5
       split2: 4.2.0
-      undici: 7.28.0
+      undici: 7.29.0
       ws: 8.21.1
     transitivePeerDependencies:
       - bufferutil
@@ -8414,7 +8424,7 @@ snapshots:
       http-errors-enhanced: 4.0.2
       is-animated: 2.0.2
       sharp: 0.34.5
-      undici: 7.28.0
+      undici: 7.29.0
     optionalDependencies:
       '@platformatic/job-queue': 0.4.1(supports-color@7.2.0)
       iovalkey: 0.3.3(supports-color@7.2.0)
@@ -8458,17 +8468,17 @@ snapshots:
       '@platformatic/prom-client': 1.0.0
       '@platformatic/promotel': 0.2.2
 
-  '@platformatic/next@3.59.0(supports-color@7.2.0)':
+  '@platformatic/next@3.63.0(supports-color@7.2.0)':
     dependencies:
       '@babel/generator': 7.29.7
       '@babel/parser': 7.29.7
       '@babel/traverse': 7.29.7(supports-color@7.2.0)
       '@babel/types': 7.29.7
-      '@platformatic/basic': 3.59.0(supports-color@7.2.0)
-      '@platformatic/foundation': 3.59.0(supports-color@7.2.0)
-      '@platformatic/globals': 3.59.0
+      '@platformatic/basic': 3.63.0(supports-color@7.2.0)
+      '@platformatic/foundation': 3.63.0(supports-color@7.2.0)
+      '@platformatic/globals': 3.63.0
       '@platformatic/image-optimizer': 0.2.1(supports-color@7.2.0)
-      amaro: 1.1.10
+      amaro: 1.1.11
       iovalkey: 0.3.3(supports-color@7.2.0)
       light-my-request: 6.6.0
       msgpackr: 1.12.1
@@ -9592,7 +9602,7 @@ snapshots:
       json-schema-traverse: 1.0.0
       require-from-string: 2.0.2
 
-  amaro@1.1.10: {}
+  amaro@1.1.11: {}
 
   ansi-regex@5.0.1: {}
 
@@ -11601,7 +11611,7 @@ snapshots:
 
   iovalkey@0.2.2(supports-color@7.2.0):
     dependencies:
-      '@ioredis/commands': 1.10.0
+      '@ioredis/commands': 1.11.0
       cluster-key-slot: 1.1.2
       debug: 4.4.3(supports-color@7.2.0)
       denque: 2.1.0
@@ -13756,6 +13766,8 @@ snapshots:
   undici@6.27.0: {}
 
   undici@7.28.0: {}
+
+  undici@7.29.0: {}
 
   unicorn-magic@0.1.0: {}
 
