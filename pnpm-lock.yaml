@@ -302,7 +302,7 @@ importers:
     dependencies:
       '@platformatic/vite':
         specifier: ^3.54.0
-        version: 3.59.0(supports-color@7.2.0)
+        version: 3.63.0(supports-color@7.2.0)
       cron-validator:
         specifier: ^1.3.1
         version: 1.4.0
@@ -2082,8 +2082,8 @@ packages:
     resolution: {integrity: sha512-UvtV2enKIY/hq99H72+CEdVp+d8/2pysGKcZzdVgkk13o8kdmwrq3usqRQLKq3ssheIul/w80wfKt2uVrHgUxw==}
     engines: {node: '>=22.19.0'}
 
-  '@platformatic/node@3.59.0':
-    resolution: {integrity: sha512-rkUdX43skRnpx/e/Nyenqnwxx2VU9B8CJGf167gLhE6d6afjPD6riyIkIGg0PmbxeE4zoHqHs7X/ApIN9quqJg==}
+  '@platformatic/node@3.63.0':
+    resolution: {integrity: sha512-V1YvNxJ5pKjFFriFY82wJhoU1K2T8V1AhHVrTuTHFkCCQ2ehvISyQRQOipJkzyJqtn6pgIFMWlE1MQqf7CUtYw==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/openapi-schema-validator@3.0.0':
@@ -2155,8 +2155,8 @@ packages:
   '@platformatic/undici-cache-memory@0.9.0':
     resolution: {integrity: sha512-ub1oMcewDpZD5PLFyfXeZYVe3aQBZXVwZ3wUssjvErdavBex+aptvps9UGDDD0k6L1KNlCCJZE74WrxRNGiewg==}
 
-  '@platformatic/vite@3.59.0':
-    resolution: {integrity: sha512-KNB1SEKnbwnZod6WeZkdiQcFfmxGC/kF5BSIoXR8cYIvuv8yX4GP5DoDc72COIYCR1TAacWk0FpyEZDyRL66Cw==}
+  '@platformatic/vite@3.63.0':
+    resolution: {integrity: sha512-LIGK4uMD1T1cSAB9BczLCKhBeWAOx+ZknGB6372sZBhcn1Y2ruJYS4JgMpRwXpOV6T+4dqG/P+9Z4sCJt3nl/g==}
     engines: {node: '>=22.19.0'}
 
   '@protobufjs/aspromise@1.1.2':
@@ -8485,12 +8485,12 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@platformatic/node@3.59.0(supports-color@7.2.0)':
+  '@platformatic/node@3.63.0(supports-color@7.2.0)':
     dependencies:
-      '@platformatic/basic': 3.59.0(supports-color@7.2.0)
-      '@platformatic/foundation': 3.59.0(supports-color@7.2.0)
-      '@platformatic/generators': 3.59.0(supports-color@7.2.0)
-      '@platformatic/globals': 3.59.0
+      '@platformatic/basic': 3.63.0(supports-color@7.2.0)
+      '@platformatic/foundation': 3.63.0(supports-color@7.2.0)
+      '@platformatic/generators': 3.63.0(supports-color@7.2.0)
+      '@platformatic/globals': 3.63.0
       '@watchable/unpromise': 1.0.2
       json5: 2.2.3
       light-my-request: 6.6.0
@@ -8787,14 +8787,14 @@ snapshots:
 
   '@platformatic/undici-cache-memory@0.9.0': {}
 
-  '@platformatic/vite@3.59.0(supports-color@7.2.0)':
+  '@platformatic/vite@3.63.0(supports-color@7.2.0)':
     dependencies:
-      '@fastify/static': 9.1.3
-      '@platformatic/basic': 3.59.0(supports-color@7.2.0)
-      '@platformatic/foundation': 3.59.0(supports-color@7.2.0)
-      '@platformatic/globals': 3.59.0
-      '@platformatic/node': 3.59.0(supports-color@7.2.0)
-      fastify: 5.9.0
+      '@fastify/static': 9.3.0
+      '@platformatic/basic': 3.63.0(supports-color@7.2.0)
+      '@platformatic/foundation': 3.63.0(supports-color@7.2.0)
+      '@platformatic/globals': 3.63.0
+      '@platformatic/node': 3.63.0(supports-color@7.2.0)
+      fastify: 5.10.0
       semver: 7.8.5
     transitivePeerDependencies:
       - bufferutil
