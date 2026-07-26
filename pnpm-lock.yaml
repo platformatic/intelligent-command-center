@@ -106,7 +106,7 @@ importers:
         version: 3.59.0(supports-color@7.2.0)
       '@platformatic/service':
         specifier: ^3.54.0
-        version: 3.59.0(supports-color@7.2.0)(typescript@5.9.3)
+        version: 3.63.0(supports-color@7.2.0)
       borp:
         specifier: ^1.0.0
         version: 1.0.0
@@ -499,7 +499,7 @@ importers:
         version: 8.0.2
       '@platformatic/service':
         specifier: ^3.54.0
-        version: 3.59.0(supports-color@7.2.0)(typescript@5.9.3)
+        version: 3.63.0(supports-color@7.2.0)
       dayjs:
         specifier: ^1.11.13
         version: 1.11.21
@@ -600,7 +600,7 @@ importers:
         version: 7.2.0(supports-color@7.2.0)
       '@platformatic/service':
         specifier: ^3.54.0
-        version: 3.59.0(supports-color@7.2.0)(typescript@5.9.3)
+        version: 3.63.0(supports-color@7.2.0)
       '@platformatic/sql-inspector':
         specifier: ^0.2.0
         version: 0.2.0
@@ -2615,9 +2615,6 @@ packages:
 
   '@types/node@22.20.1':
     resolution: {integrity: sha512-EANqOCF9QFyra+4pfxUcX9STKJpCLjMbObVzljIJomAWSnuSIEAvyzEU53GaajbXJEgdh0iEcPL+DGvpUd4k1Q==}
-
-  '@types/node@24.13.2':
-    resolution: {integrity: sha512-fRa09kZTgu8o71KFcDjUFuc7F+dEbZYZmkI0mg5YBTRs0yMKjYHsq/c0urDKeDb+D5qVgXOdFcuu+DZPKOITwA==}
 
   '@types/node@24.13.3':
     resolution: {integrity: sha512-Dh8vAsV36ig5wa9OX4pXvMc9D3Veibfw2wix0CUwYODLD8nkj9UsLjASr49nPg+2eKzxhBV+v7L8pXvT4e639Q==}
@@ -7363,7 +7360,7 @@ snapshots:
       fast-querystring: 1.1.2
       fastify-plugin: 6.0.0
       toad-cache: 3.7.4
-      undici: 7.28.0
+      undici: 7.29.0
 
   '@fastify/secure-session@8.3.0(bare-events@2.9.1)(bare-url@2.4.5)':
     dependencies:
@@ -7698,7 +7695,7 @@ snapshots:
     dependencies:
       '@fastify/error': 4.2.0
       graphql: 16.14.2
-      mercurius: 16.9.0(graphql@16.14.2)
+      mercurius: 16.10.0(graphql@16.14.2)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -8386,7 +8383,7 @@ snapshots:
       execa: 9.6.1
       fastify: 5.10.0
       pino: 9.14.0
-      undici: 7.28.0
+      undici: 7.29.0
     transitivePeerDependencies:
       - supports-color
 
@@ -8410,7 +8407,7 @@ snapshots:
       mercurius: 16.10.0(graphql@16.14.2)
       metaline: 1.1.0
       pino: 9.14.0
-      undici: 7.28.0
+      undici: 7.29.0
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -8518,7 +8515,7 @@ snapshots:
       long: 5.3.2
       prom-client: 15.1.3
       protobufjs: 8.6.5
-      undici: 7.28.0
+      undici: 7.29.0
 
   '@platformatic/runtime@3.59.0(supports-color@7.2.0)':
     dependencies:
@@ -8654,7 +8651,7 @@ snapshots:
       pino-pretty: 13.1.3
       rfdc: 1.4.1
       semgrator: 0.3.0
-      undici: 7.28.0
+      undici: 7.29.0
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -9268,10 +9265,6 @@ snapshots:
     dependencies:
       undici-types: 6.21.0
 
-  '@types/node@24.13.2':
-    dependencies:
-      undici-types: 7.18.2
-
   '@types/node@24.13.3':
     dependencies:
       undici-types: 7.18.2
@@ -9295,7 +9288,7 @@ snapshots:
 
   '@types/ws@8.18.1':
     dependencies:
-      '@types/node': 24.13.2
+      '@types/node': 24.13.3
 
   '@typescript-eslint/eslint-plugin@8.62.1(@typescript-eslint/parser@8.62.1(eslint@10.7.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(eslint@10.7.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)':
     dependencies:
@@ -12800,7 +12793,7 @@ snapshots:
       '@protobufjs/path': 1.1.2
       '@protobufjs/pool': 1.1.0
       '@protobufjs/utf8': 1.1.1
-      '@types/node': 24.13.2
+      '@types/node': 24.13.3
       long: 5.3.2
 
   protobufjs@8.6.5:
