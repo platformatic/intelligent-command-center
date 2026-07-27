@@ -65,6 +65,8 @@ const schema = {
     PLT_SKEW_AUTO_CLEANUP: { type: 'boolean', default: false },
     PLT_METRICS_URL: { type: 'string', default: 'http://metrics.plt.local' },
     PLT_SCALER_URL: { type: 'string', default: 'http://scaler.plt.local' },
+    PLT_CRON_URL: { type: 'string', default: 'http://cron.plt.local' },
+    PLT_FEATURE_CRON_COORDINATION: { type: 'boolean', default: false },
     // Cluster-wide apps subdomain used to derive an application's public
     // hostname on deploy: `{app-name}.${PLT_APPS_DOMAIN}` (e.g.
     // leads-demo.apps.platformatic.run). Unset on clusters that route by path.

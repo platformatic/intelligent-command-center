@@ -109,6 +109,14 @@ module.exports = fp(async function (app) {
               },
               required: ['version'],
               additionalProperties: false
+            },
+            scheduler: {
+              type: 'object',
+              properties: {
+                mode: { type: 'string', enum: ['local', 'external'] }
+              },
+              required: ['mode'],
+              additionalProperties: false
             }
           },
           required: [
@@ -137,7 +145,12 @@ module.exports = fp(async function (app) {
         ctx
       )
 
-      return { applicationId: application.id, applicationName: application.name, ...instanceConfig }
+      return {
+        applicationId: application.id,
+        applicationName: application.name,
+        scheduler: app.getSchedulerConfig(),
+        ...instanceConfig
+      }
     }
   })
 
@@ -204,7 +217,36 @@ module.exports = fp(async function (app) {
             },
             required: ['platformaticVersion']
           },
-          services: { type: 'array', items: { type: 'object' } }
+          services: { type: 'array', items: { type: 'object' } },
+          scheduler: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                cron: { type: 'string' },
+                callbackUrl: { type: 'string', nullable: true },
+                method: { type: 'string', nullable: true },
+                headers: { type: 'object', nullable: true },
+                body: {},
+                maxRetries: { type: 'number', nullable: true },
+                source: { type: 'string', enum: ['config', 'application'] },
+                applicationId: { type: 'string', nullable: true },
+                scheduleId: { type: 'string', nullable: true },
+                tasks: {
+                  type: 'array',
+                  items: { type: 'string' },
+                  nullable: true
+                },
+                paused: { type: 'boolean', nullable: true },
+                lastExecutedAt: { type: 'string', nullable: true },
+                lastStatus: { type: 'string', enum: ['success', 'failed'], nullable: true },
+                nextRunAt: { type: 'string', nullable: true }
+              },
+              required: ['name', 'cron'],
+              additionalProperties: true
+            }
+          }
         },
         additionalProperties: false
       },
@@ -223,7 +265,7 @@ module.exports = fp(async function (app) {
         throw new errors.InstanceNotFound(machineId)
       }
 
-      const { metadata, services } = req.body
+      const { metadata, services, scheduler } = req.body
 
       const logger = req.log.child({
         applicationId: instance.applicationId,
@@ -237,6 +279,15 @@ module.exports = fp(async function (app) {
         { metadata, services },
         ctx
       )
+
+      // Register/coordinate the cron jobs detected in the watt runtime.
+      // Failures must not prevent the state from being saved.
+      try {
+        await app.syncApplicationSchedulerJobs(instance, scheduler, ctx)
+      } catch (err) {
+        logger.error({ err }, 'Failed to sync watt scheduler jobs')
+      }
+
       return {}
     }
   })

@@ -56,4 +56,70 @@ module.exports = async function (fastify, opts) {
       }
     }
   })
+
+  // Triggers a centrally coordinated cron job on exactly one running pod of an
+  // application. New runtimes execute the job by name; callback details are
+  // retained for watt-extra's fallback on older runtimes.
+  fastify.post('/applications/:applicationId/scheduler/run', {
+    schema: {
+      params: {
+        type: 'object',
+        properties: {
+          applicationId: { type: 'string' }
+        },
+        required: ['applicationId']
+      },
+      body: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          callbackUrl: { type: 'string', nullable: true },
+          method: { type: 'string', nullable: true },
+          headers: { type: 'object', additionalProperties: true, nullable: true },
+          body: {},
+          source: { type: 'string', enum: ['config', 'application'] }
+        },
+        required: ['name'],
+        additionalProperties: true
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean' },
+            machineId: { type: 'string' },
+            data: {
+              type: 'object',
+              additionalProperties: true
+            }
+          }
+        }
+      }
+    },
+    handler: async (request, reply) => {
+      const { applicationId } = request.params
+      const job = request.body
+
+      try {
+        const { machineId, ...result } = await fastify.executeApplicationCommand(
+          applicationId,
+          'run-scheduled-job',
+          job
+        )
+
+        fastify.log.info(
+          { applicationId, machineId, job: job.name },
+          'Dispatched scheduled job to pod'
+        )
+
+        return { success: true, machineId, data: result }
+      } catch (err) {
+        fastify.log.error(
+          { err, applicationId, job: job.name },
+          'Failed to dispatch scheduled job'
+        )
+        throw err
+      }
+    }
+  })
 }

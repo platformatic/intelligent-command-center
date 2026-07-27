@@ -17,6 +17,8 @@ const schema = {
     PLT_MAIN_URL: { type: 'string' },
     PLT_SCALER_URL: { type: 'string', default: 'http://scaler.plt.local' },
     PLT_ICC_VALKEY_CONNECTION_STRING: { type: 'string' },
+    PLT_APPLICATION_COMMAND_TIMEOUT: { type: 'integer', default: 5000 },
+    PLT_APPLICATION_COMMAND_TTL: { type: 'integer', default: 60000 },
     PLT_CONTROL_PLANE_URL: { type: 'string', default: 'http://control-plane.plt.local' },
     PLT_MACHINIST_PROVIDER: { type: 'string', enum: ['k8s', 'ecs'], default: 'k8s' },
     PLT_DISABLE_MACHINE_AUTH: { type: 'boolean', default: false },

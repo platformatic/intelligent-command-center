@@ -42,6 +42,25 @@ test('PUT /watt-jobs creates a new job with WATT type', async (t) => {
   assert.equal(dbJob.job_type, 'WATT')
 })
 
+test('PUT /watt-jobs accepts a string body', async (t) => {
+  const server = await buildServer(t)
+  const res = await server.inject({
+    method: 'PUT',
+    url: '/watt-jobs',
+    payload: {
+      name: 'string-body-watt-job',
+      callbackUrl: 'http://example.com/api',
+      schedule: '0 */2 * * *',
+      method: 'POST',
+      body: 'payload',
+      applicationId: '00000000-0000-0000-0000-000000000001'
+    }
+  })
+
+  assert.equal(res.statusCode, 200)
+  assert.equal((await getJobFromName('string-body-watt-job')).body, 'payload')
+})
+
 test('PUT /watt-jobs updates an existing job with the same name, applicationId', async (t) => {
   const server = await buildServer(t)
 

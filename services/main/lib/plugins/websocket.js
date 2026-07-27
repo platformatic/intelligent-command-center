@@ -55,6 +55,9 @@ module.exports = fp(async function (fastify, opts) {
         const namespace = machineCtx.namespace
 
         connection.on('close', async () => {
+          if (!fastify.isCurrentMachineConnection(machineId, connection)) {
+            return
+          }
           await saveApplicationInstanceStatus(machineId, machineCtx, 'stopped')
           if (runtimeId) {
             await notifyScalerDisconnect(applicationId, machineId, namespace, runtimeId)
@@ -70,7 +73,7 @@ module.exports = fp(async function (fastify, opts) {
           namespace: `applications/${applicationId}`
         })
         // Register the same WebSocket connection for requests TO watt too(e.g., flamegraph generation)
-        fastify.registerClientHandler(connection, machineId)
+        fastify.registerClientHandler(connection, machineId, applicationId)
 
         await saveApplicationInstanceStatus(machineId, machineCtx, 'running')
         if (runtimeId) {

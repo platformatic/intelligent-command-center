@@ -23,6 +23,8 @@ function setUpEnvironment (env = {}) {
   const defaultEnv = {
     DEV: false,
     PLT_ICC_VALKEY_CONNECTION_STRING: 'redis://localhost:6343',
+    PLT_APPLICATION_COMMAND_TIMEOUT: 5000,
+    PLT_APPLICATION_COMMAND_TTL: 60000,
     PLT_MAIN_URL: 'http://localhost:1234',
     PLT_CONTROL_PLANE_URL: 'http://localhost:1234',
     PLT_SCALER_URL: 'http://localhost:1234',

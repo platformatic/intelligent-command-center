@@ -35,6 +35,9 @@ const errors = {
   ),
   FailedToGetMachineDetailsError: createError(
     `${ERROR_PREFIX}_FAILED_TO_GET_MACHINE_DETAILS`, 'Failed to get machine details: %s', 500
+  ),
+  NoActiveApplicationConnectionError: createError(
+    `${ERROR_PREFIX}_NO_ACTIVE_APPLICATION_CONNECTION`, 'No active connection for application %s', 503
   )
 }
 

@@ -12,6 +12,7 @@ minimumReleaseAge: 1440
 resolutionMode: highest
 
 allowBuilds:
+  better-sqlite3: true
   esbuild: true
   msgpackr-extract: true
   protobufjs: true

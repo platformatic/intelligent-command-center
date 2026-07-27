@@ -93,7 +93,7 @@ module.exports = async function (app) {
           schedule: { type: 'string' },
           method: { type: 'string', nullable: true },
           maxRetries: { type: 'number', nullable: true },
-          body: { type: 'object', nullable: true },
+          body: {},
           headers: { type: 'object', nullable: true },
           applicationId: { type: 'string', nullable: true }
         },
@@ -103,6 +103,42 @@ module.exports = async function (app) {
     handler: async (request) => {
       const job = request.body
       return app.wattJobAPIs.saveWattJob(job)
+    }
+  })
+
+  // Bulk-synchronize the cron jobs detected in a watt application with the
+  // central jobs table. Called by the control-plane when a watt runtime
+  // reports its state.
+  app.post('/watt-jobs/sync', {
+    schema: {
+      body: {
+        type: 'object',
+        properties: {
+          applicationId: { type: 'string' },
+          jobs: {
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: {
+                name: { type: 'string' },
+                schedule: { type: 'string' },
+                callbackUrl: { type: 'string' },
+                method: { type: 'string', nullable: true },
+                maxRetries: { type: 'number', nullable: true },
+                body: {},
+                headers: { type: 'object', nullable: true },
+                paused: { type: 'boolean', nullable: true }
+              },
+              required: ['name', 'schedule', 'callbackUrl']
+            }
+          }
+        },
+        required: ['applicationId', 'jobs']
+      }
+    },
+    handler: async (request) => {
+      const { applicationId, jobs } = request.body
+      return app.wattJobAPIs.syncWattJobs({ applicationId, jobs })
     }
   })
 }

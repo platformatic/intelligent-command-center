@@ -445,6 +445,9 @@ importers:
       get-jwks:
         specifier: ^11.0.0
         version: 11.0.3
+      iovalkey:
+        specifier: ^0.3.1
+        version: 0.3.3(supports-color@7.2.0)
       massimo:
         specifier: ^1.2.0
         version: 1.3.0
