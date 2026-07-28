@@ -4,6 +4,7 @@ const assert = require('node:assert')
 const { join } = require('node:path')
 const { readFile } = require('node:fs/promises')
 const { randomUUID, createPublicKey, generateKeyPairSync } = require('node:crypto')
+const { EventEmitter } = require('node:events')
 const Fastify = require('fastify')
 const platformaticGateway = require('@platformatic/gateway')
 
@@ -140,6 +141,34 @@ module.exports.startScaler = async function (t, opts = {}) {
   const address = await app.listen()
   process.env.PLT_SCALER_URL = address
   return address
+}
+
+// Mocks the cron service endpoint which reconciles the out of band execution
+// result of a scheduled job with its run record.
+module.exports.startCron = async function (t, opts = {}) {
+  const app = Fastify({
+    keepAliveTimeout: 1,
+    logger: { level: 'error' }
+  })
+
+  const results = []
+  const events = new EventEmitter()
+
+  app.post('/messages/:id/result', async (request) => {
+    const report = { messageId: request.params.id, ...request.body }
+    results.push(report)
+    events.emit('result', report)
+    return opts.onResult?.(report) ?? { messageId: request.params.id, recorded: true }
+  })
+
+  t.after(async () => {
+    process.env.PLT_CRON_URL = ''
+    await app.close()
+  })
+
+  const address = await app.listen()
+  process.env.PLT_CRON_URL = address
+  return { url: address, results, events }
 }
 
 module.exports.startControlPlane = async function (t, opts = {}) {

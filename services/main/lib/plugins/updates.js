@@ -35,6 +35,12 @@ async function plugin (app) {
     connection.on('message', async (message) => {
       message = JSON.parse(message.toString())
 
+      // Replies to the commands ICC sent to the pod travel on the same socket:
+      // they carry a requestId and are correlated by the watt-requests plugin.
+      if (message.requestId !== undefined) {
+        return
+      }
+
       const topic = getTopicName(message.topic, namespace)
       switch (message.command) {
         case 'subscribe':

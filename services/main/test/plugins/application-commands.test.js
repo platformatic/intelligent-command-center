@@ -35,8 +35,11 @@ test('executeApplicationCommand dispatches run-scheduled-job to a pod of the app
   const job = { name: 'cleanup', callbackUrl: 'http://service.plt.local/cleanup', method: 'POST' }
   const result = await server.executeApplicationCommand('app-1', 'run-scheduled-job', job)
 
-  assert.deepStrictEqual(result, { machineId: 'pod-1', triggered: true })
-  assert.deepStrictEqual(messages, [{ command: 'run-scheduled-job', params: job }])
+  assert.strictEqual(result.machineId, 'pod-1')
+  assert.strictEqual(result.triggered, true)
+  // The pod answers with the execution result, correlated by this id.
+  assert.strictEqual(typeof result.requestId, 'string')
+  assert.deepStrictEqual(messages, [{ requestId: result.requestId, command: 'run-scheduled-job', params: job }])
 })
 
 test('executeApplicationCommand rotates across the application pods', async (t) => {

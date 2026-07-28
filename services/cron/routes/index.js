@@ -83,6 +83,45 @@ module.exports = async function (app) {
     }
   })
 
+  // Reports the result of a run whose callback only acknowledged the dispatch.
+  // Keyed by the run record, so a duplicated execution is recorded once.
+  app.post('/messages/:id/result', {
+    schema: {
+      params: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' }
+        },
+        required: ['id']
+      },
+      body: {
+        type: 'object',
+        properties: {
+          success: { type: 'boolean' },
+          result: {},
+          error: { type: 'object', additionalProperties: true, nullable: true }
+        },
+        required: ['success']
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            messageId: { type: 'integer' },
+            recorded: { type: 'boolean' },
+            retryScheduled: { type: 'boolean' }
+          }
+        }
+      }
+    },
+    handler: async (request) => {
+      const { id } = request.params
+      const { success, result, error } = request.body
+      app.log.info({ messageId: id, success }, 'Received a job execution result')
+      return app.recordJobResult(id, { success, result, error })
+    }
+  })
+
   app.put('/watt-jobs', {
     schema: {
       body: {

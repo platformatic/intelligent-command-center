@@ -4,7 +4,8 @@ const test = require('node:test')
 const assert = require('node:assert')
 const { WebSocket } = require('ws')
 const { once } = require('events')
-const { getServer, startK8sAuthService, startControlPlane } = require('../helper')
+const { randomUUID } = require('node:crypto')
+const { getServer, startK8sAuthService, startControlPlane, startCron } = require('../helper')
 
 test('execute trigger-flamegraph command on pod', async (t) => {
   const applicationId = 'test-app-123'
@@ -183,6 +184,49 @@ test('execute unknown command returns error', async (t) => {
   assert.strictEqual(response.statusCode, 400)
 
   socket.close()
+})
+
+test('scheduler/run correlates the cron run record with the dispatched command', async (t) => {
+  const cron = await startCron(t)
+  const server = await getServer(t, { PLT_CRON_URL: cron.url })
+
+  // The command bus is a Valkey instance shared by every test process: a unique
+  // application keeps this test from picking up another test's commands.
+  const applicationId = randomUUID()
+  const sent = []
+  const handlers = {}
+  server.registerClientHandler({
+    send: (message) => sent.push(JSON.parse(message)),
+    on: (event, handler) => { handlers[event] = handler }
+  }, `pod-${applicationId}`, applicationId)
+
+  const response = await server.inject({
+    method: 'POST',
+    url: `/api/applications/${applicationId}/scheduler/run`,
+    headers: {
+      'x-plt-icc-session-secret': 'test-secret',
+      'x-plt-cron-message-id': '123'
+    },
+    payload: { name: 'nightly', source: 'config' }
+  })
+
+  assert.strictEqual(response.statusCode, 200)
+  const body = JSON.parse(response.body)
+  assert.strictEqual(body.success, true)
+  assert.strictEqual(body.machineId, `pod-${applicationId}`)
+  assert.strictEqual(body.data.triggered, true)
+  assert.strictEqual(typeof body.data.requestId, 'string')
+  assert.strictEqual(sent[0].requestId, body.data.requestId)
+
+  handlers.message(JSON.stringify({
+    requestId: body.data.requestId,
+    success: false,
+    error: { name: 'Error', message: 'nightly blew up' }
+  }))
+
+  const [report] = await once(cron.events, 'result')
+  assert.strictEqual(report.messageId, '123')
+  assert.strictEqual(report.success, false)
 })
 
 test('execute trigger-heapprofile command on pod', async (t) => {

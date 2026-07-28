@@ -32,10 +32,12 @@ variable on the control-plane (default: `false`).
                                                                        (leader executor)      :applicationId/scheduler/run
 5.                                                              ◄──────────────────────────   picks ONE connected pod,
    ◄──────────────────────  websocket command  ────────────────────────────────────────────   sends run-scheduled-job
-   { command: 'run-scheduled-job', params: { name, ...legacyCallback } }
+   { requestId, command: 'run-scheduled-job', params: { name, ...legacyCallback } }
 6. connector executes the job locally:
    - current runtime: runtime.runSchedulerJob(name)
    - older runtime: execute the configured HTTP callback from params
+7. connector replies with the execution result  ───────────────────────────►  POST {cron}/messages/:id/result
+   { requestId, success, result | error }                                     reconciles the run record
 ```
 
 ## Detection and registration
@@ -78,9 +80,46 @@ The HTTP caller waits for `PLT_APPLICATION_COMMAND_TIMEOUT` (5 seconds by
 default). If no result arrives in that time, main responds `503`; the persisted
 command remains pending until it completes or its delivery TTL expires.
 
-The pod connector executes current runtime jobs by name. Cron's
-success/failure/retry accounting currently applies to WebSocket dispatch, not
-to the eventual runtime execution result.
+The pod connector executes current runtime jobs by name.
+
+## Execution result acknowledgement
+
+The `200` returned to cron acknowledges the **dispatch**: the pod accepted the
+command. A scheduled job can run for far longer than that HTTP request, so its
+result is reported **out of band**:
+
+```
+   cron                         main                        pod
+   ────                         ────                        ───
+1. POST .../scheduler/run  ──►
+   x-plt-cron-message-id: 42
+2.                              { requestId, command:
+                                  'run-scheduled-job',
+                                  params }              ──►  runs the job
+3.                         ◄──  200 { machineId,
+                                  data: { triggered, requestId } }
+   run record: dispatched
+4.                              ◄── { requestId, success, result | error }
+5. POST /messages/42/result ◄── reconcile
+   run record: success | failure (+ retry)
+```
+
+- cron sends the id of the run record (the `messages` row) on every callback as
+  the `x-plt-cron-message-id` header.
+- main includes a `requestId` in the frames of the commands whose result it
+  expects (currently only `run-scheduled-job`) and keeps the correlation in
+  memory on the ICC instance which owns the pod connection.
+- when the pod answers on the same WebSocket, main posts the result to
+  `POST {cron}/messages/:id/result`. Cron stores it on the run record
+  (`result_reported_at`, `result_success`, `result_body`), sets the job status
+  accordingly and, on failure, schedules a retry with the job's backoff policy.
+  The retry does not reschedule the cron: the next occurrence was already
+  queued when the dispatch succeeded.
+- the first result reported for a run wins. A duplicate execution — delivery is
+  at least once — is recorded once and produces a single retry.
+- if the pod disconnects, or does not answer within
+  `PLT_APPLICATION_COMMAND_RESULT_TIMEOUT` (15 minutes by default), the run is
+  recorded as a failure, since the result can no longer be delivered.
 
 ## Avoiding double execution
 
@@ -95,12 +134,15 @@ state.
 
 ## Current delivery limits
 
-- Main confirms that a command was sent to a pod; it does not yet wait for the
-  runtime result. Result acknowledgement and command deduplication are a
-  follow-up.
 - Delivery is at least once. If an ICC instance sends the websocket command and
   disappears before recording the result, the next lease owner can send it
-  again.
+  again. The job then runs twice; only the first reported result is recorded.
+- The correlation between a dispatched command and its result lives in the
+  memory of the ICC instance holding the pod connection. If that instance
+  restarts while the job is running, the result is never reconciled and the run
+  stays recorded as dispatched.
+- A pod reconnection while a job is running is indistinguishable from a pod
+  loss: the run is recorded as failed and retried.
 - A recorded command failure is terminal and is not retried on another ICC
   instance. Failover occurs only when the lease owner records no result.
 - Pod selection is application-wide. Routing by reported job inventory during
@@ -108,11 +150,15 @@ state.
 
 ## Touched components
 
-- **cron**: `POST /watt-jobs/sync` (`plugins/watt-jobs.js`, `routes/index.js`)
+- **cron**: `POST /watt-jobs/sync` (`plugins/watt-jobs.js`, `routes/index.js`),
+  `POST /messages/:id/result` (`plugins/job-results.js`), the
+  `x-plt-cron-message-id` callback header (`lib/executor.js`)
 - **control-plane**: `plugins/scheduler-coordination.js`,
   `routes/instances.js` (state schema + sync call, instance-init `scheduler`
   mode), `plugins/env.js` (`PLT_CRON_URL`, `PLT_FEATURE_CRON_COORDINATION`)
 - **main**: `POST /api/applications/:applicationId/scheduler/run`
   (`lib/routes/watt-commands.js`), distributed application command routing
-  (`lib/plugins/application-command-coordination.js`), and the per-application
-  connection registry (`lib/plugins/watt-requests.js`, `lib/plugins/websocket.js`)
+  (`lib/plugins/application-command-coordination.js`), the per-application
+  connection registry and the reply correlation
+  (`lib/plugins/watt-requests.js`, `lib/plugins/websocket.js`), and the result
+  reporting to cron (`lib/plugins/job-results.js`)

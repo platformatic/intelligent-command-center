@@ -104,6 +104,10 @@ class Executor {
         ...message.headers
       }
       headers['content-type'] ||= 'application/json'
+      // Identifies the run record. A callback which only acknowledges the
+      // dispatch uses it to report the execution result out of band through
+      // POST /messages/:id/result.
+      headers['x-plt-cron-message-id'] = String(message.id)
 
       const metricsLabels = {
         jobId,

@@ -1,5 +1,6 @@
 'use strict'
 
+const { randomUUID } = require('node:crypto')
 const fp = require('fastify-plugin')
 const { NoActiveApplicationConnectionError } = require('../errors')
 
@@ -9,6 +10,13 @@ module.exports = fp(async function (fastify) {
   const applicationMachines = new Map()
   const machineApplications = new Map()
   const supportedCommands = new Set(['trigger-flamegraph', 'trigger-heapprofile', 'run-scheduled-job'])
+  // Commands whose frame carries a requestId, because the pod answers with the
+  // result of the execution once it is done. Sending a requestId for anything
+  // else would register a correlation which is never settled.
+  const resultCommands = new Set(['run-scheduled-job'])
+  const resultTimeout = fastify.config.PLT_APPLICATION_COMMAND_RESULT_TIMEOUT
+  // requestId -> the dispatch awaiting the pod's execution result
+  const pendingResults = new Map()
 
   fastify.decorate('machineConnections', machineConnections)
   fastify.decorate('applicationMachines', applicationMachines)
@@ -18,6 +26,62 @@ module.exports = fp(async function (fastify) {
 
   function isConnectionOpen (connection) {
     return connection && (connection.readyState === undefined || connection.readyState === 1)
+  }
+
+  function trackPendingResult (requestId, machineId, connection, metadata) {
+    const pending = { machineId, connection, metadata }
+    pending.timer = setTimeout(() => {
+      settlePendingResult(requestId, {
+        success: false,
+        error: {
+          name: 'Error',
+          message: `Machine ${machineId} did not report the result of the command within ${resultTimeout}ms`
+        }
+      })
+    }, resultTimeout)
+    pending.timer.unref?.()
+    pendingResults.set(requestId, pending)
+  }
+
+  // Drops a correlation without reporting anything: used when the dispatch
+  // itself failed, in which case the caller already sees the error.
+  function discardPendingResult (requestId) {
+    const pending = pendingResults.get(requestId)
+    if (!pending) {
+      return
+    }
+    clearTimeout(pending.timer)
+    pendingResults.delete(requestId)
+  }
+
+  function settlePendingResult (requestId, execution) {
+    const pending = pendingResults.get(requestId)
+    if (!pending) {
+      return false
+    }
+
+    clearTimeout(pending.timer)
+    pendingResults.delete(requestId)
+
+    fastify.reportJobExecutionResult(pending.metadata, execution).catch(err => {
+      fastify.log.error({ err, requestId }, 'Failed to report a command execution result')
+    })
+
+    return true
+  }
+
+  // A closed socket can no longer deliver the result of the commands it
+  // accepted: they are recorded as failures so the job is retried instead of
+  // being silently counted as successful.
+  function failPendingResults (connection, message) {
+    for (const [requestId, pending] of pendingResults) {
+      if (pending.connection === connection) {
+        settlePendingResult(requestId, {
+          success: false,
+          error: { name: 'Error', message }
+        })
+      }
+    }
   }
 
   function removeMachineConnection (machineId, connection) {
@@ -40,7 +104,7 @@ module.exports = fp(async function (fastify) {
     }
   }
 
-  fastify.decorate('executeMachineCommand', async (machineId, command, params = {}) => {
+  fastify.decorate('executeMachineCommand', async (machineId, command, params = {}, options = {}) => {
     if (!supportedCommands.has(command)) {
       throw new Error(`Unknown command: ${command}`)
     }
@@ -51,8 +115,10 @@ module.exports = fp(async function (fastify) {
       throw new Error(`No active connection for machine ${machineId}`)
     }
 
+    const requestId = resultCommands.has(command) ? randomUUID() : null
+
     async function sendCommand (command) {
-      const message = JSON.stringify({ command, params })
+      const message = JSON.stringify(requestId ? { requestId, command, params } : { command, params })
       await new Promise((resolve, reject) => {
         let settled = false
         const finish = err => {
@@ -86,8 +152,50 @@ module.exports = fp(async function (fastify) {
       })
     }
 
-    await sendCommand(command)
-    return { triggered: true }
+    if (requestId) {
+      // Registered before the write so a reply arriving immediately still
+      // finds its correlation.
+      trackPendingResult(requestId, machineId, connection, options.metadata)
+    }
+
+    try {
+      await sendCommand(command)
+    } catch (err) {
+      discardPendingResult(requestId)
+      throw err
+    }
+
+    return requestId ? { triggered: true, requestId } : { triggered: true }
+  })
+
+  // Correlates a message coming from a pod with the command it answers. Frames
+  // without a requestId belong to the updates protocol and are ignored here.
+  fastify.decorate('handleMachineCommandReply', (machineId, data) => {
+    let payload
+    try {
+      payload = JSON.parse(data.toString())
+    } catch {
+      return false
+    }
+
+    if (!payload || typeof payload.requestId !== 'string') {
+      return false
+    }
+
+    const pending = pendingResults.get(payload.requestId)
+    if (!pending || pending.machineId !== machineId) {
+      fastify.log.warn(
+        { machineId, requestId: payload.requestId },
+        'Received a command result for an unknown request'
+      )
+      return false
+    }
+
+    return settlePendingResult(payload.requestId, {
+      success: payload.success !== false,
+      result: payload.result,
+      error: payload.error
+    })
   })
 
   function hasLocalApplicationConnection (applicationId, command) {
@@ -101,7 +209,7 @@ module.exports = fp(async function (fastify) {
     })
   }
 
-  async function executeLocalApplicationCommand (applicationId, command, params) {
+  async function executeLocalApplicationCommand (applicationId, command, params, metadata) {
     const machineIds = applicationMachines.get(applicationId)
     if (!machineIds) {
       return null
@@ -118,7 +226,7 @@ module.exports = fp(async function (fastify) {
       machineIds.add(machineId)
 
       try {
-        const result = await fastify.executeMachineCommand(machineId, command, params)
+        const result = await fastify.executeMachineCommand(machineId, command, params, { metadata })
         return { machineId, ...result }
       } catch (err) {
         removeMachineConnection(machineId, connection)
@@ -133,8 +241,8 @@ module.exports = fp(async function (fastify) {
     canHandle ({ applicationId, command }) {
       return hasLocalApplicationConnection(applicationId, command)
     },
-    async execute ({ applicationId, command, params }) {
-      const result = await executeLocalApplicationCommand(applicationId, command, params)
+    async execute ({ applicationId, command, params, metadata }) {
+      const result = await executeLocalApplicationCommand(applicationId, command, params, metadata)
       if (!result) {
         throw new NoActiveApplicationConnectionError(applicationId)
       }
@@ -142,20 +250,30 @@ module.exports = fp(async function (fastify) {
     }
   })
 
-  fastify.decorate('executeApplicationCommand', async (applicationId, command, params = {}) => {
+  fastify.decorate('executeApplicationCommand', async (applicationId, command, params = {}, metadata = {}) => {
     if (!supportedCommands.has(command)) {
       throw new Error(`Unknown command: ${command}`)
     }
 
-    return fastify.executeDistributedApplicationCommand(applicationId, command, params)
+    return fastify.executeDistributedApplicationCommand(applicationId, command, params, metadata)
   })
 
   fastify.decorate('registerClientHandler', (connection, machineId, applicationId) => {
     connection.on('close', () => {
+      failPendingResults(
+        connection,
+        `Machine ${machineId} disconnected before reporting the result of the command`
+      )
       if (machineId) {
         removeMachineConnection(machineId, connection)
       }
     })
+
+    if (machineId) {
+      connection.on('message', data => {
+        fastify.handleMachineCommandReply(machineId, data)
+      })
+    }
 
     if (machineId) {
       removeMachineConnection(machineId)
@@ -172,7 +290,13 @@ module.exports = fp(async function (fastify) {
       }
     }
   })
+  fastify.addHook('onClose', async () => {
+    for (const pending of pendingResults.values()) {
+      clearTimeout(pending.timer)
+    }
+    pendingResults.clear()
+  })
 }, {
   name: 'watt-requests',
-  dependencies: ['config', 'application-command-coordination']
+  dependencies: ['config', 'application-command-coordination', 'job-results']
 })

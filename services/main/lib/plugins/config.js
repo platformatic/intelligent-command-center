@@ -19,6 +19,10 @@ const schema = {
     PLT_ICC_VALKEY_CONNECTION_STRING: { type: 'string' },
     PLT_APPLICATION_COMMAND_TIMEOUT: { type: 'integer', default: 5000 },
     PLT_APPLICATION_COMMAND_TTL: { type: 'integer', default: 60000 },
+    // How long a pod is given to report the result of a command it accepted.
+    // Unlike the two above, this covers the execution of the job itself.
+    PLT_APPLICATION_COMMAND_RESULT_TIMEOUT: { type: 'integer', default: 900000 },
+    PLT_CRON_URL: { type: 'string', default: 'http://cron.plt.local' },
     PLT_CONTROL_PLANE_URL: { type: 'string', default: 'http://control-plane.plt.local' },
     PLT_MACHINIST_PROVIDER: { type: 'string', enum: ['k8s', 'ecs'], default: 'k8s' },
     PLT_DISABLE_MACHINE_AUTH: { type: 'boolean', default: false },

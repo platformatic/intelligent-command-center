@@ -99,16 +99,20 @@ module.exports = async function (fastify, opts) {
     handler: async (request, reply) => {
       const { applicationId } = request.params
       const job = request.body
+      // Identifies the cron run record. The pod reports the execution result
+      // out of band once the job is done, and it is reconciled with this run.
+      const cronMessageId = request.headers['x-plt-cron-message-id']
 
       try {
         const { machineId, ...result } = await fastify.executeApplicationCommand(
           applicationId,
           'run-scheduled-job',
-          job
+          job,
+          { cronMessageId }
         )
 
         fastify.log.info(
-          { applicationId, machineId, job: job.name },
+          { applicationId, machineId, job: job.name, cronMessageId },
           'Dispatched scheduled job to pod'
         )
 
