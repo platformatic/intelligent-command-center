@@ -144,6 +144,9 @@ async function cleanDb (app) {
     await db.query(sql`DELETE FROM "application_scale_configs"`)
   } catch (err) {}
   try {
+    await db.query(sql`DELETE FROM "schedules"`)
+  } catch (err) {}
+  try {
     await db.query(sql`DELETE FROM "flamegraphs"`)
   } catch (err) {}
   try {
@@ -172,6 +175,7 @@ async function cleandb () {
     await pool.query(sql`DELETE FROM application_scale_configs;`)
     await pool.query(sql`DELETE FROM controllers;`)
     await pool.query(sql`DELETE FROM scale_events;`)
+    await pool.query(sql`DELETE FROM schedules;`)
   } catch {}
 }
 

@@ -7,14 +7,18 @@ const { buildServerWithPlugins } = require('./helper')
 
 const envPlugin = require('../plugins/env')
 const storePlugin = require('../plugins/store')
-const patternConfigPlugin = require('../plugins/pattern-config')
-const windowCategoryPlugin = require('../plugins/window-category')
-const patternPredictorPlugin = require('../plugins/pattern-predictor')
+const patternConfigPlugin = require('../plugins/planner/pattern-config')
+const timeWindowCategoriesPlugin = require('../plugins/planner/time-window-categories')
+const timeSlotBucketPlugin = require('../plugins/planner/time-slot-bucket')
+const timeSlotStatsPlugin = require('../plugins/planner/time-slot-stats')
+const patternPredictorPlugin = require('../plugins/planner/predictions')
 const scaleConfigsPlugin = require('../plugins/scale-configs')
-const suggestionsPlugin = require('../plugins/suggestions')
-const plannerPlugin = require('../plugins/planner')
+const schedulerPlugin = require('../plugins/planner/scheduler')
+const suggestionsPlugin = require('../plugins/planner/suggestions')
+const userSchedulesPlugin = require('../plugins/planner/user-schedules')
+const plannerPlugin = require('../plugins/planner/planner')
 const plannerRoutes = require('../routes/planner')
-const { slotId } = require('../lib/ids')
+const { getSlotId } = require('../lib/ids')
 
 const HOUR = 60 * 60 * 1000
 
@@ -22,10 +26,14 @@ const PLUGINS = [
   envPlugin,
   storePlugin,
   patternConfigPlugin,
-  windowCategoryPlugin,
+  timeWindowCategoriesPlugin,
+  timeSlotBucketPlugin,
+  timeSlotStatsPlugin,
   scaleConfigsPlugin,
-  patternPredictorPlugin,
+  schedulerPlugin,
   suggestionsPlugin,
+  userSchedulesPlugin,
+  patternPredictorPlugin,
   plannerPlugin,
   plannerRoutes
 ]
@@ -44,7 +52,7 @@ async function seedApp (server) {
   for (let i = 0; i < 4; i++) {
     const slotStart = base + i * HOUR
     statInputs.push({
-      id: slotId('stats', applicationId, slotStart),
+      id: getSlotId('stats', applicationId, slotStart),
       applicationId,
       slotStart: new Date(slotStart),
       slotEnd: new Date(slotStart + HOUR),
@@ -60,7 +68,7 @@ async function seedApp (server) {
   for (let i = 0; i < 3; i++) {
     const slotStart = base + (24 + i) * HOUR
     predInputs.push({
-      id: slotId('pred', applicationId, slotStart),
+      id: getSlotId('pred', applicationId, slotStart),
       applicationId,
       slotStart: new Date(slotStart),
       slotEnd: new Date(slotStart + HOUR),
@@ -127,6 +135,54 @@ test('planner/config carries the cluster timezone, window size and legend', asyn
   assert.equal(body.clusterTimezone, 'Europe/Berlin')
   assert.equal(body.windowMinutes, 60)
   assert.equal(body.categories, null) // no pattern config row yet — still a well-formed payload
+})
+
+test('scheduled slots use the generated entity route', async (t) => {
+  const server = await buildServerWithPlugins(t, ENV, PLUGINS)
+  const { applicationId, base } = await seedApp(server)
+  const { entities } = server.platformatic
+  const schedule = await entities.schedule.save({
+    input: {
+      applicationId,
+      minPods: 4,
+      priority: 0,
+      keys: [],
+      startsAt: new Date(base),
+      durationMinutes: 60,
+      timezone: 'UTC',
+      rrules: [],
+      isActive: true
+    }
+  })
+  await entities.scheduledSlot.save({
+    input: {
+      id: getSlotId('sched', applicationId, base),
+      applicationId,
+      scheduleId: schedule.id,
+      slotStart: new Date(base),
+      slotEnd: new Date(base + HOUR),
+      timeWindowNumber: 1,
+      minPods: 4,
+      unclampedMinPods: 4
+    }
+  })
+
+  const query = new URLSearchParams()
+  query.set('where.applicationId.eq', applicationId)
+  query.set('where.slotStart.gte', new Date(base).toISOString())
+  query.set('where.slotStart.lte', new Date(base + HOUR).toISOString())
+  query.set('orderby.slotStart', 'asc')
+  query.set('fields', 'slotStart,minPods,scheduleId')
+  query.set('limit', '5000')
+
+  const response = await server.inject({
+    method: 'GET',
+    url: `/scheduledSlots?${query.toString()}`
+  })
+  assert.equal(response.statusCode, 200, response.body)
+  const scheduledSlots = response.json()
+  assert.equal(scheduledSlots.length, 1)
+  assert.equal(scheduledSlots[0].scheduleId, schedule.id)
 })
 
 test('range routes reject a missing range', async (t) => {

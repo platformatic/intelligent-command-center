@@ -14,9 +14,9 @@ const { createHash } = require('node:crypto')
 //
 // `table` namespaces the hash so a stats row and a prediction row for the SAME slot never collide.
 //
-// The same trick names a suggestion's IDENTITY — the pattern it represents, (app, slot, scopeKeys).
-// Note that is NOT the row id: a candidate row and an accepted row share one identity and have
-// different ids.
+// The same trick names a suggestion's IDENTITY — the pattern it represents, (slot, scopeKeys).
+// Note that is NOT the row id: a generated and an accepted suggestion share one identity and have
+// different row ids.
 //
 // FROZEN: changing NAMESPACE or any name format orphans every id already stored, and must match
 // migrations/015.do.sql.
@@ -37,30 +37,30 @@ function uuidv5 (name) {
 // pred  → time_window_predictions   sched → scheduled_slots
 const SLOT_TABLES = new Set(['slot', 'stats', 'pred', 'sched'])
 
-function slotId (table, applicationId, slotStart) {
+function getSlotId (table, applicationId, slotStart) {
   if (!SLOT_TABLES.has(table)) throw new Error(`unknown slot table: ${table}`)
   const ms = slotStart instanceof Date ? slotStart.getTime() : Number(slotStart)
   return uuidv5(`${table}|${applicationId}|${ms}`)
 }
 
 // The pattern a suggestion represents. scopeKeys are sorted so key order can never fork the identity.
-function suggestionIdentity (applicationId, slotOfDay, scopeKeys) {
+function suggestionIdentity (slotOfDay, scopeKeys) {
   const keys = [...scopeKeys].sort().join(',')
-  return uuidv5(`suggestion|${applicationId}|${slotOfDay}|${keys}`)
+  return uuidv5(`suggestion|${slotOfDay}|${keys}`)
 }
 
-// The CANDIDATE row for a pattern — derived, so regeneration reproduces the SAME id.
+// The generated suggestion row for an application's pattern — derived, so regeneration reproduces
+// the SAME id while identical patterns from different applications remain separate rows.
 //
 // Regeneration is a DELETE+INSERT of every 'suggested' row (that is how patterns the algorithm has
 // stopped producing get pruned). With a random id, a pattern that is still detected would come back
 // under a new id every night, and any client holding the old one — a dashboard that has not reloaded,
 // a user about to click Accept — would 404 against a row that no longer exists.
 //
-// Only the candidate is derived. An ACCEPTED row keeps a random id: it is a snapshot, cancelled ones
-// accumulate as history, and several can share one identity over time — so a derived id would collide
-// with a suggestion the user accepted and cancelled last month.
-function suggestionCandidateId (identity) {
-  return uuidv5(`candidate|${identity}`)
+// Only the generated suggestion is derived. An accepted suggestion keeps a random id: it is a
+// snapshot, cancelled ones accumulate as history, and several can share one identity over time.
+function getSuggestionId (applicationId, identity) {
+  return uuidv5(`suggestion-row|${applicationId}|${identity}`)
 }
 
-module.exports = { slotId, suggestionIdentity, suggestionCandidateId, uuidv5, NAMESPACE }
+module.exports = { getSlotId, suggestionIdentity, getSuggestionId, uuidv5, NAMESPACE }

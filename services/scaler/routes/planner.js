@@ -3,24 +3,22 @@
 const fp = require('fastify-plugin')
 
 // Planner read routes — transport only: schemas + thin handlers over the planner plugin's
-// decorators (plugins/planner.js owns the queries). One route per concern so the UI can
+// decorators (plugins/planner/planner.js owns the queries). One route per concern so the UI can
 // fetch/preload them independently instead of being tied to one bundled payload.
-
-const rangeQuerystring = {
-  type: 'object',
-  required: ['from', 'to'],
-  properties: {
-    from: { type: 'string', format: 'date-time' },
-    to: { type: 'string', format: 'date-time' }
-  }
-}
 
 module.exports = fp(async function (app) {
   if (app.env.PLT_SCALER_ALGORITHM_VERSION === 'v1') return
 
   app.get('/applications/:applicationId/planner/history', {
     schema: {
-      querystring: rangeQuerystring,
+      querystring: {
+        type: 'object',
+        required: ['from', 'to'],
+        properties: {
+          from: { type: 'string', format: 'date-time' },
+          to: { type: 'string', format: 'date-time' }
+        }
+      },
       response: {
         200: {
           type: 'array',
@@ -37,17 +35,25 @@ module.exports = fp(async function (app) {
         }
       }
     },
-    handler: async (req) =>
-      app.getPlannerHistory(
-        req.params.applicationId,
-        new Date(req.query.from),
-        new Date(req.query.to)
-      )
+    handler: async (request) => {
+      const applicationId = request.params.applicationId
+      const rangeStart = new Date(request.query.from)
+      const rangeEnd = new Date(request.query.to)
+
+      return app.getPlannerHistory(applicationId, rangeStart, rangeEnd)
+    }
   })
 
   app.get('/applications/:applicationId/planner/predictions', {
     schema: {
-      querystring: rangeQuerystring,
+      querystring: {
+        type: 'object',
+        required: ['from', 'to'],
+        properties: {
+          from: { type: 'string', format: 'date-time' },
+          to: { type: 'string', format: 'date-time' }
+        }
+      },
       response: {
         200: {
           type: 'array',
@@ -63,12 +69,13 @@ module.exports = fp(async function (app) {
         }
       }
     },
-    handler: async (req) =>
-      app.getPlannerPredictions(
-        req.params.applicationId,
-        new Date(req.query.from),
-        new Date(req.query.to)
-      )
+    handler: async (request) => {
+      const applicationId = request.params.applicationId
+      const rangeStart = new Date(request.query.from)
+      const rangeEnd = new Date(request.query.to)
+
+      return app.getPlannerPredictions(applicationId, rangeStart, rangeEnd)
+    }
   })
 
   app.get('/applications/:applicationId/planner/config', {
@@ -86,14 +93,16 @@ module.exports = fp(async function (app) {
                   type: 'array',
                   items: { type: 'number' }
                 },
-                categoriesCount: { type: 'integer' },
-                updatedAt: { type: 'string' }
+                categoriesCount: { type: 'integer' }
               }
             }
           }
         }
       }
     },
-    handler: async (req) => app.getPlannerConfig(req.params.applicationId)
+    handler: async (request) => {
+      const applicationId = request.params.applicationId
+      return app.getPlannerConfig(applicationId)
+    }
   })
 }, { name: 'planner-routes', dependencies: ['planner'] })

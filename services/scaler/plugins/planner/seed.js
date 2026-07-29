@@ -1,0 +1,161 @@
+'use strict'
+
+const fp = require('fastify-plugin')
+const { request } = require('undici')
+const { getSlotId } = require('../../lib/ids')
+const { getLocalSlotDate } = require('./utils')
+
+const INSERT_BATCH_SIZE = 500
+
+module.exports = fp(async function (app) {
+  if (app.env.PLT_SCALER_ALGORITHM_VERSION === 'v1') return
+
+  const {
+    timeWindowStat: timeWindowStatEntity,
+    timeWindowPrediction: timeWindowPredictionEntity
+  } = app.platformatic.entities
+
+  const clusterTimezone = app.env.PLT_SCALER_TIME_SLOT_TIMEZONE
+  const controlPlaneUrl = app.env.PLT_CONTROL_PLANE_URL.replace(/\/+$/, '')
+  const patternPercentile = app.env.PLT_SCALER_PATTERN_PERCENTILE
+
+  async function getApplicationIdByName (applicationName) {
+    const applicationsUrl = `${controlPlaneUrl}/applications`
+    const { statusCode, body } = await request(applicationsUrl, {
+      query: { 'where.name.eq': applicationName }
+    })
+    if (statusCode !== 200) {
+      await body.dump()
+      throw new Error(`control-plane lookup failed (${statusCode}) for "${applicationName}"`)
+    }
+
+    const applications = await body.json()
+    if (!Array.isArray(applications) || applications.length === 0) {
+      const applicationNotFoundError = new Error(`application "${applicationName}" not found`)
+      applicationNotFoundError.statusCode = 404
+      throw applicationNotFoundError
+    }
+
+    return applications[0].id
+  }
+
+  function getActualPods (pods, minPods, maxPods) {
+    if (minPods != null && pods < minPods) return minPods
+    if (maxPods != null && pods > maxPods) return maxPods
+    return pods
+  }
+
+  async function insertInputsInBatches (entity, entityInputs) {
+    for (
+      let inputIndex = 0;
+      inputIndex < entityInputs.length;
+      inputIndex += INSERT_BATCH_SIZE
+    ) {
+      const entityInputBatch = entityInputs.slice(
+        inputIndex,
+        inputIndex + INSERT_BATCH_SIZE
+      )
+      await entity.insert({ inputs: entityInputBatch })
+    }
+  }
+
+  app.decorate('seedAppTimeWindows', async ({
+    applicationName,
+    windows: timeWindows,
+    replace: shouldReplace = true
+  }) => {
+    const applicationId = await getApplicationIdByName(applicationName)
+    const { minPods, maxPods } = await app.getScalingLimits(applicationId)
+
+    const timeWindowStatInputs = timeWindows.map((timeWindow) => {
+      const slotStart = new Date(timeWindow.slotStart)
+      const slotEnd = new Date(timeWindow.slotEnd)
+      const timeWindowStatId = getSlotId(
+        'stats',
+        applicationId,
+        slotStart
+      )
+      const localSlotStart = getLocalSlotDate(slotStart.getTime(), clusterTimezone)
+      const localSlotEnd = getLocalSlotDate(slotEnd.getTime(), clusterTimezone)
+      const localSlotOfDay =
+        timeWindow.localSlotOfDay ?? timeWindow.slotOfDay
+      let actualPods = timeWindow.actualPods
+      if (actualPods == null) {
+        actualPods = getActualPods(timeWindow.pods, minPods, maxPods)
+      }
+
+      return {
+        id: timeWindowStatId,
+        applicationId,
+        slotStart,
+        slotEnd,
+        slotOfDay: timeWindow.slotOfDay,
+        localSlotOfDay,
+        localSlotStart,
+        localSlotEnd,
+        pods: timeWindow.pods,
+        actualPods
+      }
+    })
+
+    const timeWindowPredictionInputs = []
+    for (const timeWindow of timeWindows) {
+      if (timeWindow.prediction == null) continue
+
+      const slotStart = new Date(timeWindow.slotStart)
+      const slotEnd = new Date(timeWindow.slotEnd)
+      const timeWindowPredictionId = getSlotId(
+        'pred',
+        applicationId,
+        slotStart
+      )
+      timeWindowPredictionInputs.push({
+        id: timeWindowPredictionId,
+        applicationId,
+        slotStart,
+        slotEnd,
+        slotOfDay: timeWindow.slotOfDay,
+        percentile: patternPercentile,
+        predictedPods: timeWindow.prediction
+      })
+    }
+
+    if (shouldReplace) {
+      await Promise.all([
+        timeWindowStatEntity.delete({
+          where: { applicationId: { eq: applicationId } },
+          fields: ['id']
+        }),
+        timeWindowPredictionEntity.delete({
+          where: { applicationId: { eq: applicationId } },
+          fields: ['id']
+        })
+      ])
+    }
+
+    await insertInputsInBatches(timeWindowStatEntity, timeWindowStatInputs)
+    await insertInputsInBatches(
+      timeWindowPredictionEntity,
+      timeWindowPredictionInputs
+    )
+
+    const categoryThresholds =
+      await app.updateTimeWindowCategories(applicationId)
+    await app.updateApplicationPredictions(applicationId)
+
+    return {
+      applicationId,
+      inserted: timeWindowStatInputs.length,
+      predictionsSeeded: timeWindowPredictionInputs.length,
+      thresholds: categoryThresholds
+    }
+  })
+}, {
+  name: 'seed',
+  dependencies: [
+    'env',
+    'time-window-categories',
+    'pattern-predictor',
+    'scale-config'
+  ]
+})

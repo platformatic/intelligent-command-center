@@ -33,6 +33,10 @@ async function plugin (app) {
     if (app.startScheduler) {
       app.startScheduler()
     }
+
+    if (app.startPredictionUpdates) {
+      app.startPredictionUpdates()
+    }
   }
 
   const stopPeriodicServices = () => {
@@ -54,6 +58,10 @@ async function plugin (app) {
     // Stop scheduler if available
     if (app.stopScheduler) {
       app.stopScheduler()
+    }
+
+    if (app.stopPredictionUpdates) {
+      app.stopPredictionUpdates()
     }
   }
 

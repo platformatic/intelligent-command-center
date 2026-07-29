@@ -2,7 +2,7 @@
 
 const errors = require('../lib/errors')
 
-const countStepEvent = {
+const countStepEventSchema = {
   type: 'object',
   properties: {
     timestamp: { type: 'integer' },
@@ -75,8 +75,8 @@ module.exports = async function (app) {
             horizonMs: { type: 'integer' },
             minPods: { type: 'integer', minimum: 0 },
             maxPods: { type: 'integer', minimum: 0 },
-            history: { type: 'array', items: countStepEvent },
-            prediction: { type: 'array', items: countStepEvent }
+            history: { type: 'array', items: countStepEventSchema },
+            prediction: { type: 'array', items: countStepEventSchema }
           },
           required: [
             'now', 'initTimeoutMs', 'horizonMs', 'minPods', 'maxPods', 'history', 'prediction'

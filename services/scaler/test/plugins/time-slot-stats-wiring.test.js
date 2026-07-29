@@ -81,7 +81,7 @@ test('Scaler v2 processing run records both the unclamped and actual pod counts 
   // The processing run is debounced ~processingInitTimeoutMs (1s); wait for it to fire onTarget.
   await sleep(1500)
 
-  const bucket = await server.store.readBucket(applicationId)
+  const bucket = await server.store.getTimeSlotBucket(applicationId)
   assert.ok(bucket, 'time-slot bucket should exist after a processing run')
   assert.ok(bucket.targets.length >= 1, 'should have recorded at least one target')
   assert.ok(bucket.targets.every((s) => s.unclamped > 0), 'recorded unclamped targets should be positive')

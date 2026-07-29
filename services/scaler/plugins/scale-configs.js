@@ -7,11 +7,12 @@ module.exports = fp(async function (app) {
   const defaultMinPods = app.env.PLT_SCALER_MIN_PODS_DEFAULT
   const defaultMaxPods = app.env.PLT_SCALER_MAX_PODS_DEFAULT
 
-  app.decorate('getScaleConfig', async (applicationId) => {
+  app.decorate('getScaleConfig', async (applicationId, tx) => {
     const scaleConfigs = await app.platformatic.entities.applicationScaleConfig.find({
       where: { applicationId: { eq: applicationId } },
       orderBy: [{ field: 'createdAt', direction: 'desc' }],
-      limit: 1
+      limit: 1,
+      tx
     })
     return scaleConfigs.length > 0 ? scaleConfigs[0] : null
   })
@@ -95,62 +96,62 @@ module.exports = fp(async function (app) {
     }
     await applyPodWindow(applicationId, controller, { minPods: config.minPods, maxPods: config.maxPods })
 
-    // Hard limits bound what the plan may promise, so the config write and the re-clamped horizon
-    // commit TOGETHER through the choke point (the decorator exists only on v2 — v1 has no plan).
-    const persist = (tx) => app.platformatic.entities.applicationScaleConfig.save({
-      input: {
-        applicationId,
-        minPods: config.minPods,
-        maxPods: config.maxPods
-      },
-      tx
+    const scaleConfigInput = {
+      applicationId,
+      minPods: config.minPods,
+      maxPods: config.maxPods
+    }
+    const savedScaleConfig = await app.platformatic.entities.applicationScaleConfig.save({
+      input: scaleConfigInput
     })
-    const saved = app.commitWithHorizonRebuild
-      ? await app.commitWithHorizonRebuild(applicationId, persist)
-      : await persist()
 
-    await regenerateSuggestions(applicationId)
-    return saved
+    if (app.updateAppScheduledSlots) {
+      app.updateAppScheduledSlots(applicationId)
+        .catch((err) => app.log.error(
+          { err, applicationId },
+          'scheduled slots update failed'
+        ))
+    }
+
+    if (app.updateApplicationPredictions) {
+      app.updateApplicationPredictions(applicationId)
+        .catch((err) => app.log.error(
+          { err, applicationId },
+          'failed to regenerate suggestions after scale config change'
+        ))
+    }
+    return savedScaleConfig
   })
 
-  // The hard window bounds what suggestion candidates may offer (the pattern predictor clamps them at
-  // generation), so a config change regenerates them against the new window. Only status='suggested'
-  // rows are refreshed — an accepted suggestion is a frozen snapshot and keeps its old clamp until the
-  // user cancels and re-accepts. Best-effort: a failed regeneration must not fail the config save
-  // (the nightly run repairs it), and the decorator is absent on v1 / OSS builds.
-  async function regenerateSuggestions (applicationId) {
-    if (!app.updatePredictions) return
-    try {
-      await app.updatePredictions(applicationId)
-    } catch (err) {
-      app.log.error({ err, applicationId }, 'failed to regenerate suggestions after scale config change')
-    }
-  }
-
-  // Controller registration seeds the default hard window. It runs BEFORE the controller row is
-  // saved (see routes/controllers.js), so it cannot go through saveScaleConfig (which requires the
-  // controller and actuates) — but the config write still commits WITH a plan rebuild through the
-  // choke point, so the plan can never desync from the hard window it was clamped against.
   app.decorate('saveDefaultScaleConfig', async (applicationId) => {
     const scaleConfig = await app.getScaleConfig(applicationId)
     /* c8 ignore next */
     if (scaleConfig !== null) return
 
-    const persist = (tx) => app.platformatic.entities.applicationScaleConfig.save({
-      input: {
-        applicationId,
-        minPods: defaultMinPods,
-        maxPods: defaultMaxPods
-      },
-      tx
-    })
-    if (app.commitWithHorizonRebuild) {
-      await app.commitWithHorizonRebuild(applicationId, persist)
-    } else {
-      await persist()
+    const scaleConfigInput = {
+      applicationId,
+      minPods: defaultMinPods,
+      maxPods: defaultMaxPods
     }
 
-    await regenerateSuggestions(applicationId)
+    await app.platformatic.entities.applicationScaleConfig.save({
+      input: scaleConfigInput
+    })
+    if (app.updateAppScheduledSlots) {
+      app.updateAppScheduledSlots(applicationId)
+        .catch((err) => app.log.error(
+          { err, applicationId },
+          'scheduled slots update failed'
+        ))
+    }
+
+    if (app.updateApplicationPredictions) {
+      app.updateApplicationPredictions(applicationId)
+        .catch((err) => app.log.error(
+          { err, applicationId },
+          'failed to regenerate suggestions after scale config change'
+        ))
+    }
   })
 }, {
   name: 'scale-config',

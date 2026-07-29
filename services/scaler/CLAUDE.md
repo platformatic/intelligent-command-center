@@ -22,7 +22,7 @@ k8s-sync, scheduler. Non-leaders ingest and forward via Postgres `NOTIFY` (`trig
 
 ## Pod limits: hard ∩ soft → effective
 - **Hard** = `application_scale_configs` (set by K8s labels via k8s-sync, or `POST /scale-configs`).
-- **Soft** = the **scheduler** (`plugins/scheduler.js`, `lib/scheduler/`): time-windowed limits from
+- **Soft** = the **scheduler** (`plugins/planner/scheduler.js`, `lib/scheduler/`): time-windowed limits from
   iCalendar **RRULE** schedules (`scaler_schedules` table), evaluated by a leader-gated, minute-aligned
   tick, stored in Valkey `scaler:soft-limits:<app>` (TTL self-heals).
 - Algorithms read **`app.getScalingLimits(appId)`** (merges hard ∩ soft) — never raw `getScaleConfig`.

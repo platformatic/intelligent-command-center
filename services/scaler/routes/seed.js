@@ -2,11 +2,7 @@
 
 const fp = require('fastify-plugin')
 
-// Demo-seed route — transport only: the schema + a thin handler over the seed plugin's
-// decorator (plugins/seed.js owns the lookup, writes and recomputation). Destructive;
-// whitelisted only when PLT_SCALER_SEED_API_ENABLED is set.
-
-const bodySchema = {
+const seedAppTimeWindowsBodySchema = {
   type: 'object',
   required: ['applicationName', 'windows'],
   properties: {
@@ -23,7 +19,7 @@ const bodySchema = {
           slotOfDay: { type: 'integer' },
           localSlotOfDay: { type: 'integer' },
           pods: { type: 'integer' },
-          // the day-by-day replayed frozen forecast, if any
+          actualPods: { type: 'integer' },
           prediction: { type: ['integer', 'null'] }
         }
       }
@@ -36,7 +32,7 @@ module.exports = fp(async function (app) {
 
   app.post('/applications/seed', {
     bodyLimit: 16 * 1024 * 1024,
-    schema: { body: bodySchema },
-    handler: async (req) => app.seedApplicationWindows(req.body)
+    schema: { body: seedAppTimeWindowsBodySchema },
+    handler: async (request) => app.seedAppTimeWindows(request.body)
   })
 }, { name: 'seed-routes', dependencies: ['seed'] })

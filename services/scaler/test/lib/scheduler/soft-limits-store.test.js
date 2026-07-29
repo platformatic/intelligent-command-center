@@ -17,11 +17,10 @@ test('saveSoftLimits / getSoftLimits / clearSoftLimits round-trip', async (t) =>
 
   assert.equal(await store.getSoftLimits(appId), null)
 
-  await store.saveSoftLimits(appId, { min: 3, max: 7, scheduleIds: ['a'] }, 120)
+  await store.saveSoftLimits(appId, { min: 3, max: 7 }, 120)
   const got = await store.getSoftLimits(appId)
   assert.equal(got.min, 3)
   assert.equal(got.max, 7)
-  assert.deepEqual(got.scheduleIds, ['a'])
 
   await store.clearSoftLimits(appId)
   assert.equal(await store.getSoftLimits(appId), null)

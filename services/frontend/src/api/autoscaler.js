@@ -164,8 +164,8 @@ export async function getPlannerConfig (appId) {
   }
 }
 
-// Floor suggestions — candidates AND accepted ones in one list, told apart by `status`
-// ('suggested' | 'active'). Never carries the bulky per-day `distribution`; see getSuggestionDetails.
+// Algorithm-generated schedule candidates. Never carries the bulky per-day `distribution`;
+// see getSuggestionDetails.
 // The browser's timezone rides along so the SERVER can render the viewer-local "when" strings
 // (details.whenLocal) — all calendar/offset rules stay server-side.
 export async function getSuggestions (appId) {
@@ -173,6 +173,21 @@ export async function getSuggestions (appId) {
     const query = new URLSearchParams()
     query.set('tz', Intl.DateTimeFormat().resolvedOptions().timeZone)
     const result = await callApi('scaler', `/applications/${appId}/suggestions?${query.toString()}`)
+    if (
+      Array.isArray(result?.suggestions) &&
+      Array.isArray(result?.acceptedSuggestions)
+    ) {
+      return result
+    }
+  } catch {
+  }
+
+  return { suggestions: [], acceptedSuggestions: [] }
+}
+
+export async function getUserSchedules (appId) {
+  try {
+    const result = await callApi('scaler', `/applications/${appId}/user-schedules`)
     return Array.isArray(result) ? result : []
   } catch {
     return []
@@ -190,20 +205,32 @@ export async function getSuggestionDetails (appId, id) {
   }
 }
 
-// `until` is optional (null = recurs forever).
-export async function acceptSuggestion (appId, id, until = null) {
-  return callApi('scaler', `/applications/${appId}/suggestions/${id}/accept`, 'POST', { until })
+// `expiresAt` is optional (null = recurs forever).
+export async function acceptSuggestion (appId, id, expiresAt = null) {
+  return callApi('scaler', `/applications/${appId}/suggestions/${id}/accept`, 'POST', { expiresAt })
 }
 
 export async function cancelSuggestion (appId, id) {
   return callApi('scaler', `/applications/${appId}/suggestions/${id}/cancel`, 'POST', {})
 }
 
+export async function cancelUserSchedule (appId, id) {
+  return callApi('scaler', `/applications/${appId}/user-schedules/${id}/cancel`, 'POST', {})
+}
+
 // The floor actually in force per slot over the horizon, after most-specific-wins resolution across
-// every accepted suggestion — not derivable from any single suggestion.
-export async function getScheduledSlots (appId) {
+// every active schedule — not derivable from any single source entity.
+export async function getScheduledSlots (appId, from, to) {
   try {
-    const result = await callApi('scaler', `/applications/${appId}/scheduled`)
+    const query = new URLSearchParams()
+    query.set('where.applicationId.eq', appId)
+    query.set('where.slotStart.gte', from)
+    query.set('where.slotStart.lte', to)
+    query.set('orderby.slotStart', 'asc')
+    query.set('fields', 'slotStart,minPods,scheduleId')
+    query.set('limit', '5000')
+
+    const result = await callApi('scaler', `/scheduledSlots?${query.toString()}`)
     return Array.isArray(result) ? result : []
   } catch {
     return []

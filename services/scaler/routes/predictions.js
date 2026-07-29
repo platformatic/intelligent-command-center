@@ -7,21 +7,14 @@ module.exports = fp(async function (app) {
 
   // Generate and persist the pattern-predicted schedule for one application (the next
   // PLT_SCALER_PATTERN_PREDICTION_DAYS days, per time window, upserted into time_window_predictions)
-  // and replace its candidate suggestions. Regeneration otherwise runs once per UTC day from the
-  // leader (plugins/scheduler.js → updateAllPredictions); this is the manual trigger.
-  // Returns the number of prediction rows written.
+  // and replace its candidate suggestions. The predictions plugin otherwise updates them daily;
+  // this is the manual trigger.
   app.post('/applications/:applicationId/predictions', {
-    schema: {
-      response: {
-        200: {
-          type: 'object',
-          properties: { written: { type: 'integer' } }
-        }
-      }
-    },
-    handler: async (req) => {
-      const written = await app.updatePredictions(req.params.applicationId)
-      return { written }
+    handler: async (request, reply) => {
+      const applicationId = request.params.applicationId
+
+      await app.updateApplicationPredictions(applicationId)
+      return reply.code(204).send()
     }
   })
 }, { name: 'predictions-routes', dependencies: ['pattern-predictor'] })

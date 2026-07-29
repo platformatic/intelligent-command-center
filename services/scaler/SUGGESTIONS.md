@@ -94,9 +94,9 @@ Applying a suggestion:
 
 - creates a **durable recurring rule** for the combination's intersection scope,
 - sets its **absolute value** on every day the combination fires (the superset),
-- with an **optional limit** (until-date) chosen at apply time; no limit → recurs forever.
+- with an **optional expiration date** chosen at apply time; no expiration → recurs forever.
 
-The horizon (60 days) is only what we *display*; the applied rule is durable (or until the limit).
+The horizon (60 days) is only what we *display*; the applied rule is durable unless it expires.
 
 `value` is applied as-is (editing on apply is out of scope for now).
 
@@ -144,29 +144,27 @@ suggestion** showing the diff between what's applied and what's now predicted. E
 
 ## Status
 
-- **Implemented (this branch):** **combination** suggestions — one per *realized combination* of
-  co-firing effects (`{}` = baseline), enumerated from the EXACT effect-set on each observed/horizon
-  day, with `value = baseline + Σ(combination effects)`, `confidence = min` of the included effects
-  (baseline → `null`), and inline `history`/`predictions` over the intersection **superset** (every
-  day where all the combination's effects fire), each row decomposed into `{ id, date, value,
-  baseline, effects:[{ when, delta, included }] }` — co-firing extras appear `included:false`. The
-  baseline's history is capped at the last 14 days. Served at
-  `GET /scaler/applications/:id/suggestions` as `{ suggestions, computedAt }`. Strictly per-slot,
-  bounded reads (≤ `HISTORY_DAYS` past + horizon per slot, explicit `LIMIT`). Dedup/grouping removed.
-- **Accept / cancel (this branch):** migration `021` adds `suggestions` (accepted, status-tracked,
-  frozen `value`+`details`, content identity `(application_id, slot_of_day, scope_keys)`) and
-  `scheduled_slots` (resolved horizon, UI). `plugins/suggestions.js` owns accept (idempotent upsert
-  on identity), cancel (status→cancelled + rebuild), expiry (`until` → status expired), and the
-  materialiser (`rebuildScheduledSlots`). `routes/suggestions.js`: `POST …/suggestions/accept`,
-  `POST …/suggestions/:id/cancel`, `GET …/suggestions/accepted`, `GET …/scheduled`.
-- **Resolution (this branch):** `lib/scheduler/suggestion-resolver.js` — **firing-day-set inclusion**
-  partial order (not effect count): most-specific (subset) wins even if lower; incomparable siblings →
-  max. Subset via scope implication (`biweekly_dow ⟹ dow`). Enforcement: the scheduler tick resolves
-  the live "now" floor and merges with manual schedules — **manual wins**; suggestion-only apps are
-  covered; horizon rolled + expiry flipped once per UTC day.
-- **Known gaps:** `biweekly_dow`/`p14` phase uses a fixed anchor in the resolver (may misalign with the
-  predictor's anchor — follow-up); accept input validation is minimal; custom (sub-slot) user
-  schedules remain the future second source the resolver will merge.
+- The predictor emits one candidate per realized combination of co-firing effects.
+- Each candidate owns an inactive universal `schedule`. Accepting copies both into frozen active
+  rows; cancelling keeps source history and disables the copied schedule.
+- User schedules use the same scheduler contract but keep their own entity and API.
+- The scheduled-slot builder reads only `schedules`. It expands RRULE intersections, resolves priority and
+  opaque-key specificity, then writes `scheduled_slots`.
+- Each scheduler tick regenerates predictions and scheduled slots when due, then enforces the
+  current scheduled slot.
+- Time passing does not mutate source status. Reads exclude schedules after `expiresAt`, which
+  makes the underlying algorithm candidate visible again.
+
+Current APIs:
+
+```text
+GET  /applications/:applicationId/suggestions
+GET  /applications/:applicationId/user-schedules
+POST /applications/:applicationId/suggestions/:suggestionId/accept
+POST /applications/:applicationId/suggestions/:suggestionId/cancel
+POST /applications/:applicationId/user-schedules
+POST /applications/:applicationId/user-schedules/:userScheduleId/cancel
+```
 
 ## Open questions
 

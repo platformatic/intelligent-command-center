@@ -60,21 +60,27 @@ module.exports = {
   SUGGESTION_ALREADY_ACCEPTED: createError(
     `${ERROR_PREFIX}_SUGGESTION_ALREADY_ACCEPTED`, 'Suggestion already accepted: "%s"', 409
   ),
-  SUGGESTION_INVALID_UNTIL: createError(
-    `${ERROR_PREFIX}_SUGGESTION_INVALID_UNTIL`,
-    'until must land on a time-window boundary, got "%s"', 400
+  SUGGESTION_INVALID_EXPIRES_AT: createError(
+    `${ERROR_PREFIX}_SUGGESTION_INVALID_EXPIRES_AT`,
+    'expiresAt must land on a time-window boundary, got "%s"', 400
   ),
-  CUSTOM_SCHEDULE_INVALID_LIMITS: createError(
-    `${ERROR_PREFIX}_CUSTOM_SCHEDULE_INVALID_LIMITS`, 'Invalid custom schedule limits: %s', 400
+  INVALID_CLIENT_TIMEZONE: createError(
+    `${ERROR_PREFIX}_INVALID_CLIENT_TIMEZONE`, 'Invalid client timezone: "%s"', 400
   ),
-  CUSTOM_SCHEDULE_INVALID_TIME: createError(
-    `${ERROR_PREFIX}_CUSTOM_SCHEDULE_INVALID_TIME`, 'Invalid custom schedule time: %s', 400
+  USER_SCHEDULE_INVALID_NAME: createError(
+    `${ERROR_PREFIX}_USER_SCHEDULE_INVALID_NAME`, 'Invalid user schedule name: "%s"', 400
   ),
-  CUSTOM_SCHEDULE_INVALID_TIMEZONE: createError(
-    `${ERROR_PREFIX}_CUSTOM_SCHEDULE_INVALID_TIMEZONE`, 'Invalid custom schedule timezone: "%s"', 400
+  USER_SCHEDULE_INVALID_TIME: createError(
+    `${ERROR_PREFIX}_USER_SCHEDULE_INVALID_TIME`, 'Invalid user schedule time: %s', 400
   ),
-  CUSTOM_SCHEDULE_INVALID_RRULE: createError(
-    `${ERROR_PREFIX}_CUSTOM_SCHEDULE_INVALID_RRULE`, 'Invalid custom schedule rrule: "%s"', 400
+  USER_SCHEDULE_INVALID_TIMEZONE: createError(
+    `${ERROR_PREFIX}_USER_SCHEDULE_INVALID_TIMEZONE`, 'Invalid user schedule timezone: "%s"', 400
+  ),
+  USER_SCHEDULE_INVALID_RRULE: createError(
+    `${ERROR_PREFIX}_USER_SCHEDULE_INVALID_RRULE`, 'Invalid user schedule rrule: "%s"', 400
+  ),
+  USER_SCHEDULE_NOT_FOUND: createError(
+    `${ERROR_PREFIX}_USER_SCHEDULE_NOT_FOUND`, 'User schedule not found: "%s"', 404
   ),
   INVALID_TIME_SLOT: createError(
     `${ERROR_PREFIX}_INVALID_TIME_SLOT`,
@@ -86,5 +92,13 @@ module.exports = {
   INVALID_TIME_WINDOW: createError(
     `${ERROR_PREFIX}_INVALID_TIME_WINDOW`,
     'PLT_SCALER_TIME_WINDOW_MINUTES must be an integer > PLT_SCALER_TIME_SLOT_MINUTES, a multiple of it, and a divisor of 1440; got %s'
+  ),
+  INVALID_POD_COUNTS: createError(
+    `${ERROR_PREFIX}_INVALID_POD_COUNTS`,
+    'Pod counts must be non-negative integers; got %s'
+  ),
+  INVALID_WINDOW_CATEGORY_CONFIG: createError(
+    `${ERROR_PREFIX}_INVALID_WINDOW_CATEGORY_CONFIG`,
+    'Invalid window category configuration: %s'
   )
 }

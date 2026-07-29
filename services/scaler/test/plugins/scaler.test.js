@@ -12,7 +12,8 @@ const machinistPlugin = require('../../plugins/machinist')
 const k8sSyncPlugin = require('../../plugins/k8s-sync')
 const scaleConfigsPlugin = require('../../plugins/scale-configs')
 const activitiesPlugin = require('../../plugins/activities')
-const schedulerPlugin = require('../../plugins/scheduler')
+const schedulerPlugin = require('../../plugins/planner/scheduler')
+const patternConfigPlugin = require('../../plugins/planner/pattern-config')
 
 const getPlugins = (executor) => [
   envPlugin,
@@ -22,6 +23,7 @@ const getPlugins = (executor) => [
   scaleConfigsPlugin,
   activitiesPlugin,
   k8sSyncPlugin,
+  patternConfigPlugin,
   schedulerPlugin,
   leaderPlugin,
   scalerPlugin

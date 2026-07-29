@@ -342,7 +342,9 @@ class SignalScalerExecutor {
     }
 
     const onTarget = (target, now) =>
-      Promise.resolve(this.app.recordTarget ? this.app.recordTarget(appId, target, now) : null)
+      Promise.resolve(this.app.recordTimeSlotPodCounts
+        ? this.app.recordTimeSlotPodCounts(appId, target, now)
+        : null)
         .catch(err => this.app.log.error({ err, appId }, '[time-slot-stats] record failed'))
 
     const processed = await this.predictor.checkForPendingBatches(appId, controllerId, targetPodsCount, scale, onTarget)

@@ -237,60 +237,64 @@ class Store {
     }
   }
 
-  async readBucket (applicationId) {
-    try {
-      const { pointer, targets } = this.#bucketKeys(applicationId)
-      const pointerStr = await this.valkey.get(pointer)
-      if (!pointerStr) return null
-      const { slotStart, isFirst } = JSON.parse(pointerStr)
-      const raw = await this.valkey.lrange(targets, 0, -1)
-      const parsed = raw.map((s) => {
-        const [ts, unclamped, actual] = s.split(':')
-        return { ts: Number(ts), unclamped: Number(unclamped), actual: Number(actual) }
-      })
-      return { slotStart, isFirst, targets: parsed }
-    } catch (err) {
-      this.log.error({ err, applicationId }, 'Failed to read bucket')
-      return null
+  async #executeValkeyTransaction (transaction) {
+    const results = await transaction.exec()
+    for (const [error] of results) {
+      if (error) throw error
     }
   }
 
-  async openBucket ({ applicationId, slotStart, isFirst, seed, ttlSeconds }) {
-    try {
-      const { pointer, targets } = this.#bucketKeys(applicationId)
-      const pipeline = this.valkey.pipeline()
-      pipeline.set(pointer, JSON.stringify({ slotStart, isFirst }), 'EX', ttlSeconds)
-      pipeline.del(targets)
-      if (seed) {
-        pipeline.rpush(targets, `${seed.ts}:${seed.unclamped}:${seed.actual}`)
-        pipeline.expire(targets, ttlSeconds)
+  async getTimeSlotBucket (applicationId) {
+    const { pointer, targets } = this.#bucketKeys(applicationId)
+    const pointerStr = await this.valkey.get(pointer)
+    if (!pointerStr) return null
+
+    const { slotStart, isFirst: isFirstTimeSlot } = JSON.parse(pointerStr)
+    const raw = await this.valkey.lrange(targets, 0, -1)
+    const parsed = raw.map((serializedPodCounts) => {
+      const [timestamp, unclamped, actual] = serializedPodCounts.split(':')
+      return {
+        timestamp: Number(timestamp),
+        unclamped: Number(unclamped),
+        actual: Number(actual)
       }
-      await pipeline.exec()
-    } catch (err) {
-      this.log.error({ err, applicationId }, 'Failed to open bucket')
-    }
+    })
+    return { slotStart, isFirstTimeSlot, targets: parsed }
   }
 
-  async appendBucketTarget ({ applicationId, ts, unclamped, actual, ttlSeconds }) {
-    try {
-      const { pointer, targets } = this.#bucketKeys(applicationId)
-      const pipeline = this.valkey.pipeline()
-      pipeline.rpush(targets, `${ts}:${unclamped}:${actual}`)
-      pipeline.expire(targets, ttlSeconds)
-      pipeline.expire(pointer, ttlSeconds)
-      await pipeline.exec()
-    } catch (err) {
-      this.log.error({ err, applicationId }, 'Failed to append bucket target')
+  async createTimeSlotBucket ({
+    applicationId,
+    slotStart,
+    isFirstTimeSlot,
+    initialPodCounts,
+    ttlSeconds
+  }) {
+    const { pointer, targets } = this.#bucketKeys(applicationId)
+    const transaction = this.valkey.multi()
+    transaction.set(pointer, JSON.stringify({ slotStart, isFirst: isFirstTimeSlot }), 'EX', ttlSeconds)
+    transaction.del(targets)
+    if (initialPodCounts) {
+      transaction.rpush(
+        targets,
+        `${initialPodCounts.timestamp}:${initialPodCounts.unclamped}:${initialPodCounts.actual}`
+      )
+      transaction.expire(targets, ttlSeconds)
     }
+    await this.#executeValkeyTransaction(transaction)
+  }
+
+  async appendTimeSlotBucket ({ applicationId, timestamp, unclamped, actual, ttlSeconds }) {
+    const { pointer, targets } = this.#bucketKeys(applicationId)
+    const transaction = this.valkey.multi()
+    transaction.rpush(targets, `${timestamp}:${unclamped}:${actual}`)
+    transaction.expire(targets, ttlSeconds)
+    transaction.expire(pointer, ttlSeconds)
+    await this.#executeValkeyTransaction(transaction)
   }
 
   async clearBucket (applicationId) {
-    try {
-      const { pointer, targets } = this.#bucketKeys(applicationId)
-      await this.valkey.del(pointer, targets)
-    } catch (err) {
-      this.log.error({ err, applicationId }, 'Failed to clear bucket')
-    }
+    const { pointer, targets } = this.#bucketKeys(applicationId)
+    await this.valkey.del(pointer, targets)
   }
 }
 
