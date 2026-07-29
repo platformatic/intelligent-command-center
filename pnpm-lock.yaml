@@ -439,6 +439,9 @@ importers:
       '@platformatic/gateway':
         specifier: ^3.54.0
         version: 3.63.0(chokidar@3.6.0)(supports-color@7.2.0)
+      ajv:
+        specifier: ^8.17.1
+        version: 8.20.0
       fastify-plugin:
         specifier: ^5.0.1
         version: 5.1.0

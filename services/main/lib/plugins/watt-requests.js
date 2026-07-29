@@ -3,6 +3,7 @@
 const { randomUUID } = require('node:crypto')
 const fp = require('fastify-plugin')
 const { NoActiveApplicationConnectionError } = require('../errors')
+const { validate } = require('../watt-websocket-schemas')
 
 /** @param {import('fastify').FastifyInstance} fastify */
 module.exports = fp(async function (fastify) {
@@ -118,7 +119,8 @@ module.exports = fp(async function (fastify) {
     const requestId = resultCommands.has(command) ? randomUUID() : null
 
     async function sendCommand (command) {
-      const message = JSON.stringify(requestId ? { requestId, command, params } : { command, params })
+      const payload = requestId ? { requestId, command, params } : { command, params }
+      const message = JSON.stringify(payload)
       await new Promise((resolve, reject) => {
         let settled = false
         const finish = err => {
@@ -182,6 +184,15 @@ module.exports = fp(async function (fastify) {
       return false
     }
 
+    const validationError = validate('result', payload)
+    if (validationError) {
+      fastify.log.warn(
+        { machineId, requestId: payload.requestId, validationError },
+        'Received an invalid command result frame'
+      )
+      return false
+    }
+
     const pending = pendingResults.get(payload.requestId)
     if (!pending || pending.machineId !== machineId) {
       fastify.log.warn(
@@ -192,7 +203,7 @@ module.exports = fp(async function (fastify) {
     }
 
     return settlePendingResult(payload.requestId, {
-      success: payload.success !== false,
+      success: payload.success,
       result: payload.result,
       error: payload.error
     })

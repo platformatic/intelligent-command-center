@@ -116,7 +116,11 @@ test('the application event should be sent to the websocket', async (t) => {
   })
   await once(socket, 'open')
 
-  // subscribe to the topic
+  // Invalid frames are ignored without breaking the application socket.
+  socket.send('not json')
+  socket.send(JSON.stringify({ command: 'subscribe' }))
+
+  // Subscribe to the topic after invalid frames.
   socket.send(JSON.stringify({ command: 'subscribe', topic: '/config' }))
 
   const subscriptionAck = await once(socket, 'message')

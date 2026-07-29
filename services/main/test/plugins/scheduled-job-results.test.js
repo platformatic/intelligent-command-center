@@ -107,6 +107,20 @@ test('a failed execution result is reported to the cron run record', async (t) =
   assert.deepStrictEqual(report.error, { name: 'Error', message: 'job blew up' })
 })
 
+test('an invalid execution result is ignored until the pod sends a valid result', async (t) => {
+  const cron = await startCron(t)
+  const server = await getServer(t, { PLT_CRON_URL: cron.url })
+
+  const { handlers, result } = await dispatchJob(server)
+
+  handlers.message(JSON.stringify({ requestId: result.requestId, result: { executed: true } }))
+  handlers.message(JSON.stringify({ requestId: result.requestId, success: true, result: { executed: true } }))
+
+  const [report] = await once(cron.events, 'result')
+  assert.strictEqual(report.success, true)
+  assert.deepStrictEqual(report.result, { executed: true })
+})
+
 test('a duplicate reply for the same requestId is reported once', async (t) => {
   const cron = await startCron(t)
   const server = await getServer(t, { PLT_CRON_URL: cron.url })

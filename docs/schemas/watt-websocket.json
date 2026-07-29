@@ -1,0 +1,141 @@
+{
+  "$id": "https://platformatic.dev/schemas/icc/watt-websocket.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ICC and Watt-extra application WebSocket protocol",
+  "definitions": {
+    "params": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "profileCommand": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "enum": ["trigger-flamegraph", "trigger-heapprofile"]
+        },
+        "params": {
+          "$ref": "#/definitions/params"
+        }
+      },
+      "required": ["command", "params"],
+      "additionalProperties": false
+    },
+    "scheduledJobCommand": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "command": {
+          "const": "run-scheduled-job"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "callbackUrl": {
+              "type": ["string", "null"]
+            },
+            "method": {
+              "type": "string"
+            },
+            "headers": {
+              "$ref": "#/definitions/params"
+            },
+            "body": {},
+            "source": {
+              "enum": ["config", "application"]
+            }
+          },
+          "required": ["name"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["requestId", "command", "params"],
+      "additionalProperties": false
+    },
+    "outgoingCommand": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/profileCommand"
+        },
+        {
+          "$ref": "#/definitions/scheduledJobCommand"
+        }
+      ]
+    },
+    "commandResult": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "success": {
+          "type": "boolean"
+        },
+        "result": {},
+        "error": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": ["message"],
+          "additionalProperties": true
+        }
+      },
+      "required": ["requestId", "success"],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "success": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "required": ["result"]
+          },
+          "else": {
+            "required": ["error"]
+          }
+        }
+      ]
+    },
+    "subscriptionCommand": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "enum": ["subscribe", "unsubscribe"]
+        },
+        "topic": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": ["command", "topic"],
+      "additionalProperties": false
+    },
+    "ack": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "const": "ack"
+        }
+      },
+      "required": ["command"],
+      "additionalProperties": false
+    }
+  }
+}

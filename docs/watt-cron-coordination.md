@@ -40,6 +40,9 @@ variable on the control-plane (default: `false`).
    { requestId, success, result | error }                                     reconciles the run record
 ```
 
+The exact WebSocket frames, including profiling commands and the scheduler
+reply, are specified in [ICC and Watt-extra wire commands](./watt-wire-commands.md).
+
 ## Detection and registration
 
 The runtime state report (`POST /pods/:id/instance/state`, control-plane)
@@ -81,6 +84,48 @@ default). If no result arrives in that time, main responds `503`; the persisted
 command remains pending until it completes or its delivery TTL expires.
 
 The pod connector executes current runtime jobs by name.
+
+## Redis/Valkey coordination
+
+Valkey is the Redis-compatible shared coordination store used by all main
+instances. It makes application-command delivery independent of the particular
+ICC instance that received cron's HTTP request or owns a pod WebSocket.
+
+For each command, main writes a JSON message containing `requestId`,
+`applicationId`, `command`, `params`, `metadata`, and `expiresAt` to
+`application-commands:requests:{requestId}` with the command TTL. It also adds
+the request ID to the `application-commands:pending` sorted set, scored by
+`expiresAt`. The write is performed before notification, so a process crash or
+lost pub/sub notification cannot discard the command.
+
+ICC publishes the request ID to `application-commands:wakeup`. Every main
+instance subscribes to that channel and also polls the pending sorted set.
+Polling removes expired requests and discovers requests missed while an
+instance was disconnected from pub/sub. An instance that has an eligible pod
+claims a request with an NX key at `application-commands:claims:{requestId}`.
+The claim contains an opaque owner token, has a short renewable lease, and is
+renewed while that instance performs delivery. Lua scripts renew and release a
+claim only when the owner token matches, preventing a previous lease owner from
+changing a command claimed by another instance.
+
+After a successful or failed delivery attempt, the claim owner atomically
+checks its token, stores the completion at
+`application-commands:completions:{requestId}`, removes the request from the
+pending sorted set, and deletes the request and claim keys. It then publishes
+the serialized completion to `application-commands:replies:{requestId}`. The
+originating main instance subscribes to that reply channel and polls the
+completion key as a recovery path for a missed reply publication.
+
+The command TTL is separate from the HTTP timeout. The latter only bounds how
+long cron waits for a dispatch result; the persisted request remains available
+until its TTL expires. A crashed lease owner leaves its claim to expire, after
+which another eligible ICC instance can dispatch the same command. This is why
+delivery is at least once rather than exactly once.
+
+The application updates protocol also uses Valkey through `mqemitter-redis`
+with the `updates` key prefix. That channel carries subscription updates such
+as `config-updated`; it is separate from the application-command keys and does
+not provide command delivery, claims, or result correlation.
 
 ## Execution result acknowledgement
 
