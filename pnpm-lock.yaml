@@ -366,7 +366,7 @@ importers:
         version: 11.16.0
       nock:
         specifier: ^14.0.0
-        version: 14.0.16
+        version: 14.0.17
       prop-types:
         specifier: ^15.8.1
         version: 15.8.1
@@ -487,7 +487,7 @@ importers:
         version: 16.9.0(graphql@16.14.2)
       nock:
         specifier: ^14.0.0
-        version: 14.0.16
+        version: 14.0.17
       snazzy:
         specifier: ^9.0.0
         version: 9.0.0
@@ -5121,8 +5121,8 @@ packages:
   nise@6.1.5:
     resolution: {integrity: sha512-SnRDPDBjxZZoU2n0+gzzLtSvo1OZo7j6jnbXsoh3AFxEGhaFU7ZF0TmefuKERq79wxR2U+MPn7ArW+Tl+clC3A==}
 
-  nock@14.0.16:
-    resolution: {integrity: sha512-8r4KEc6nT1D/fdLD/R1BO1CPaVEL8o40u/guFRJlXabN7vr3RmMqyjsY5Krt0nMwhsOAwXQ/mtN5vy5Jh3aErg==}
+  nock@14.0.17:
+    resolution: {integrity: sha512-EjRr1weMa4ALQX35AgZTEnP+weJJjlW1KGDiNM2IQC2069YDHas4f4B4UUYR+TTLyKWxJvOz2wObDKQs/LNreA==}
     engines: {node: '>=18.20.0 <20 || >=20.12.1'}
 
   node-abi@3.93.0:
@@ -12308,7 +12308,7 @@ snapshots:
       just-extend: 6.2.0
       path-to-regexp: 8.4.2
 
-  nock@14.0.16:
+  nock@14.0.17:
     dependencies:
       '@mswjs/interceptors': 0.41.9
       json-stringify-safe: 5.0.1
