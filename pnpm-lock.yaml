@@ -759,7 +759,7 @@ importers:
         version: 5.1.0
       resend:
         specifier: ^6.18.0
-        version: 6.18.0(@react-email/render@0.0.16(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
+        version: 6.18.1(@react-email/render@0.0.16(react-dom@18.3.1(react@18.3.1))(react@18.3.1))
     devDependencies:
       borp:
         specifier: ^1.0.0
@@ -5756,8 +5756,8 @@ packages:
     resolution: {integrity: sha512-QT7FVMXfWOYFbeRBF6nu+I6tr2Tf3u0q8RIEjNob/heKY/nh7drD/k7eeMFmSQgnTtCzLDcCu/XEnpW2wk4xCQ==}
     engines: {node: '>=9.3.0 || >=8.10.0 <9.0.0'}
 
-  resend@6.18.0:
-    resolution: {integrity: sha512-EjxZ9AVzywJgOlUoIJe9ytBWVrfbUtJbjeoLnRSvpU1sv97Hh9DSwhw+k8kiujrG4Rg4bzTBsjlmwWWuoOxSug==}
+  resend@6.18.1:
+    resolution: {integrity: sha512-XN8XIaDdKF+ziSQ3K23ndUcyhP7U3ze2gky6SPgYkuAOq54mH4Wdhwm7QylEQ3zlz0NzdX7/l1AgmJUZbdPI/Q==}
     engines: {node: '>=20'}
     peerDependencies:
       '@react-email/render': '*'
@@ -12998,7 +12998,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  resend@6.18.0(@react-email/render@0.0.16(react-dom@18.3.1(react@18.3.1))(react@18.3.1)):
+  resend@6.18.1(@react-email/render@0.0.16(react-dom@18.3.1(react@18.3.1))(react@18.3.1)):
     dependencies:
       postal-mime: 2.7.5
       standardwebhooks: 1.0.0
