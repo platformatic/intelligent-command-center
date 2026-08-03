@@ -2,7 +2,6 @@
 
 const fp = require('fastify-plugin')
 const { IANAZone } = require('luxon')
-const { calculateTimeWeightedPercentiles } = require('../../lib/pattern-predictor/time-weighted-percentiles')
 const { getLocalTimeSlotOfDay, getLocalSlotDate } = require('./utils')
 const { getSlotId } = require('../../lib/ids')
 const errors = require('../../lib/errors')
@@ -32,6 +31,19 @@ function getTimeSlotOfDay (timeSlotStart, timeSlotDurationMs) {
 }
 
 module.exports = fp(async function (app) {
+  // The percentile math ships only in the commercial build (lib/pattern-predictor/ is deleted
+  // by the OSS filter). Unlike the sibling planner plugins this one is not gated on the
+  // algorithm version — its tests run under v1 — so on OSS it skips instead of throwing:
+  // nothing feeds it there anyway (only the v2 signal scaler calls recordTimeSlotPodCounts,
+  // and it null-checks the decorator).
+  let calculateTimeWeightedPercentiles
+  try {
+    ;({ calculateTimeWeightedPercentiles } = require('../../lib/pattern-predictor/time-weighted-percentiles'))
+  } catch {
+    app.log.info('[time-slot-stats] Skipped - the pattern scaling library is not available in the OSS version of ICC')
+    return
+  }
+
   const timeSlotMinutes = app.env.PLT_SCALER_TIME_SLOT_MINUTES
   const clusterTimezone = app.env.PLT_SCALER_TIME_SLOT_TIMEZONE
   validateTimezone(clusterTimezone)
