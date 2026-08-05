@@ -39,12 +39,6 @@ module.exports = fp(async function (app) {
     return applications[0].id
   }
 
-  function getActualPods (pods, minPods, maxPods) {
-    if (minPods != null && pods < minPods) return minPods
-    if (maxPods != null && pods > maxPods) return maxPods
-    return pods
-  }
-
   async function insertInputsInBatches (entity, entityInputs) {
     for (
       let inputIndex = 0;
@@ -65,7 +59,6 @@ module.exports = fp(async function (app) {
     replace: shouldReplace = true
   }) => {
     const applicationId = await getApplicationIdByName(applicationName)
-    const { minPods, maxPods } = await app.getScalingLimits(applicationId)
 
     const timeWindowStatInputs = timeWindows.map((timeWindow) => {
       const slotStart = new Date(timeWindow.slotStart)
@@ -79,10 +72,6 @@ module.exports = fp(async function (app) {
       const localSlotEnd = getLocalSlotDate(slotEnd.getTime(), clusterTimezone)
       const localSlotOfDay =
         timeWindow.localSlotOfDay ?? timeWindow.slotOfDay
-      let actualPods = timeWindow.actualPods
-      if (actualPods == null) {
-        actualPods = getActualPods(timeWindow.pods, minPods, maxPods)
-      }
 
       return {
         id: timeWindowStatId,
@@ -94,7 +83,9 @@ module.exports = fp(async function (app) {
         localSlotStart,
         localSlotEnd,
         pods: timeWindow.pods,
-        actualPods
+        // Seeded history has no separate actual run count by default. Preserve the generated
+        // demand so the demo profile is not flattened against the application's current limits.
+        actualPods: timeWindow.actualPods ?? timeWindow.pods
       }
     })
 
