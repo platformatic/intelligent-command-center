@@ -21,26 +21,34 @@ function generateToken () {
 // itself the application scope, so ICC resolves the app from the token instead
 // of from the URL. This is the CI-facing surface -- a customer's pipeline holds
 // only the token (one secret) plus image/version, and never has to look up the
-// application UUID. Currently the deploy and read-only plan routes:
-//   POST .../deploy, POST .../deploy/plan, GET .../versions/:v/actuation-plan
+// application UUID. Currently the deploy, read-only plan, and client schedule
+// routes: POST .../deploy, POST .../deploy/plan, GET
+// .../versions/:v/actuation-plan, and GET/POST/DELETE on
+// /scaler/user-schedules[/:scheduleId].
+const tokenScopedRoutes = [
+  [/(^|\/)deploy(\/plan)?$/, ['POST']],
+  [/(^|\/)scaler\/user-schedules$/, ['GET', 'POST']],
+  [/(^|\/)scaler\/user-schedules\/[^/]+$/, ['DELETE']],
+  [/(^|\/)versions\/[^/]+\/actuation-plan$/, ['GET']]
+]
+
 function isTokenScopedRoute (method, path) {
   const p = path.split('?')[0]
   if (/\/applications\//.test(p)) return false
-  if (method === 'POST' && /(^|\/)deploy(\/plan)?$/.test(p)) return true
-  if (method === 'GET' && /(^|\/)versions\/[^/]+\/actuation-plan$/.test(p)) return true
-  return false
+  return tokenScopedRoutes.some(([route, allowedMethods]) => {
+    return route.test(p) && allowedMethods.includes(method)
+  })
 }
 
-// A deploy token is for deploying and reading version status on its bound
-// application. It may create a workload (POST .../deploy), read the versions
-// surface (GET: list / detail / plan / audit), and create a new version
-// (POST .../versions), and nothing else. The same routes are also reachable
-// token-scoped (no application id in the path) via isTokenScopedRoute. The
-// lifecycle decisions (promote, approve, reject, expire) and the policy routes
-// stay human (cookie) -- keeping approve/reject human preserves the approval
-// gate -- and the token-management routes are never token-authorizable. The
-// path may carry a `/control-plane` proxy prefix and a query string; both are
-// tolerated.
+// A deploy token is scoped to one application. It may create a workload (POST
+// .../deploy), read the versions surface (GET: list / detail / plan / audit),
+// create a new version (POST .../versions), and manage that application's user
+// schedules. The app-less routes are token-scoped via isTokenScopedRoute;
+// scaler derives the schedule application from the token principal. Lifecycle
+// decisions (promote, approve, reject, expire) and the policy routes stay human
+// (cookie) -- keeping approve/reject human preserves the approval gate -- and
+// token-management routes are never token-authorizable. The path may carry a
+// `/control-plane` proxy prefix and a query string; both are tolerated.
 function routeAllowedForToken (method, path) {
   const p = path.split('?')[0]
 

@@ -75,21 +75,29 @@ test('routeAllowedForToken allows the token-scoped routes (no application id in 
   assert.ok(routeAllowedForToken('POST', '/control-plane/deploy'))
   assert.ok(routeAllowedForToken('POST', '/control-plane/deploy?x=1'))
   assert.ok(routeAllowedForToken('POST', '/control-plane/deploy/plan'))
+  assert.ok(routeAllowedForToken('GET', '/scaler/user-schedules'))
+  assert.ok(routeAllowedForToken('POST', '/scaler/user-schedules'))
+  assert.ok(routeAllowedForToken('DELETE', '/scaler/user-schedules/schedule-1'))
   assert.ok(routeAllowedForToken('GET', '/control-plane/versions/v1/actuation-plan'))
   // but not the mutating lifecycle routes, even token-scoped
   assert.ok(!routeAllowedForToken('POST', '/control-plane/versions/v1/expire'))
   assert.ok(!routeAllowedForToken('GET', '/control-plane/versions/v1/plan'))
 })
 
-test('isTokenScopedRoute matches only the app-less deploy and actuation-plan routes', () => {
+test('isTokenScopedRoute matches only the supported app-less routes', () => {
   assert.ok(isTokenScopedRoute('POST', '/control-plane/deploy'))
   assert.ok(isTokenScopedRoute('POST', '/control-plane/deploy/plan'))
+  assert.ok(isTokenScopedRoute('GET', '/scaler/user-schedules'))
+  assert.ok(isTokenScopedRoute('POST', '/scaler/user-schedules'))
+  assert.ok(isTokenScopedRoute('DELETE', '/scaler/user-schedules/schedule-1'))
   assert.ok(isTokenScopedRoute('GET', '/control-plane/versions/v1/actuation-plan'))
   // an application id in the path is app-scoped, not token-scoped
   assert.ok(!isTokenScopedRoute('POST', `/control-plane/applications/${APP_ID}/deploy`))
   assert.ok(!isTokenScopedRoute('GET', `/control-plane/applications/${APP_ID}/versions/v1/actuation-plan`))
   // wrong method or a different app-less route
   assert.ok(!isTokenScopedRoute('GET', '/control-plane/deploy'))
+  assert.ok(!isTokenScopedRoute('DELETE', '/scaler/user-schedules'))
+  assert.ok(!isTokenScopedRoute('POST', '/scaler/user-schedules/schedule-1'))
   assert.ok(!isTokenScopedRoute('POST', '/control-plane/versions'))
 })
 
@@ -165,6 +173,9 @@ test('verifyDeployToken authorizes the token-scoped routes and scopes from the t
 
   assert.strictEqual((await app.verifyDeployToken(token, 'POST', '/control-plane/deploy/plan')).authorized, true)
   assert.strictEqual((await app.verifyDeployToken(token, 'GET', '/control-plane/versions/v1/actuation-plan')).authorized, true)
+  assert.strictEqual((await app.verifyDeployToken(token, 'GET', '/scaler/user-schedules')).authorized, true)
+  assert.strictEqual((await app.verifyDeployToken(token, 'POST', '/scaler/user-schedules')).authorized, true)
+  assert.strictEqual((await app.verifyDeployToken(token, 'DELETE', '/scaler/user-schedules/schedule-1')).authorized, true)
 
   // an app-less route that is not token-scoped is still rejected
   assert.strictEqual((await app.verifyDeployToken(token, 'GET', '/control-plane/versions')).reason, 'route-not-allowed')

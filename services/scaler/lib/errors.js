@@ -82,6 +82,10 @@ module.exports = {
   USER_SCHEDULE_NOT_FOUND: createError(
     `${ERROR_PREFIX}_USER_SCHEDULE_NOT_FOUND`, 'User schedule not found: "%s"', 404
   ),
+  CLIENT_USER_SCHEDULE_AUTH_REQUIRED: createError(
+    `${ERROR_PREFIX}_CLIENT_USER_SCHEDULE_AUTH_REQUIRED`,
+    'Deploy-token authentication is required', 401
+  ),
   INVALID_TIME_SLOT: createError(
     `${ERROR_PREFIX}_INVALID_TIME_SLOT`,
     'PLT_SCALER_TIME_SLOT_MINUTES must be an integer that divides 60 evenly (1,2,3,4,5,6,10,12,15,20,30,60); got %s'
