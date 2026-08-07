@@ -136,7 +136,7 @@ test('single app with active + draining - calls applyHTTPRoute once', async (t) 
     versionId: 'v2',
     serviceName: 'my-app-v2-svc',
     port: 3042,
-    // No build id reported, so the version keeps cookie pinning.
+    // No build id reported, so the version is not query-pinnable.
     queryCapable: false
   })
   assert.strictEqual(calls[0].drainingVersions.length, 1)

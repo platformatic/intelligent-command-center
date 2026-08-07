@@ -10,5 +10,7 @@
 -- have been baked into its own build, since the digest only exists after the
 -- build. Storing the raw reported id rather than a boolean lets the UI show the
 -- drift (built `abc123`, routing on `plt_xyz`) instead of just a failed check.
--- NULL means the pod reported nothing, so the version keeps cookie pinning.
+-- NULL means the pod reported nothing: the version is not query-pinnable and
+-- gets no pinning rule in query mode. Cookie mode is unaffected -- it needs
+-- nothing from the build, so it pins such a version normally.
 ALTER TABLE version_registry ADD COLUMN build_deployment_id VARCHAR(255);
