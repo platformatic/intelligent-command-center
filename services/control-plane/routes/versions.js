@@ -33,6 +33,11 @@ module.exports = async function (app) {
       hostname: { type: ['string', 'null'] },
       status: { type: 'string' },
       mode: { type: ['string', 'null'] },
+      // The deployment id this version's image was BUILT with, as reported by
+      // its pod. Equal to versionLabel means its assets carry `?dpl=<label>` and
+      // it can be query-pinned; null or different means it cannot. The raw value
+      // is returned rather than a boolean so the UI can show the actual drift.
+      buildDeploymentId: { type: ['string', 'null'] },
       plan: { type: ['object', 'null'], additionalProperties: true },
       expirePolicy: { type: 'string' },
       createdAt: { type: ['string', 'null'] },
@@ -769,7 +774,8 @@ module.exports = async function (app) {
                 autoCleanup: { type: ['boolean', 'null'] },
                 enabled: { type: ['boolean', 'null'] },
                 mode: { type: ['string', 'null'] },
-                requiresApproval: { type: ['boolean', 'null'] }
+                requiresApproval: { type: ['boolean', 'null'] },
+                routingMode: { type: ['string', 'null'] }
               },
               additionalProperties: false
             },
@@ -786,7 +792,14 @@ module.exports = async function (app) {
                 autoCleanup: { type: 'boolean' },
                 enabled: { type: 'boolean' },
                 mode: { type: 'string' },
-                requiresApproval: { type: 'boolean' }
+                requiresApproval: { type: 'boolean' },
+                // Cluster default merged with the per-app override, already
+                // coerced to something this provider can honour.
+                cookieRoutingSupported: { type: 'boolean' },
+                // Cluster-wide, not a per-app override: how clients carry their
+                // version. Surfaced so the UI can explain why a version is or is
+                // not pinned, since the reason differs entirely between modes.
+                routingMode: { type: 'string' }
               },
               additionalProperties: false
             }
@@ -873,7 +886,8 @@ module.exports = async function (app) {
                 autoCleanup: { type: ['boolean', 'null'] },
                 enabled: { type: ['boolean', 'null'] },
                 mode: { type: ['string', 'null'] },
-                requiresApproval: { type: ['boolean', 'null'] }
+                requiresApproval: { type: ['boolean', 'null'] },
+                routingMode: { type: ['string', 'null'] }
               },
               additionalProperties: false
             },
@@ -890,7 +904,14 @@ module.exports = async function (app) {
                 autoCleanup: { type: 'boolean' },
                 enabled: { type: 'boolean' },
                 mode: { type: 'string' },
-                requiresApproval: { type: 'boolean' }
+                requiresApproval: { type: 'boolean' },
+                // Cluster default merged with the per-app override, already
+                // coerced to something this provider can honour.
+                cookieRoutingSupported: { type: 'boolean' },
+                // Cluster-wide, not a per-app override: how clients carry their
+                // version. Surfaced so the UI can explain why a version is or is
+                // not pinned, since the reason differs entirely between modes.
+                routingMode: { type: 'string' }
               },
               additionalProperties: false
             }
@@ -910,7 +931,8 @@ module.exports = async function (app) {
         throw new errors.ApplicationNotFound(applicationId)
       }
 
-      const wasEnabled = (await app.resolveSkewPolicy(applicationId)).enabled
+      const before = await app.resolveSkewPolicy(applicationId)
+      const wasEnabled = before.enabled
       const saved = await app.saveSkewPolicy(applicationId, req.body)
       const resolved = await app.resolveSkewPolicy(applicationId)
 
@@ -918,6 +940,15 @@ module.exports = async function (app) {
       // a single active version by force-expiring draining versions.
       if (wasEnabled && !resolved.enabled && app.applyVersioningDisable) {
         await app.applyVersioningDisable(applicationId, ctx)
+      }
+
+      // Routing mode decides the shape of every pinning rule, and it is read at
+      // route-build time. Without an explicit rebuild the change would not reach
+      // the gateway until the next deploy or leader election: the UI would report
+      // query pinning while the live route still matched cookies. Rebuild here so
+      // saving the setting is the same thing as applying it.
+      if (resolved.enabled && resolved.routingMode !== before.routingMode) {
+        await app.applyRoutingModeChange?.(applicationId, ctx)
       }
 
       return {

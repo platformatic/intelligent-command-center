@@ -357,3 +357,67 @@ test('deleteHTTPRoute should call machinist with correct route name', async (t) 
   assert.strictEqual(deletedRoutes[0].namespace, 'platformatic')
   assert.strictEqual(deletedRoutes[0].routeName, 'myapp')
 })
+
+test('applyHTTPRoute should pass the cluster routing mode to the route builder', async (t) => {
+  const appliedRoutes = []
+  const app = buildApp(
+    { PLT_FEATURE_SKEW_PROTECTION: 'true', PLT_SKEW_DEFAULT_ROUTING_MODE: 'query' },
+    {
+      listGateways: () => [{
+        metadata: { name: 'platform-gateway', namespace: 'platformatic' }
+      }],
+      applyHTTPRoute: (namespace, httpRoute) => {
+        appliedRoutes.push({ namespace, httpRoute })
+        return httpRoute
+      }
+    }
+  )
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.applyHTTPRoute({
+    appName: 'myapp',
+    namespace: 'platformatic',
+    pathPrefix: '/myapp',
+    productionVersion: { versionId: 'v2.0.0', serviceName: 'myapp-v2', port: 3042, queryCapable: true },
+    drainingVersions: [{ versionId: 'v1.0.0', serviceName: 'myapp-v1', port: 3042, queryCapable: true }]
+  }, mockCtx)
+
+  const { rules } = appliedRoutes[0].httpRoute.spec
+  assert.deepStrictEqual(rules[0].matches[0].queryParams, [{
+    type: 'Exact', name: 'dpl', value: 'v1.0.0'
+  }])
+  // Active version is query-capable, so the edge no longer sets the cookie.
+  assert.deepStrictEqual(rules.at(-1).filters.map(f => f.type), ['URLRewrite'])
+})
+
+test('applyHTTPRoute defaults to cookie mode when the env var is unset', async (t) => {
+  const appliedRoutes = []
+  const app = buildApp(
+    { PLT_FEATURE_SKEW_PROTECTION: 'true' },
+    {
+      listGateways: () => [{
+        metadata: { name: 'platform-gateway', namespace: 'platformatic' }
+      }],
+      applyHTTPRoute: (namespace, httpRoute) => {
+        appliedRoutes.push({ namespace, httpRoute })
+        return httpRoute
+      }
+    }
+  )
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.applyHTTPRoute({
+    appName: 'myapp',
+    namespace: 'platformatic',
+    pathPrefix: '/myapp',
+    productionVersion: { versionId: 'v2.0.0', serviceName: 'myapp-v2', port: 3042, queryCapable: true },
+    drainingVersions: [{ versionId: 'v1.0.0', serviceName: 'myapp-v1', port: 3042, queryCapable: true }]
+  }, mockCtx)
+
+  const { rules } = appliedRoutes[0].httpRoute.spec
+  assert.strictEqual(rules[0].matches[0].queryParams, undefined)
+  assert.strictEqual(rules[0].matches[0].headers[0].name, 'Cookie')
+  assert.strictEqual(rules.at(-1).filters[1].type, 'ResponseHeaderModifier')
+})

@@ -135,7 +135,9 @@ test('single app with active + draining - calls applyHTTPRoute once', async (t) 
   assert.deepStrictEqual(calls[0].productionVersion, {
     versionId: 'v2',
     serviceName: 'my-app-v2-svc',
-    port: 3042
+    port: 3042,
+    // No build id reported, so the version keeps cookie pinning.
+    queryCapable: false
   })
   assert.strictEqual(calls[0].drainingVersions.length, 1)
   assert.strictEqual(calls[0].drainingVersions[0].versionId, 'v1')

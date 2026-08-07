@@ -53,7 +53,13 @@ module.exports = fp(async function (app) {
         type: 'object',
         properties: {
           applicationName: { type: 'string' },
-          apiVersion: { type: 'string', enum: ['v2', 'v3'], default: 'v2' }
+          apiVersion: { type: 'string', enum: ['v2', 'v3'], default: 'v2' },
+          // The deployment id this pod's assets were BUILT with (the runtime's
+          // PLT_DEPLOYMENT_ID, which survives in the image ENV). Only the pod
+          // can report it: the build happens in CI before the image exists, so
+          // ICC never sees the build arg. It is what tells ICC whether this
+          // version can be pinned by `?dpl` -- see migration 006.
+          buildDeploymentId: { type: 'string' }
         }
       },
       response: {
@@ -132,7 +138,7 @@ module.exports = fp(async function (app) {
     },
     handler: async (req) => {
       const { machineId, namespace } = authMachineRequest(req.params.podId, req.context)
-      const { applicationName, apiVersion = 'v2' } = req.body
+      const { applicationName, apiVersion = 'v2', buildDeploymentId = null } = req.body
 
       const logger = req.log.child({ machineId })
       const ctx = { req, logger }
@@ -142,7 +148,8 @@ module.exports = fp(async function (app) {
         machineId,
         namespace,
         apiVersion,
-        ctx
+        ctx,
+        { buildDeploymentId }
       )
 
       return {

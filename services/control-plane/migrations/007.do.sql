@@ -1,0 +1,12 @@
+-- Per-application skew routing mode, so a fleet can migrate to query pinning one
+-- application at a time instead of flipping the whole cluster at once.
+--
+-- Nullable, like every other column in this table: NULL means "inherit the
+-- cluster default" (PLT_SKEW_DEFAULT_ROUTING_MODE), so existing rows keep today's
+-- behaviour and an upgrade is a no-op.
+--
+-- Values: 'cookie' | 'query'. Not a CHECK constraint or an enum, matching the
+-- existing `mode` column: the allowed set is validated in saveSkewPolicy, which
+-- also has to reject 'cookie' on providers whose load balancer cannot set a
+-- response header (an ALB), and that is not expressible in the schema.
+ALTER TABLE skew_protection_policies ADD COLUMN routing_mode VARCHAR(20);

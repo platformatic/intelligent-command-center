@@ -44,9 +44,9 @@ module.exports = fp(async function (app) {
    * @param {string} opts.namespace - K8s namespace
    * @param {string} opts.pathPrefix - path prefix for HTTPRoute rules
    * @param {string} [opts.hostname] - optional hostname for the HTTPRoute
-   * @param {object} opts.productionVersion - { versionId, serviceName, port }
-   * @param {Array}  opts.drainingVersions - [{ versionId, serviceName, port }]
-   * @param {Array}  [opts.stagedVersions] - [{ versionId, serviceName, port }] reachable by __plt_dpl cookie or preview header (no default route)
+   * @param {object} opts.productionVersion - { versionId, serviceName, port, queryCapable }
+   * @param {Array}  opts.drainingVersions - [{ versionId, serviceName, port, queryCapable }]
+   * @param {Array}  [opts.stagedVersions] - [{ versionId, serviceName, port, queryCapable }] reachable by the pinning cookie/query param or the preview header (no default route)
    * @param {object} ctx - Fastify request context with logger
    */
   // Build the desired HTTPRoute for an app without applying it. Gateway
@@ -58,10 +58,36 @@ module.exports = fp(async function (app) {
 
     let cookieMaxAge = app.env.PLT_SKEW_COOKIE_MAX_AGE
     let cookieName
+    // Falls back to the cluster default only when there is no application to
+    // resolve a policy for (an internal rebuild without an applicationId).
+    // resolveSkewPolicy already merges the per-app override over the cluster
+    // default and coerces a mode this provider cannot honour.
+    let routingMode = app.env.PLT_SKEW_DEFAULT_ROUTING_MODE
     if (opts.applicationId && app.resolveSkewPolicy) {
       const policy = await app.resolveSkewPolicy(opts.applicationId)
       cookieMaxAge = policy.maxAgeS
       cookieName = policy.cookieName
+      routingMode = policy.routingMode
+    }
+    const drainingVersions = opts.drainingVersions || []
+    const stagedVersions = opts.stagedVersions || []
+
+    // Query mode has no cookie to fall back to, so a version that was not built
+    // with its own id as PLT_DEPLOYMENT_ID gets no pinning rule and is simply
+    // unprotected. That is the correct route to emit -- a query rule would never
+    // match -- but it is invisible in the manifest, so say so here. Usually it
+    // means the cluster was switched to query mode before the builds were ready.
+    if (routingMode === 'query') {
+      const unpinnable = [...drainingVersions, ...stagedVersions]
+        .filter(v => !v.queryCapable)
+        .map(v => v.versionId)
+
+      if (unpinnable.length > 0) {
+        ctx.logger.warn({
+          appName: opts.appName,
+          versions: unpinnable
+        }, 'routing mode is query but these versions were not built with their own deployment id; they get no pinning rule and fall through to the active version')
+      }
     }
 
     return buildHTTPRoute({
@@ -71,10 +97,11 @@ module.exports = fp(async function (app) {
       hostname: opts.hostname || null,
       gateway: gw,
       productionVersion: opts.productionVersion,
-      drainingVersions: opts.drainingVersions || [],
-      stagedVersions: opts.stagedVersions || [],
+      drainingVersions,
+      stagedVersions,
       cookieMaxAge,
-      cookieName
+      cookieName,
+      routingMode
     })
   }
 

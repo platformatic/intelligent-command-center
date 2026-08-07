@@ -1328,7 +1328,11 @@ test('should create HTTPRoute with default rule only for first version', async (
   })
 
   const controlPlane = await startControlPlane(t, {}, {
-    PLT_FEATURE_SKEW_PROTECTION: 'true'
+    PLT_FEATURE_SKEW_PROTECTION: 'true',
+    // Cookie mode explicitly: the assertions below count cookie pinning rules.
+    // Without this they silently track PLT_SKEW_DEFAULT_ROUTING_MODE, whose default is
+    // query -- where an unbaked version gets no pinning rule and the counts differ.
+    PLT_SKEW_DEFAULT_ROUTING_MODE: 'cookie'
   })
 
   const { statusCode, body } = await controlPlane.inject({
@@ -1419,7 +1423,11 @@ test('should create HTTPRoute when second version is detected', async (t) => {
   })
 
   const controlPlane = await startControlPlane(t, {}, {
-    PLT_FEATURE_SKEW_PROTECTION: 'true'
+    PLT_FEATURE_SKEW_PROTECTION: 'true',
+    // Cookie mode explicitly: the assertions below count cookie pinning rules.
+    // Without this they silently track PLT_SKEW_DEFAULT_ROUTING_MODE, whose default is
+    // query -- where an unbaked version gets no pinning rule and the counts differ.
+    PLT_SKEW_DEFAULT_ROUTING_MODE: 'cookie'
   })
 
   // First version — HTTPRoute with default rule only
@@ -2290,7 +2298,11 @@ test('should auto-create version for pre-existing non-versioned deployment', asy
   })
 
   const controlPlane = await startControlPlane(t, {}, {
-    PLT_FEATURE_SKEW_PROTECTION: 'true'
+    PLT_FEATURE_SKEW_PROTECTION: 'true',
+    // Cookie mode explicitly: the assertions below count cookie pinning rules.
+    // Without this they silently track PLT_SKEW_DEFAULT_ROUTING_MODE, whose default is
+    // query -- where an unbaked version gets no pinning rule and the counts differ.
+    PLT_SKEW_DEFAULT_ROUTING_MODE: 'cookie'
   })
 
   // Register the non-versioned pod (no skew labels)
@@ -2722,4 +2734,173 @@ test('plt.dev/workflow label without version still registers app and binding', a
   assert.strictEqual(calls.handlers.length, 1)
   assert.strictEqual(calls.handlers[0].deploymentVersion, deriveVersion(imageId))
   assert.ok(calls.handlers[0].endpoints.workflow.includes(`${applicationName}.platformatic.svc.cluster.local:3042`))
+})
+
+// ── Query-string skew protection: build-time deployment id ──
+
+async function startVersionedApp (t, { appLabel, versionLabel, imageId }) {
+  await startActivities(t)
+  await startCompliance(t)
+  await startMetrics(t)
+  await startScaler(t)
+  await startMainService(t)
+
+  await startMachinist(t, {
+    getMachineDetails: () => ({
+      image: imageId,
+      labels: {
+        'app.kubernetes.io/name': appLabel,
+        'plt.dev/version': versionLabel
+      },
+      controller: { name: `${appLabel}-${versionLabel}` }
+    }),
+    listGateways: () => [{
+      metadata: { name: 'platform-gateway', namespace: 'platformatic' },
+      spec: { gatewayClassName: 'eg', listeners: [{ name: 'http', protocol: 'HTTP', port: 80 }] }
+    }],
+    getServicesByLabels: () => [{ name: `${appLabel}-${versionLabel}`, labels: {}, ports: [{ port: 3042 }] }],
+    getMachines: () => [],
+    applyHTTPRoute: (namespace, httpRoute) => httpRoute
+  })
+
+  return startControlPlane(t, {}, { PLT_FEATURE_SKEW_PROTECTION: 'true' })
+}
+
+async function register (controlPlane, machineId, body) {
+  return controlPlane.inject({
+    method: 'POST',
+    url: `/pods/${machineId}/instance`,
+    headers: {
+      'content-type': 'application/json',
+      ...generateMachineHeaders(machineId)
+    },
+    body
+  })
+}
+
+test('registration records the build deployment id the pod reports', async (t) => {
+  const appLabel = 'baked-app'
+  const versionLabel = 'v1.0.0'
+  const machineId = randomUUID()
+
+  const controlPlane = await startVersionedApp(t, { appLabel, versionLabel, imageId: randomUUID() })
+
+  const { statusCode, body } = await register(controlPlane, machineId, {
+    buildDeploymentId: versionLabel
+  })
+  assert.strictEqual(statusCode, 200, body)
+
+  const { entities } = controlPlane.platformatic
+  const [version] = await entities.versionRegistry.find({
+    where: { versionLabel: { eq: versionLabel } }
+  })
+  // Built with its own label, so this version can be pinned by ?dpl.
+  assert.strictEqual(version.buildDeploymentId, versionLabel)
+})
+
+test('a pod that reports no build deployment id leaves the version cookie-pinned', async (t) => {
+  const appLabel = 'unbaked-app'
+  const versionLabel = 'v1.0.0'
+  const machineId = randomUUID()
+
+  const controlPlane = await startVersionedApp(t, { appLabel, versionLabel, imageId: randomUUID() })
+
+  const { statusCode, body } = await register(controlPlane, machineId, {})
+  assert.strictEqual(statusCode, 200, body)
+
+  const { entities } = controlPlane.platformatic
+  const [version] = await entities.versionRegistry.find({
+    where: { versionLabel: { eq: versionLabel } }
+  })
+  assert.strictEqual(version.buildDeploymentId, null)
+})
+
+test('a build deployment id that drifted from the version label is still recorded', async (t) => {
+  const appLabel = 'drifted-app'
+  const versionLabel = 'v1.0.0'
+  const machineId = randomUUID()
+
+  const controlPlane = await startVersionedApp(t, { appLabel, versionLabel, imageId: randomUUID() })
+
+  // CI baked a git SHA but deployed under a different version label. Recorded
+  // verbatim so the UI can show the drift rather than a bare failed check.
+  const { statusCode, body } = await register(controlPlane, machineId, {
+    buildDeploymentId: 'abc123def456'
+  })
+  assert.strictEqual(statusCode, 200, body)
+
+  const { entities } = controlPlane.platformatic
+  const [version] = await entities.versionRegistry.find({
+    where: { versionLabel: { eq: versionLabel } }
+  })
+  assert.strictEqual(version.buildDeploymentId, 'abc123def456')
+})
+
+test('an unlabelled workload takes its version from the baked deployment id', async (t) => {
+  const appLabel = 'unlabelled-app'
+  const bakedId = 'a1b2c3d4e5f6'
+  const machineId = randomUUID()
+
+  await startActivities(t)
+  await startCompliance(t)
+  await startMetrics(t)
+  await startScaler(t)
+  await startMainService(t)
+
+  // No plt.dev/version label: without the baked id ICC would derive a plt_ id
+  // from the image digest, which could never match the ?dpl in these assets.
+  await startMachinist(t, {
+    getMachineDetails: () => ({
+      image: 'registry.example.com/my-app:latest',
+      imageDigest: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      labels: { 'app.kubernetes.io/name': appLabel },
+      controller: { name: appLabel }
+    }),
+    listGateways: () => [{
+      metadata: { name: 'platform-gateway', namespace: 'platformatic' },
+      spec: { gatewayClassName: 'eg', listeners: [{ name: 'http', protocol: 'HTTP', port: 80 }] }
+    }],
+    getServicesByLabels: () => [{ name: appLabel, labels: {}, ports: [{ port: 3042 }] }],
+    getMachines: () => [],
+    applyHTTPRoute: (namespace, httpRoute) => httpRoute
+  })
+
+  const controlPlane = await startControlPlane(t, {}, { PLT_FEATURE_SKEW_PROTECTION: 'true' })
+
+  const { statusCode, body } = await register(controlPlane, machineId, {
+    buildDeploymentId: bakedId
+  })
+  assert.strictEqual(statusCode, 200, body)
+
+  const { entities } = controlPlane.platformatic
+  const versions = await entities.versionRegistry.find({
+    where: { appLabel: { eq: appLabel } }
+  })
+  assert.strictEqual(versions.length, 1)
+  // The baked id became the version, so dpl == versionLabel holds and the
+  // version is query-capable.
+  assert.strictEqual(versions[0].versionLabel, bakedId)
+  assert.strictEqual(versions[0].buildDeploymentId, bakedId)
+})
+
+test('an explicit version label still wins over the baked deployment id', async (t) => {
+  const appLabel = 'declared-app'
+  const versionLabel = 'v4.0.0'
+  const machineId = randomUUID()
+
+  const controlPlane = await startVersionedApp(t, { appLabel, versionLabel, imageId: randomUUID() })
+
+  // The declaration is the caller's responsibility; ICC does not override it,
+  // it reports the mismatch and leaves the version not query-capable.
+  const { statusCode, body } = await register(controlPlane, machineId, {
+    buildDeploymentId: 'something-else'
+  })
+  assert.strictEqual(statusCode, 200, body)
+
+  const { entities } = controlPlane.platformatic
+  const [version] = await entities.versionRegistry.find({
+    where: { appLabel: { eq: appLabel } }
+  })
+  assert.strictEqual(version.versionLabel, versionLabel)
+  assert.strictEqual(version.buildDeploymentId, 'something-else')
 })

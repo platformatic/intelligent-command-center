@@ -63,6 +63,29 @@ const schema = {
     PLT_SKEW_TRAFFIC_WINDOW_MS: { type: 'number', default: 1800000 },
     PLT_SKEW_COOKIE_MAX_AGE: { type: 'number', default: 43200 },
     PLT_SKEW_AUTO_CLEANUP: { type: 'boolean', default: false },
+    // How a client carries its version. `query` pins by the ?dpl baked into the
+    // built assets; `cookie` pins by the __plt_dpl cookie the gateway sets.
+    //
+    // This is the cluster default: an application may override it, and
+    // resolveSkewPolicy takes the override when one is set. It exists because
+    // both reasons for needing `cookie` -- a gateway that cannot match query
+    // params, or a build platform that cannot stamp the id -- are properties of
+    // the cluster or the organisation rather than of a single app.
+    //
+    // The two are strictly exclusive: query mode emits no cookie rule and sets
+    // no cookie, cookie mode emits no query rule. There is NO fallback between
+    // them -- a version whose image was not built with its own id as
+    // PLT_DEPLOYMENT_ID gets no pinning rule at all and falls through to the
+    // active version. That is deliberate (a cookie fallback would be a
+    // Kubernetes-only special case an ALB could never honour), but it means
+    // query mode only protects apps whose builds pass the id.
+    //
+    // `query` also has a gateway prerequisite that `cookie` does not: queryParams
+    // matching is Extended support in the Gateway API, not Core, so a conformant
+    // controller may not implement it (header matching, which cookie mode uses,
+    // is Core). Verified on Envoy Gateway v1.4.2. Clusters whose controller
+    // lacks it must set `cookie` explicitly.
+    PLT_SKEW_DEFAULT_ROUTING_MODE: { type: 'string', default: 'query', enum: ['cookie', 'query'] },
     PLT_METRICS_URL: { type: 'string', default: 'http://metrics.plt.local' },
     PLT_SCALER_URL: { type: 'string', default: 'http://scaler.plt.local' },
     PLT_CRON_URL: { type: 'string', default: 'http://cron.plt.local' },

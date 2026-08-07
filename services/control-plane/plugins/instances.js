@@ -8,7 +8,7 @@ const fp = require('fastify-plugin')
 const errors = require('./errors')
 const { getK8sTokenAsync, k8sAuthHeadersAsync } = require('../lib/k8s-auth')
 const { resolveActuation } = require('../lib/actuation')
-const { deriveVersion, combineImageRef } = require('../lib/version')
+const { deriveVersion, combineImageRef, isRoutableVersionLabel } = require('../lib/version')
 
 // Mint the deployment version for a machine from its combined `tag@digest` ref
 // (see lib/version.js: changes iff the tag or the content digest changes). Every
@@ -137,7 +137,8 @@ module.exports = fp(async function (app) {
     machineId,
     namespace,
     apiVersion,
-    ctx
+    ctx,
+    { buildDeploymentId = null } = {}
   ) => {
     let application = null
     let deployment = null
@@ -210,8 +211,21 @@ module.exports = fp(async function (app) {
           : machineDetails.labels?.['plt.dev/expire-policy']
 
         if (appLabel) {
-          // For non-versioned deploys, mint the version id from the image (lib/version.js)
+          // Version precedence, most authoritative first:
+          //
+          //   1. plt.dev/version -- the operator's (or the deployer's) explicit
+          //      declaration. It wins, and it is their responsibility that it
+          //      matches the id the image was built with; ICC verifies below and
+          //      warns, but never overrides a declaration.
+          //   2. the baked PLT_DEPLOYMENT_ID the pod reports -- a physical fact
+          //      about the image, since its assets literally carry ?dpl=<that>.
+          //      With no declaration this is the ONLY value query routing can
+          //      match, so it must beat derivation.
+          //   3. the digest-derived id (lib/version.js) -- nothing was declared
+          //      and nothing was baked, so there is no ?dpl to match anyway and
+          //      the version is correctly not query-capable.
           const effectiveVersionLabel = versionLabel ||
+            buildDeploymentId ||
             await resolveMachineVersion(machineDetails, () => app.machinist.getMachine(namespace, machineId, ctx), ctx.logger)
 
           if (effectiveVersionLabel) {
@@ -471,6 +485,34 @@ module.exports = fp(async function (app) {
           ctx.logger.error({ err }, 'Failed to auto-create version for non-versioned deployment')
         }
 
+        // A version can only be pinned by `?dpl` if it was BUILT with its own
+        // version label as PLT_DEPLOYMENT_ID. Because the baked id now beats
+        // derivation, this can only fire when an explicit declaration (deploy
+        // body `version`, or the plt.dev/version label) named something else and
+        // won -- i.e. the caller broke the invariant it owns. ICC does not
+        // override a declaration, so it reports instead.
+        //
+        // Worth surfacing in EVERY mode: while the cluster routes by cookie the
+        // mismatch is invisible, since nothing reads the query string, and it
+        // then silently drops all pinning the day the cluster switches to query.
+        if (buildDeploymentId && buildDeploymentId !== versionLabel) {
+          ctx.logger.warn({
+            appLabel,
+            versionLabel,
+            buildDeploymentId
+          }, 'the declared version differs from the deployment id this image was built with; this version cannot be pinned by query string')
+        }
+
+        // Not rejected: the workload is already running by the time ICC observes
+        // it, so there is nothing to refuse. Query routing would silently skip
+        // this version, hence the warning.
+        if (!isRoutableVersionLabel(versionLabel)) {
+          ctx.logger.warn({
+            appLabel,
+            versionLabel
+          }, 'version label is not URL-safe or exceeds 63 characters; this version cannot be pinned by query string')
+        }
+
         const { activeVersion, drainingVersions, stagedVersions } = await app.registerVersion({
           applicationId: result.application.id,
           deploymentId: result.deployment.id,
@@ -483,6 +525,7 @@ module.exports = fp(async function (app) {
           pathPrefix,
           hostname,
           expirePolicy,
+          buildDeploymentId,
           // Gate the route cutover on readiness: a pod registers before it is
           // Ready, so activating now would 500 until its Service has endpoints.
           ready: machineDetails.ready

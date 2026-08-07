@@ -6,6 +6,7 @@ export interface VersionRegistry {
   id?: string;
   appLabel: string;
   applicationId: string;
+  buildDeploymentId?: string | null;
   controllerName: string;
   createdAt?: string | null;
   deploymentId?: string | null;

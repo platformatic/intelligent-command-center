@@ -15,6 +15,7 @@ export interface SkewProtectionPolicy {
   maxVersions?: number | null;
   mode?: string | null;
   requiresApproval?: boolean | null;
+  routingMode?: string | null;
   updatedAt?: string | null;
   workflowGracePeriodMs?: number | null;
   workflowMaxAliveMs?: number | null;

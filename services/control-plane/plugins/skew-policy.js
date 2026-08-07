@@ -5,11 +5,24 @@ const errors = require('./errors')
 
 const DEFAULT_COOKIE_NAME = '__plt_dpl'
 const MODES = ['observe', 'manage', 'advise']
+const ROUTING_MODES = ['cookie', 'query']
+
+// Cookie pinning requires the edge to add a Set-Cookie response header. Only the
+// Kubernetes Gateway API can do that; an ALB cannot modify responses at all, so
+// on ECS the mode is unsatisfiable rather than merely inadvisable -- the route
+// would build cleanly and nothing would ever pin. Keyed on the provider because
+// that is what ICC knows; the underlying constraint is a load-balancer capability.
+function providerSupportsCookieRouting (provider) {
+  return provider === 'k8s'
+}
 
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = fp(async function (app) {
   const enabled = app.env.PLT_FEATURE_SKEW_PROTECTION
   if (!enabled) return
+
+  const provider = app.env.PLT_MACHINIST_PROVIDER
+  const cookieRoutingSupported = providerSupportsCookieRouting(provider)
 
   const clusterDefaults = {
     httpGracePeriodMs: app.env.PLT_SKEW_HTTP_GRACE_PERIOD_MS,
@@ -24,7 +37,10 @@ module.exports = fp(async function (app) {
     // defaults preserve today's behavior.
     enabled: true,
     mode: 'observe',
-    requiresApproval: false
+    requiresApproval: false,
+    // How clients carry their version. Cluster-wide default; overridable per app
+    // so a fleet can migrate to query pinning one application at a time.
+    routingMode: app.env.PLT_SKEW_DEFAULT_ROUTING_MODE
   }
 
   app.decorate('clusterSkewDefaults', clusterDefaults)
@@ -44,6 +60,19 @@ module.exports = fp(async function (app) {
       throw new errors.InvalidVersioningMode(overrides.mode)
     }
 
+    const routingMode = overrides.routingMode
+    if (routingMode !== undefined && routingMode !== null) {
+      if (!ROUTING_MODES.includes(routingMode)) {
+        throw new errors.InvalidRoutingMode(routingMode)
+      }
+      // Refused here rather than silently coerced: the caller asked for
+      // something this infrastructure cannot do, and saying so is more useful
+      // than storing a value resolveSkewPolicy would have to override anyway.
+      if (routingMode === 'cookie' && !providerSupportsCookieRouting(provider)) {
+        throw new errors.RoutingModeNotSupportedByProvider(routingMode, provider)
+      }
+    }
+
     const existing = await entities.skewProtectionPolicy.find({
       where: { applicationId: { eq: applicationId } }
     })
@@ -61,6 +90,7 @@ module.exports = fp(async function (app) {
       enabled: overrides.enabled ?? null,
       mode: overrides.mode ?? null,
       requiresApproval: overrides.requiresApproval ?? null,
+      routingMode: overrides.routingMode ?? null,
       updatedAt: new Date().toISOString()
     }
 
@@ -85,6 +115,16 @@ module.exports = fp(async function (app) {
       ? false
       : (overrides?.requiresApproval ?? clusterDefaults.requiresApproval)
 
+    // saveSkewPolicy rejects an unsatisfiable cookie override, but a stored value
+    // can still become invalid later -- the cluster default changes, or the app
+    // moves to a provider whose load balancer cannot set a cookie. Coerce at the
+    // single resolution point so every caller sees a mode that can actually work,
+    // rather than building a route that silently pins nothing.
+    const requestedRoutingMode = overrides?.routingMode ?? clusterDefaults.routingMode
+    const routingMode = (requestedRoutingMode === 'cookie' && !cookieRoutingSupported)
+      ? 'query'
+      : requestedRoutingMode
+
     return {
       httpGracePeriodMs: overrides?.httpGracePeriodMs ?? clusterDefaults.httpGracePeriodMs,
       httpMaxAliveMs: overrides?.httpMaxAliveMs ?? clusterDefaults.httpMaxAliveMs,
@@ -96,7 +136,12 @@ module.exports = fp(async function (app) {
       autoCleanup: overrides?.autoCleanup ?? clusterDefaults.autoCleanup,
       enabled: overrides?.enabled ?? clusterDefaults.enabled,
       mode,
-      requiresApproval
+      requiresApproval,
+      routingMode,
+      // Whether this infrastructure can pin by cookie at all. Surfaced so the UI
+      // can hide an option that would only be rejected on save, and so callers
+      // can explain why a stored value was not honoured.
+      cookieRoutingSupported
     }
   })
 }, {

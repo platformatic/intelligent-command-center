@@ -12,6 +12,7 @@ import {
 import StatusPill from '~/components/common/StatusPill'
 import NoDataFound from '~/components/ui/NoDataFound'
 import PlanView from './PlanView'
+import { previewUrl } from './versionPreview'
 import Paginator from '~/components/ui/Paginator'
 import { getFormattedTimeAndDate } from '~/utilities/dates'
 import {
@@ -94,6 +95,8 @@ export default function VersionManager () {
   const [plan, setPlan] = useState(null)
   const [rpsByVersion, setRpsByVersion] = useState({})
   const [mode, setMode] = useState(null)
+  // Cluster-wide: 'cookie' or 'query'. Decides how every version below is pinned.
+  const [routingMode, setRoutingMode] = useState(null)
 
   async function loadVersions (targetPage) {
     if (!application?.id) return
@@ -121,7 +124,10 @@ export default function VersionManager () {
     // Mode decides whether lifecycle actions actuate (manage) or are surfaced as
     // read-only plans to apply (advise). Policy endpoint returns { overrides, resolved }.
     if (application?.id) {
-      getSkewProtectionPolicy(application.id).then((p) => setMode(p?.resolved?.mode ?? p?.mode ?? null))
+      getSkewProtectionPolicy(application.id).then((p) => {
+        setMode(p?.resolved?.mode ?? p?.mode ?? null)
+        setRoutingMode(p?.resolved?.routingMode ?? null)
+      })
     }
   }, [application?.id])
 
@@ -229,6 +235,16 @@ export default function VersionManager () {
           {modeTitle(mode) && (
             <p className={`${typographyStyles.desktopBodySmall} ${typographyStyles.opacity70} ${typographyStyles.textWhite}`}>{modeTitle(mode)}</p>
           )}
+          {routingMode && (
+            <p
+              className={`${typographyStyles.desktopBodySmall} ${typographyStyles.opacity70} ${typographyStyles.textWhite}`}
+              title={routingMode === 'query'
+                ? 'Clients carry their version as ?dpl in the URL, baked into the assets at build time. Cluster-wide setting.'
+                : 'Clients carry their version in the __plt_dpl cookie the gateway sets. Cluster-wide setting.'}
+            >
+              {routingMode === 'query' ? 'Query Routing' : 'Cookie Routing'}
+            </p>
+          )}
         </div>
 
         {notice && (
@@ -267,7 +283,23 @@ export default function VersionManager () {
                 {versions.map((version) => (
                   <React.Fragment key={version.id}>
                     <tr>
-                      <td>{version.versionLabel || '-'}</td>
+                      <td>
+                        {(() => {
+                          if (!version.versionLabel) return '-'
+                          // In query mode the label doubles as a link that opens
+                          // this exact version: the gateway matches ?dpl and
+                          // routes there. Cookie mode has no URL form, and a
+                          // version that was not built with its own id has no
+                          // routing rule, so both fall back to plain text.
+                          const url = routingMode === 'query' ? previewUrl(version) : null
+                          if (!url) return version.versionLabel
+                          return (
+                            <a href={url} target='_blank' rel='noreferrer' className={typographyStyles.textWhite}>
+                              {version.versionLabel}
+                            </a>
+                          )
+                        })()}
+                      </td>
                       <td><StatusPill status={version.status} backgroundColor={STATUS_COLORS[version.status] ?? TERTIARY_BLUE} /></td>
                       <td>
                         {rpsByVersion[version.versionLabel] !== undefined

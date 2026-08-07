@@ -1058,3 +1058,41 @@ test('applyVersioningDisable is a no-op when there are no draining versions', as
   assert.deepStrictEqual(result.expired, [])
   assert.strictEqual(calls.updateController.length, 0)
 })
+
+test('expiring a version does not clobber the route with its own routing shape', async (t) => {
+  // Reproduces a real failure: an app first deployed path-based (no hostname,
+  // pathPrefix /my-app) is redeployed with a hostname at the root. When the old
+  // path-based version expires, the route must keep serving the ACTIVE version's
+  // shape -- hostname + "/" -- not revert to the expiring version's prefix.
+  // Getting this wrong left the app unreachable at its own hostname, with the
+  // route still matching the old path and no hostnames at all.
+  const { app, store, calls } = buildApp()
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.registerVersion({
+    ...baseOpts,
+    pathPrefix: '/my-app',
+    hostname: null
+  }, mockCtx)
+
+  await app.registerVersion({
+    ...baseOpts,
+    versionLabel: 'v2',
+    deploymentId: 'dep-2',
+    controllerName: 'my-app-v2',
+    serviceName: 'my-app-v2-svc',
+    pathPrefix: '/',
+    hostname: 'my-app.example.com'
+  }, mockCtx)
+
+  // v1 (path-based) is draining; v2 (hostname-based) is active.
+  const expiring = store.find(v => v.versionLabel === 'v1')
+  await app.expireAndCleanup(expiring, mockCtx)
+
+  const httpRoute = calls.applyHTTPRoute.at(-1).httpRoute
+  assert.deepStrictEqual(httpRoute.spec.hostnames, ['my-app.example.com'])
+  for (const rule of httpRoute.spec.rules) {
+    assert.strictEqual(rule.matches[0].path.value, '/')
+  }
+})

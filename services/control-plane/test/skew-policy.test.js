@@ -19,7 +19,9 @@ function buildApp (opts = {}) {
     PLT_SKEW_WORKFLOW_GRACE_PERIOD_MS: opts.workflowGracePeriodMs || 3600000,
     PLT_SKEW_WORKFLOW_MAX_ALIVE_MS: opts.workflowMaxAliveMs || 259200000,
     PLT_SKEW_COOKIE_MAX_AGE: opts.cookieMaxAge || 43200,
-    PLT_SKEW_AUTO_CLEANUP: !!opts.autoCleanup
+    PLT_SKEW_AUTO_CLEANUP: !!opts.autoCleanup,
+    PLT_SKEW_DEFAULT_ROUTING_MODE: opts.routingMode || 'query',
+    PLT_MACHINIST_PROVIDER: opts.provider || 'k8s'
   }
 
   app.register(fp(async (app) => {
@@ -108,7 +110,8 @@ test('clusterSkewDefaults should expose env values', async (t) => {
     autoCleanup: true,
     enabled: true,
     mode: 'observe',
-    requiresApproval: false
+    requiresApproval: false,
+    routingMode: 'query'
   })
 })
 
@@ -301,4 +304,73 @@ test('unset per-app config inherits cluster defaults', async (t) => {
   assert.strictEqual(policy.enabled, true)
   assert.strictEqual(policy.mode, 'observe')
   assert.strictEqual(policy.requiresApproval, false)
+})
+
+test('routingMode falls back to the cluster default and is overridable per app', async (t) => {
+  const policyStore = []
+  const { app } = buildApp({ routingMode: 'query', policyStore })
+  await app.ready()
+  t.after(() => app.close())
+
+  const applicationId = 'app-routing-1'
+
+  // No row: inherit the cluster default.
+  assert.strictEqual((await app.resolveSkewPolicy(applicationId)).routingMode, 'query')
+
+  // A per-app override wins, so a fleet can migrate one application at a time.
+  await app.saveSkewPolicy(applicationId, { routingMode: 'cookie' })
+  assert.strictEqual((await app.resolveSkewPolicy(applicationId)).routingMode, 'cookie')
+
+  // null means "inherit" again, matching every other column in this table.
+  await app.saveSkewPolicy(applicationId, { routingMode: null })
+  assert.strictEqual((await app.resolveSkewPolicy(applicationId)).routingMode, 'query')
+})
+
+test('saveSkewPolicy rejects an unknown routing mode', async (t) => {
+  const { app } = buildApp({ policyStore: [] })
+  await app.ready()
+  t.after(() => app.close())
+
+  await assert.rejects(
+    app.saveSkewPolicy('app-bad-mode', { routingMode: 'header' }),
+    /Invalid skew routing mode/
+  )
+})
+
+test('cookie routing is refused on a provider whose load balancer cannot set it', async (t) => {
+  // An ALB cannot add a response header, so cookie pinning is unsatisfiable on
+  // ECS: the route would build cleanly and nothing would ever pin.
+  const { app } = buildApp({ provider: 'ecs', policyStore: [] })
+  await app.ready()
+  t.after(() => app.close())
+
+  await assert.rejects(
+    app.saveSkewPolicy('app-ecs-cookie', { routingMode: 'cookie' }),
+    /not supported by the "ecs" provider/
+  )
+
+  // query is fine there, and is what such a cluster must use.
+  await assert.doesNotReject(app.saveSkewPolicy('app-ecs-query', { routingMode: 'query' }))
+})
+
+test('a stored cookie mode is coerced to query when the provider cannot honour it', async (t) => {
+  // The row can become invalid after the fact: the app moves provider, or the
+  // value predates the guard. Coerce at the single resolution point so callers
+  // never build a route that silently pins nothing.
+  const applicationId = 'app-routing-1'
+  const policyStore = [{ id: '1', applicationId, routingMode: 'cookie' }]
+  const { app } = buildApp({ provider: 'ecs', policyStore })
+  await app.ready()
+  t.after(() => app.close())
+
+  const resolved = await app.resolveSkewPolicy(applicationId)
+  assert.strictEqual(resolved.routingMode, 'query')
+  assert.strictEqual(resolved.cookieRoutingSupported, false)
+})
+
+test('cookieRoutingSupported reflects the provider', async (t) => {
+  const k8s = buildApp({ provider: 'k8s', policyStore: [] })
+  await k8s.app.ready()
+  t.after(() => k8s.app.close())
+  assert.strictEqual((await k8s.app.resolveSkewPolicy('app-k8s')).cookieRoutingSupported, true)
 })

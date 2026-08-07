@@ -185,6 +185,19 @@ module.exports = {
     'Invalid versioning mode "%s" (expected observe, manage or advise)',
     400
   ),
+  InvalidRoutingMode: createError(
+    `${ERROR_PREFIX}_INVALID_ROUTING_MODE`,
+    'Invalid skew routing mode "%s" (expected cookie or query)',
+    400
+  ),
+  // Cookie pinning needs the edge to add a Set-Cookie response header. An ALB
+  // cannot modify responses, so on ECS the mode is unsatisfiable rather than
+  // merely discouraged: the route would be built and nothing would ever pin.
+  RoutingModeNotSupportedByProvider: createError(
+    `${ERROR_PREFIX}_ROUTING_MODE_NOT_SUPPORTED_BY_PROVIDER`,
+    'Skew routing mode "%s" is not supported by the "%s" provider (its load balancer cannot set a response cookie); use "query"',
+    400
+  ),
   DeployTokenNotFound: createError(
     `${ERROR_PREFIX}_DEPLOY_TOKEN_NOT_FOUND`,
     'Deploy token "%s" not found for application "%s"',

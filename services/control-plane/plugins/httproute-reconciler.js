@@ -2,6 +2,7 @@
 
 const fp = require('fastify-plugin')
 const { resolveActuation } = require('../lib/actuation')
+const { toVersionRef } = require('../lib/version-ref')
 
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = fp(async function (app) {
@@ -46,11 +47,7 @@ module.exports = fp(async function (app) {
         const stagedVersions = []
 
         for (const v of appVersions) {
-          const versionRef = {
-            versionId: v.versionLabel,
-            serviceName: v.serviceName,
-            port: v.servicePort
-          }
+          const versionRef = toVersionRef(v)
           if (v.status === 'active') {
             productionVersion = versionRef
             activeVersion = v

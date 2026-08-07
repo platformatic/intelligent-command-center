@@ -15,6 +15,15 @@ const MODE_OPTIONS = [
   { label: 'Advise', value: 'advise', caption: 'ICC plans, an external actor applies.' }
 ]
 
+// How a client carries its version. Query needs the build to bake ?dpl into the
+// assets (PLT_DEPLOYMENT_ID); cookie needs the gateway to set a response cookie,
+// which only the Kubernetes Gateway API can do -- so cookie is shown disabled
+// with a reason where the load balancer cannot honour it, not hidden.
+const ROUTING_MODE_OPTIONS = [
+  { label: 'Query', value: 'query', caption: 'Pinned by ?dpl baked into the assets at build time.' },
+  { label: 'Cookie', value: 'cookie', caption: 'Pinned by a cookie the gateway sets.', requiresCookieSupport: true }
+]
+
 export default function SkewProtectionConfiguration ({ applicationId }) {
   const { showSplashScreen } = useICCStore()
   const [overrides, setOverrides] = useState(null)
@@ -22,6 +31,8 @@ export default function SkewProtectionConfiguration ({ applicationId }) {
   const [enabled, setEnabled] = useState(true)
   const [mode, setMode] = useState('observe')
   const [requiresApproval, setRequiresApproval] = useState(false)
+  const [routingMode, setRoutingMode] = useState('query')
+  const [cookieRoutingSupported, setCookieRoutingSupported] = useState(true)
 
   async function loadPolicy () {
     const policy = await getSkewProtectionPolicy(applicationId)
@@ -31,6 +42,11 @@ export default function SkewProtectionConfiguration ({ applicationId }) {
     setEnabled(effective.enabled ?? true)
     setMode(effective.mode ?? 'observe')
     setRequiresApproval(effective.requiresApproval ?? false)
+    // routingMode is read from `resolved`, not the merged effective value: the
+    // resolver already coerces a stored mode the provider cannot honour, and
+    // showing the raw override would claim a pinning mode that is not in force.
+    setRoutingMode(policy.resolved?.routingMode ?? 'query')
+    setCookieRoutingSupported(policy.resolved?.cookieRoutingSupported ?? true)
     setEnableSaveButton(false)
   }
 
@@ -52,7 +68,8 @@ export default function SkewProtectionConfiguration ({ applicationId }) {
       ...(overrides ?? {}),
       enabled,
       mode,
-      requiresApproval: mode === 'advise' ? false : requiresApproval
+      requiresApproval: mode === 'advise' ? false : requiresApproval,
+      routingMode
     })
     showSplashScreen({
       title: 'Skew protection saved',
@@ -105,6 +122,35 @@ export default function SkewProtectionConfiguration ({ applicationId }) {
                 disabled={approvalDisabled}
                 onChange={() => { setRequiresApproval((value) => !value); setEnableSaveButton(true) }}
               />
+            </div>
+          </div>
+
+          <div className={`${commonStyles.smallFlexRow} ${commonStyles.fullWidth} ${styles.row}`}>
+            <div className={`${styles.modeLabel} ${controlsDisabled ? styles.dimmed : ''}`}>
+              <p className={`${typographyStyles.desktopBodySmallSemibold} ${typographyStyles.textWhite}`}>Pinning</p>
+            </div>
+            <div className={styles.modeOptions}>
+              {ROUTING_MODE_OPTIONS.map((option) => {
+                const unsupported = Boolean(option.requiresCookieSupport) && !cookieRoutingSupported
+                const optionDisabled = controlsDisabled || unsupported
+                return (
+                  <div key={option.value} className={styles.modeOption}>
+                    <Button
+                      textClass={typographyStyles.desktopButtonSmall}
+                      paddingClass={commonStyles.smallButtonPadding}
+                      label={option.label}
+                      onClick={() => { setRoutingMode(option.value); setEnableSaveButton(true) }}
+                      disabled={optionDisabled}
+                      selected={routingMode === option.value}
+                      color={WHITE}
+                      backgroundColor={TRANSPARENT}
+                      fullWidth
+                      bordered
+                    />
+                    <p className={`${typographyStyles.desktopBodySmall} ${typographyStyles.opacity70} ${typographyStyles.textWhite} ${optionDisabled ? styles.dimmed : ''}`}>{option.caption}{unsupported ? ' Not available: only a Kubernetes gateway can set it.' : ''}</p>
+                  </div>
+                )
+              })}
             </div>
           </div>
 

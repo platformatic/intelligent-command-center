@@ -3,6 +3,7 @@
 const fp = require('fastify-plugin')
 const errors = require('./errors')
 const { resolveActuation } = require('../lib/actuation')
+const { toVersionRef } = require('../lib/version-ref')
 
 // Version lifecycle states.
 const STATES = {
@@ -301,6 +302,7 @@ module.exports = fp(async function (app) {
    * @param {string} opts.pathPrefix - path prefix for routing
    * @param {string|null} opts.hostname - optional hostname for routing
    * @param {string} [opts.expirePolicy] - expire policy ('http-traffic' or 'workflow')
+   * @param {string|null} [opts.buildDeploymentId] - the id the pod's assets were BUILT with; equal to versionLabel means the version can be pinned by query string
    * @param {object} ctx - Fastify request context with logger
    * @returns {{ isNew: boolean, staged?: boolean, activeVersion: object|null, drainingVersions: Array }}
    */
@@ -362,6 +364,17 @@ module.exports = fp(async function (app) {
       }
 
       if (prevLive) {
+        // Backfill the build id for a version registered before the pod started
+        // reporting it (an ICC upgrade, or a pod that predates the field). Only
+        // fills a null: the first pod of a version is authoritative, and later
+        // pods of the same version carry the same image.
+        if (opts.buildDeploymentId && !prevLive.buildDeploymentId) {
+          await entities.versionRegistry.save({
+            input: { id: prevLive.id, buildDeploymentId: opts.buildDeploymentId },
+            tx
+          })
+        }
+
         ctx.logger.debug({
           appLabel: opts.appLabel,
           versionLabel: opts.versionLabel,
@@ -408,7 +421,8 @@ module.exports = fp(async function (app) {
         namespace: opts.namespace,
         pathPrefix: opts.pathPrefix,
         hostname: opts.hostname,
-        expirePolicy: opts.expirePolicy || 'http-traffic'
+        expirePolicy: opts.expirePolicy || 'http-traffic',
+        buildDeploymentId: opts.buildDeploymentId ?? null
       }
 
       // Approval required: register as staged and leave the current active
@@ -888,6 +902,36 @@ module.exports = fp(async function (app) {
    * preview. Pure read used to render the advise-mode plan without mutating the
    * cluster.
    */
+  /**
+   * Routing metadata (namespace, pathPrefix, hostname) for an app, read from its
+   * ACTIVE version. Versions can disagree -- an old path-based version can be
+   * draining or expiring alongside a new hostname-based one -- and only the
+   * active version reflects how the app is served now.
+   *
+   * Any caller that rebuilds the route in response to some OTHER version's
+   * lifecycle event (expiry, rejection) must use this rather than the metadata
+   * on the version it is acting upon. Using the departing version's shape
+   * clobbers the live route: an app redeployed with `--hostname` became
+   * unreachable as soon as its previous path-based version expired, because the
+   * rebuilt route went back to matching the old path prefix with no hostname.
+   *
+   * `httproute-reconciler.js` has always resolved this from the active version;
+   * the cleanup paths did not.
+   */
+  app.decorate('getActiveRouting', async (appLabel) => {
+    const { entities } = app.platformatic
+    const rows = await entities.versionRegistry.find({
+      where: { appLabel: { eq: appLabel }, status: { eq: STATES.ACTIVE } }
+    })
+    const active = rows[0]
+    if (!active) return null
+    return {
+      namespace: active.namespace,
+      pathPrefix: active.pathPrefix,
+      hostname: active.hostname || null
+    }
+  })
+
   app.decorate('getDesiredRouting', async (appLabel, versionLabel, prospective = null) => {
     if (!enabled) return { productionVersion: null, drainingVersions: [], stagedVersions: [] }
 
@@ -899,7 +943,7 @@ module.exports = fp(async function (app) {
       }
     })
 
-    const ref = (v) => ({ versionId: v.versionLabel, serviceName: v.serviceName, port: v.servicePort })
+    const ref = toVersionRef
     let productionVersion = null
     const drainingVersions = []
     const stagedVersions = []
@@ -997,11 +1041,7 @@ module.exports = fp(async function (app) {
     const stagedVersions = []
 
     for (const v of versions) {
-      const ref = {
-        versionId: v.versionLabel,
-        serviceName: v.serviceName,
-        port: v.servicePort
-      }
+      const ref = toVersionRef(v)
       if (v.status === STATES.ACTIVE) {
         activeVersion = ref
       } else if (v.status === STATES.STAGED) {

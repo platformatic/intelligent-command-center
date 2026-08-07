@@ -153,7 +153,8 @@ test('should register new version as active', async (t) => {
   assert.deepStrictEqual(result.activeVersion, {
     versionId: 'v1',
     serviceName: 'my-app-v1-svc',
-    port: 3042
+    port: 3042,
+    queryCapable: false
   })
   assert.strictEqual(result.drainingVersions.length, 0)
 })
@@ -180,7 +181,8 @@ test('should mark previous active version as draining when new version registers
   assert.deepStrictEqual(result.activeVersion, {
     versionId: 'v2',
     serviceName: 'my-app-v2-svc',
-    port: 3042
+    port: 3042,
+    queryCapable: false
   })
   assert.strictEqual(result.drainingVersions.length, 1)
   assert.strictEqual(result.drainingVersions[0].versionId, 'v1')
@@ -251,7 +253,8 @@ test('should handle three versions: v1 draining, v2 draining, v3 active', async 
   assert.deepStrictEqual(result.activeVersion, {
     versionId: 'v3',
     serviceName: 'my-app-v3-svc',
-    port: 3042
+    port: 3042,
+    queryCapable: false
   })
   assert.strictEqual(result.drainingVersions.length, 2)
 })
@@ -305,7 +308,8 @@ test('expireVersion should expire a draining version and stop its deployment', a
   assert.deepStrictEqual(result.activeVersion, {
     versionId: 'v2',
     serviceName: 'my-app-v2-svc',
-    port: 3042
+    port: 3042,
+    queryCapable: false
   })
 })
 
@@ -735,7 +739,8 @@ test('staged registration does not demote the current active version', async (t)
   assert.deepStrictEqual(result.activeVersion, {
     versionId: 'v1',
     serviceName: 'my-app-v1-svc',
-    port: 3042
+    port: 3042,
+    queryCapable: false
   })
 })
 
@@ -754,7 +759,8 @@ test('approveVersion promotes a staged version to active', async (t) => {
   assert.deepStrictEqual(result.activeVersion, {
     versionId: 'v1',
     serviceName: 'my-app-v1-svc',
-    port: 3042
+    port: 3042,
+    queryCapable: false
   })
 })
 
@@ -848,7 +854,8 @@ test('promoteVersion makes a draining version active again', async (t) => {
   assert.deepStrictEqual(result.activeVersion, {
     versionId: 'v1',
     serviceName: 'my-app-v1-svc',
-    port: 3042
+    port: 3042,
+    queryCapable: false
   })
 })
 
@@ -960,7 +967,8 @@ test('disabled versioning collapses to a single active version (no draining)', a
   assert.deepStrictEqual(result.activeVersion, {
     versionId: 'v2',
     serviceName: 'my-app-v2-svc',
-    port: 3042
+    port: 3042,
+    queryCapable: false
   })
   assert.strictEqual(deploymentStore[0].status, 'stopped')
 })

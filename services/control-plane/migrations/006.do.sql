@@ -1,0 +1,14 @@
+-- Query-string skew protection: record the deployment id a version was BUILT
+-- with, so ICC can tell whether that version can be pinned by `?dpl`.
+--
+-- A version is query-pinnable only if its client assets carry `?dpl=<its own
+-- version label>`, which holds only when it was built with that label as
+-- PLT_DEPLOYMENT_ID. The pod reports the baked value (it survives in the image
+-- ENV) on registration, and capability is `build_deployment_id = version_label`.
+--
+-- Derived rather than configured on purpose: a digest-derived version id cannot
+-- have been baked into its own build, since the digest only exists after the
+-- build. Storing the raw reported id rather than a boolean lets the UI show the
+-- drift (built `abc123`, routing on `plt_xyz`) instead of just a failed check.
+-- NULL means the pod reported nothing, so the version keeps cookie pinning.
+ALTER TABLE version_registry ADD COLUMN build_deployment_id VARCHAR(255);

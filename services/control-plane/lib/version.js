@@ -58,4 +58,16 @@ function combineImageRef (image, imageDigest) {
   return `${image}@${digest}`
 }
 
-module.exports = { deriveVersion, combineImageRef }
+// Whether a version label can serve as the query-string routing key. Query
+// routing compares the raw label against the `dpl` value, which the build-time
+// framework hooks emit as encodeURIComponent(id), so the label must be URL-safe
+// for the encode to be a no-op. It must also remain a valid Kubernetes label
+// value, hence the 63-character bound. Derived `plt_<24 base62>` ids and
+// ordinary image tags like `1.2.3` already pass; tags carrying `/` or `+` do not.
+const ROUTABLE_VERSION_LABEL = /^[A-Za-z0-9._-]{1,63}$/
+
+function isRoutableVersionLabel (label) {
+  return typeof label === 'string' && ROUTABLE_VERSION_LABEL.test(label)
+}
+
+module.exports = { deriveVersion, combineImageRef, isRoutableVersionLabel, ROUTABLE_VERSION_LABEL }

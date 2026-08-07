@@ -120,11 +120,14 @@ module.exports = fp(async function (app) {
         // The route after expiry keeps the current active as default and drops
         // this version's cookie/preview pins.
         const drainingVersions = (desired.drainingVersions || []).filter(v => v.versionId !== versionLabel)
+        // Same rule as the applied path: the plan must describe the route as
+        // the ACTIVE version is served, not as the departing one was.
+        const planRouting = await app.getActiveRouting?.(version.appLabel)
         const routeStep = await app.planHTTPRoute({
           appName: version.appLabel,
-          namespace: version.namespace,
-          pathPrefix: version.pathPrefix,
-          hostname: version.hostname || null,
+          namespace: planRouting?.namespace ?? version.namespace,
+          pathPrefix: planRouting?.pathPrefix ?? version.pathPrefix,
+          hostname: planRouting?.hostname ?? null,
           productionVersion: desired.productionVersion,
           drainingVersions,
           stagedVersions: desired.stagedVersions,
@@ -224,11 +227,16 @@ module.exports = fp(async function (app) {
 
     // Rebuild HTTPRoute without the expired version
     if (app.applyHTTPRoute && result.activeVersion) {
+      // Routing metadata comes from the ACTIVE version, not the one being
+      // removed: they can disagree (an old path-based version expiring while a
+      // new hostname-based one serves), and the departing version's shape would
+      // clobber the live route.
+      const routing = await app.getActiveRouting?.(version.appLabel)
       await app.applyHTTPRoute({
         appName: version.appLabel,
-        namespace: version.namespace,
-        pathPrefix: version.pathPrefix,
-        hostname: version.hostname || null,
+        namespace: routing?.namespace ?? version.namespace,
+        pathPrefix: routing?.pathPrefix ?? version.pathPrefix,
+        hostname: routing?.hostname ?? null,
         productionVersion: result.activeVersion,
         drainingVersions: result.drainingVersions,
         stagedVersions: result.stagedVersions,
@@ -446,11 +454,14 @@ module.exports = fp(async function (app) {
     if (routing === 'plan') {
       const plan = []
       if (app.planHTTPRoute && result.activeVersion) {
+        // Same rule as the applied path: the plan must describe the route as
+        // the ACTIVE version is served, not as the departing one was.
+        const planRouting = await app.getActiveRouting?.(version.appLabel)
         const routeStep = await app.planHTTPRoute({
           appName: version.appLabel,
-          namespace: version.namespace,
-          pathPrefix: version.pathPrefix,
-          hostname: version.hostname || null,
+          namespace: planRouting?.namespace ?? version.namespace,
+          pathPrefix: planRouting?.pathPrefix ?? version.pathPrefix,
+          hostname: planRouting?.hostname ?? null,
           productionVersion: result.activeVersion,
           drainingVersions: result.drainingVersions,
           stagedVersions: result.stagedVersions,
@@ -465,11 +476,16 @@ module.exports = fp(async function (app) {
 
     // Drop the rejected version's preview rule from the gateway route.
     if (app.applyHTTPRoute && result.activeVersion) {
+      // Routing metadata comes from the ACTIVE version, not the one being
+      // removed: they can disagree (an old path-based version being rejected while a
+      // new hostname-based one serves), and the departing version's shape would
+      // clobber the live route.
+      const routing = await app.getActiveRouting?.(version.appLabel)
       await app.applyHTTPRoute({
         appName: version.appLabel,
-        namespace: version.namespace,
-        pathPrefix: version.pathPrefix,
-        hostname: version.hostname || null,
+        namespace: routing?.namespace ?? version.namespace,
+        pathPrefix: routing?.pathPrefix ?? version.pathPrefix,
+        hostname: routing?.hostname ?? null,
         productionVersion: result.activeVersion,
         drainingVersions: result.drainingVersions,
         stagedVersions: result.stagedVersions,
@@ -542,6 +558,46 @@ module.exports = fp(async function (app) {
 
     ctx.logger.info({ applicationId, expired }, 'applied versioning disable transition')
     return { expired }
+  })
+
+  // Rebuild an application's route after its skew routing mode changed. The mode
+  // is read when the route is built, so without this the new setting would not
+  // reach the gateway until the next deploy or leader election.
+  //
+  // Only meaningful in modes where ICC actuates routing; in advise it plans and
+  // never applies, so the next requested plan simply reflects the new mode.
+  app.decorate('applyRoutingModeChange', async (applicationId, ctx) => {
+    if (!app.applyHTTPRoute || !app.getActiveRouting || !app.getDesiredRouting) return { rebuilt: false }
+
+    const { mode } = await app.resolveSkewPolicy(applicationId)
+    if (resolveActuation(mode).routing !== 'apply') return { rebuilt: false }
+
+    const { entities } = app.platformatic
+    const actives = await entities.versionRegistry.find({
+      where: { applicationId: { eq: applicationId }, status: { eq: 'active' } }
+    })
+    const active = actives[0]
+    if (!active) return { rebuilt: false }
+
+    // Routing metadata always comes from the active version, never from an
+    // arbitrary row -- see getActiveRouting.
+    const routing = await app.getActiveRouting(active.appLabel)
+    const desired = await app.getDesiredRouting(active.appLabel, active.versionLabel)
+    if (!desired.productionVersion) return { rebuilt: false }
+
+    await app.applyHTTPRoute({
+      appName: active.appLabel,
+      namespace: routing?.namespace ?? active.namespace,
+      pathPrefix: routing?.pathPrefix ?? active.pathPrefix,
+      hostname: routing?.hostname ?? null,
+      productionVersion: desired.productionVersion,
+      drainingVersions: desired.drainingVersions,
+      stagedVersions: desired.stagedVersions,
+      applicationId
+    }, ctx)
+
+    ctx.logger.info({ applicationId, appLabel: active.appLabel }, 'rebuilt route after routing mode change')
+    return { rebuilt: true }
   })
 }, {
   name: 'version-cleanup',

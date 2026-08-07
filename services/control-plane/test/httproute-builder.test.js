@@ -405,3 +405,144 @@ test('should use custom pathPrefix on all rules', async () => {
     assert.deepStrictEqual(rule.matches[0].path, { type: 'PathPrefix', value: '/api/leads' })
   }
 })
+
+// ── Query-string pinning ──
+
+const capable = { queryCapable: true }
+
+test('query mode pins a capable draining version by ?dpl instead of a cookie', async () => {
+  const route = buildHTTPRoute({
+    ...defaultParams,
+    routingMode: 'query',
+    productionVersion: { ...defaultParams.productionVersion, ...capable },
+    drainingVersions: [{
+      versionId: 'v1.0.0-old',
+      serviceName: 'myapp-v1.0.0',
+      port: 3042,
+      ...capable
+    }]
+  })
+
+  const pinning = route.spec.rules[0]
+  assert.deepStrictEqual(pinning.matches, [{
+    path: { type: 'PathPrefix', value: '/myapp' },
+    queryParams: [{ type: 'Exact', name: 'dpl', value: 'v1.0.0-old' }]
+  }])
+  assert.deepStrictEqual(pinning.filters, [URL_REWRITE_FILTER])
+  assert.deepStrictEqual(pinning.backendRefs, [{ name: 'myapp-v1.0.0', port: 3042 }])
+
+  // The header preview rule is unchanged in query mode.
+  assert.deepStrictEqual(route.spec.rules[1].matches[0].headers, [{
+    name: 'x-deployment-id',
+    type: 'Exact',
+    value: 'v1.0.0-old'
+  }])
+})
+
+test('query mode never sets a cookie, whatever the active version', async () => {
+  // Strict OR: query mode has no cookie mechanism at all, so the active
+  // version's capability does not affect the default rule's filters.
+  const capableActive = buildHTTPRoute({
+    ...defaultParams,
+    routingMode: 'query',
+    productionVersion: { ...defaultParams.productionVersion, ...capable }
+  })
+  const uncapableActive = buildHTTPRoute({ ...defaultParams, routingMode: 'query' })
+
+  for (const route of [capableActive, uncapableActive]) {
+    assert.deepStrictEqual(route.spec.rules.at(-1).filters, [URL_REWRITE_FILTER])
+  }
+})
+
+test('query mode emits no pinning rule for a version that is not query-capable', async () => {
+  const route = buildHTTPRoute({
+    ...defaultParams,
+    routingMode: 'query',
+    productionVersion: { ...defaultParams.productionVersion, ...capable },
+    drainingVersions: [
+      { versionId: 'legacy', serviceName: 'myapp-legacy', port: 3042 },
+      { versionId: 'baked', serviceName: 'myapp-baked', port: 3042, ...capable }
+    ]
+  })
+
+  // The pre-#5050 version has no baked ?dpl and there is no cookie to fall back
+  // to, so it gets only its preview rule and otherwise falls through to active.
+  // Emitting a query rule for it would look protected while never matching.
+  assert.strictEqual(route.spec.rules.length, 4)
+
+  const [legacyPreview, bakedPinning, bakedPreview, defaultRule] = route.spec.rules
+  assert.strictEqual(legacyPreview.matches[0].headers[0].name, 'x-deployment-id')
+  assert.strictEqual(legacyPreview.matches[0].headers[0].value, 'legacy')
+
+  assert.deepStrictEqual(bakedPinning.matches[0].queryParams, [{
+    type: 'Exact', name: 'dpl', value: 'baked'
+  }])
+  assert.strictEqual(bakedPreview.matches[0].headers[0].name, 'x-deployment-id')
+  assert.strictEqual(defaultRule.matches[0].queryParams, undefined)
+
+  // No cookie rule anywhere in query mode.
+  for (const rule of route.spec.rules) {
+    for (const header of rule.matches[0].headers || []) {
+      assert.notStrictEqual(header.name, 'Cookie')
+    }
+  }
+})
+
+test('a staged version in query mode gets a query rule and a preview rule only', async () => {
+  const route = buildHTTPRoute({
+    ...defaultParams,
+    routingMode: 'query',
+    productionVersion: { ...defaultParams.productionVersion, ...capable },
+    stagedVersions: [{
+      versionId: 'v3.0.0-staged',
+      serviceName: 'myapp-v3.0.0',
+      port: 3042,
+      ...capable
+    }]
+  })
+
+  // query + preview for the staged version, then the default rule. The
+  // x-deployment-id rule is what makes it previewable in query mode.
+  assert.strictEqual(route.spec.rules.length, 3)
+  assert.ok(route.spec.rules[0].matches[0].queryParams)
+  assert.strictEqual(route.spec.rules[1].matches[0].headers[0].name, 'x-deployment-id')
+  assert.strictEqual(route.spec.rules[2].matches[0].headers, undefined)
+})
+
+test('query match value is exact, not a regex, so metacharacters are literal', async () => {
+  const route = buildHTTPRoute({
+    ...defaultParams,
+    routingMode: 'query',
+    productionVersion: { ...defaultParams.productionVersion, ...capable },
+    drainingVersions: [{
+      versionId: '1.2.3',
+      serviceName: 'myapp-v1.2.3',
+      port: 3042,
+      ...capable
+    }]
+  })
+
+  assert.deepStrictEqual(route.spec.rules[0].matches[0].queryParams, [{
+    type: 'Exact', name: 'dpl', value: '1.2.3'
+  }])
+})
+
+test('cookie mode ignores queryCapable and behaves exactly as before', async () => {
+  const versions = {
+    productionVersion: { ...defaultParams.productionVersion, ...capable },
+    drainingVersions: [{
+      versionId: 'v1.0.0-old',
+      serviceName: 'myapp-v1.0.0',
+      port: 3042,
+      ...capable
+    }]
+  }
+
+  const explicit = buildHTTPRoute({ ...defaultParams, ...versions, routingMode: 'cookie' })
+  const byDefault = buildHTTPRoute({ ...defaultParams, ...versions })
+
+  assert.deepStrictEqual(explicit, byDefault)
+  assert.strictEqual(explicit.spec.rules[0].matches[0].queryParams, undefined)
+  assert.strictEqual(explicit.spec.rules[0].matches[0].headers[0].name, 'Cookie')
+  assert.strictEqual(explicit.spec.rules.at(-1).filters[1].type, 'ResponseHeaderModifier')
+})

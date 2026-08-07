@@ -3,6 +3,10 @@
 const COOKIE_NAME = '__plt_dpl'
 const DEFAULT_COOKIE_MAX_AGE = 43200
 
+// Query-string pinning parameter. Not configurable: Next.js hardcodes `dpl` for
+// its deploymentId, so an app-specific name could never work for Next apps.
+const QUERY_PARAM_NAME = 'dpl'
+
 const URL_REWRITE_FILTER = {
   type: 'URLRewrite',
   urlRewrite: {
@@ -72,6 +76,49 @@ function cookieRule (pathMatch, version, cookieName) {
   }
 }
 
+// Query-string pinning rule: the client carries its own version in the URL,
+// baked into the built assets at build time, so nothing has to set or read a
+// cookie. Exact match needs no escaping, unlike the cookie regex above.
+function queryRule (pathMatch, version) {
+  return {
+    matches: [{
+      ...pathMatch,
+      queryParams: [{
+        type: 'Exact',
+        name: QUERY_PARAM_NAME,
+        value: version.versionId
+      }]
+    }],
+    filters: [URL_REWRITE_FILTER],
+    backendRefs: [{
+      name: version.serviceName,
+      port: version.port
+    }]
+  }
+}
+
+// The two mechanisms are mutually exclusive per application: query mode never
+// emits a cookie rule and never sets a cookie, cookie mode never emits a query
+// rule. The mode is resolved per application, and one route is built from one mode,
+// so no route ever mixes them.
+// Nothing therefore depends on Gateway API precedence tie-breaks, and the
+// Kubernetes and ECS models stay identical (an ALB cannot set a cookie at all).
+//
+// In query mode a version is pinnable only if its assets actually carry
+// `?dpl=<its own label>`, which holds only when it was built with that label as
+// PLT_DEPLOYMENT_ID. `queryCapable` is derived from the build id the pod reports
+// at registration, never configured. A version that was not built that way gets
+// NO pinning rule -- there is no cookie to fall back to -- so it falls through
+// to the default rule and is simply unprotected. Emitting a query rule for it
+// instead would look protected while never matching. The gateway plugin warns
+// when this happens; see plugins/gateway.js.
+function pinningRule (pathMatch, version, routingMode, cookieName) {
+  if (routingMode === 'query') {
+    return version.queryCapable ? queryRule(pathMatch, version) : null
+  }
+  return cookieRule(pathMatch, version, cookieName)
+}
+
 function buildHTTPRoute ({
   appName,
   namespace,
@@ -82,7 +129,8 @@ function buildHTTPRoute ({
   drainingVersions = [],
   stagedVersions = [],
   cookieMaxAge = DEFAULT_COOKIE_MAX_AGE,
-  cookieName = COOKIE_NAME
+  cookieName = COOKIE_NAME,
+  routingMode = 'cookie'
 }) {
   if (pathPrefix == null && hostname) {
     pathPrefix = '/'
@@ -91,41 +139,47 @@ function buildHTTPRoute ({
   const pathMatch = { path: { type: 'PathPrefix', value: pathPrefix } }
   const rules = []
 
-  // Staged versions get a cookie-pinning rule and a header rule, but NO default
-  // rule: they never see client traffic until approved. Only a request that
-  // explicitly opts in -- by carrying the __plt_dpl cookie (set by hand for a
-  // browser preview) or the x-deployment-id header -- reaches a staged version.
-  // The default rule only ever sets the cookie to the active version, so no
-  // ordinary client ever holds a staged cookie.
+  // Staged versions get a pinning rule and a header rule, but NO default rule:
+  // they never see client traffic until approved. Only a request that explicitly
+  // opts in -- by carrying the pinning cookie or query param, or the
+  // x-deployment-id header -- reaches a staged version. In query mode the
+  // x-deployment-id rule is what makes a staged version previewable at all, since
+  // its own `?dpl` only pins the assets of a page already served by it.
   for (const version of stagedVersions) {
-    rules.push(cookieRule(pathMatch, version, cookieName))
+    const pinning = pinningRule(pathMatch, version, routingMode, cookieName)
+    if (pinning) rules.push(pinning)
     rules.push(previewRule(pathMatch, version))
   }
 
   for (const version of drainingVersions) {
-    rules.push(cookieRule(pathMatch, version, cookieName))
+    const pinning = pinningRule(pathMatch, version, routingMode, cookieName)
+    if (pinning) rules.push(pinning)
     rules.push(previewRule(pathMatch, version))
   }
 
-  // Default rule: production version with Set-Cookie
+  // Default rule: the production version. Query mode sets no cookie at all --
+  // the client carries its version in the URL, so there is nothing to issue.
+  const defaultFilters = [URL_REWRITE_FILTER]
+
+  if (routingMode !== 'query') {
+    defaultFilters.push({
+      type: 'ResponseHeaderModifier',
+      responseHeaderModifier: {
+        add: [{
+          name: 'Set-Cookie',
+          value: `${cookieName}=${productionVersion.versionId}; Path=${pathPrefix}; HttpOnly; Secure; SameSite=Lax; Max-Age=${cookieMaxAge}`
+        }]
+      }
+    })
+  }
+
   rules.push({
     matches: [{ ...pathMatch }],
     backendRefs: [{
       name: productionVersion.serviceName,
       port: productionVersion.port
     }],
-    filters: [
-      URL_REWRITE_FILTER,
-      {
-        type: 'ResponseHeaderModifier',
-        responseHeaderModifier: {
-          add: [{
-            name: 'Set-Cookie',
-            value: `${cookieName}=${productionVersion.versionId}; Path=${pathPrefix}; HttpOnly; Secure; SameSite=Lax; Max-Age=${cookieMaxAge}`
-          }]
-        }
-      }
-    ]
+    filters: defaultFilters
   })
 
   const spec = {
