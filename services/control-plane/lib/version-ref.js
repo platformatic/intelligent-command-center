@@ -9,8 +9,10 @@
 // only when it was built with the label as PLT_DEPLOYMENT_ID. The pod reports
 // the baked value at registration (it survives in the image ENV) and ICC
 // compares it here. A version that reports nothing, or reports a different id,
-// keeps cookie pinning instead -- so switching the cluster to query mode cannot
-// silently unprotect anything.
+// gets NO pinning rule in query mode and falls through to the active version:
+// there is no cookie to fall back to, because the two modes are exclusive.
+// Switching an application to query mode therefore CAN unprotect it, if its
+// builds do not pass the id. That is why cookie mode remains available per app.
 //
 // This is also why a digest-derived version id can never be capable: the digest
 // only exists after the build, so it cannot have been baked into it.
