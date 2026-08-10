@@ -2,6 +2,7 @@
 
 const { join } = require('node:path')
 const platformaticDb = require('@platformatic/db')
+const fs = require('node:fs')
 
 function setUpEnvironment (env = {}) {
   const defaultEnv = {
@@ -13,7 +14,9 @@ function setUpEnvironment (env = {}) {
 
 async function startActivities (t, envOverride, activities = []) {
   setUpEnvironment(envOverride)
-
+  // load platofrmatic.json and use the "openapi" option from that file
+  const platformaticJson = JSON.parse(fs.readFileSync(join(__dirname, '..', 'platformatic.json'), 'utf8'))
+  const openapi = platformaticJson.db.openapi
   const capability = await platformaticDb.create(join(__dirname, '..'), {
     server: {
       hostname: '127.0.0.1',
@@ -25,7 +28,8 @@ async function startActivities (t, envOverride, activities = []) {
       graphql: {
         graphiql: true
       },
-      events: false
+      events: false,
+      openapi
     },
     migrations: {
       dir: join(__dirname, '..', 'migrations'),
@@ -58,7 +62,16 @@ async function startActivities (t, envOverride, activities = []) {
   return app
 }
 
+async function createActivity (app, activity) {
+  const res = await app.platformatic.entities.activity.insert({
+    inputs: [activity],
+    skipAuth: true
+  })
+  return res[0]
+}
+
 module.exports = {
   startActivities,
-  setUpEnvironment
+  setUpEnvironment,
+  createActivity
 }

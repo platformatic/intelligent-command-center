@@ -3,7 +3,30 @@
   "db": {
     "connectionString": "{PLT_ACTIVITIES_DATABASE_URL}",
     "graphql": true,
-    "openapi": true,
+    "openapi": {
+      "ignoreRoutes": [
+        {
+          "method": "DELETE",
+          "path": "/activities"
+        },
+        {
+          "method": "DELETE",
+          "path": "/activities/{id}"
+        },
+        {
+          "method": "PUT",
+          "path": "/activities"
+        },
+        {
+          "method": "PUT",
+          "path": "/activities/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/activities/{id}"
+        }
+      ]
+    },
     "schemalock": true
   },
   "watch": {
