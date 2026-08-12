@@ -7,6 +7,7 @@ const { USER_SCHEDULE_PRIORITY } = require('../../lib/scheduler/priorities')
 const {
   MAX_RRULE_OCCURRENCES,
   getScheduleExpiresAt,
+  getScheduleOccurrenceIds,
   parseRrule
 } = require('../../lib/scheduler/schedule-occurrences')
 const errors = require('../../lib/errors')
@@ -120,6 +121,9 @@ async function userSchedulesPlugin (app) {
 
   const { sql, db, entities } = app.platformatic
   const timeWindowMinutes = app.env.PLT_SCALER_TIME_WINDOW_MINUTES
+  const clusterTimezone = app.env.PLT_SCALER_TIME_SLOT_TIMEZONE
+  const predictionHorizonDays = app.env.PLT_SCALER_PATTERN_PREDICTION_DAYS
+  const occurrenceLimit = app.env.PLT_SCALER_SUGGESTION_OCCURRENCES_LIMIT
   const userScheduleEntity = entities.userSchedule
   const scheduleEntity = entities.schedule
 
@@ -166,6 +170,37 @@ async function userSchedulesPlugin (app) {
     })
     return userSchedules[0] ?? null
   }
+
+  app.decorate('getUserScheduleDetails', async (
+    applicationId,
+    userScheduleId,
+    now = Date.now()
+  ) => {
+    const userSchedule = await findUserSchedule(applicationId, userScheduleId)
+    if (!userSchedule) {
+      throw new errors.USER_SCHEDULE_NOT_FOUND(userScheduleId)
+    }
+
+    const schedules = await scheduleEntity.find({
+      where: { id: { eq: userSchedule.scheduleId } },
+      limit: 1
+    })
+    const schedule = schedules[0]
+    if (!schedule) {
+      throw new errors.USER_SCHEDULE_NOT_FOUND(userScheduleId)
+    }
+
+    return {
+      occurrences: getScheduleOccurrenceIds(schedule, {
+        applicationId,
+        timeWindowMinutes,
+        now,
+        pastLimit: occurrenceLimit,
+        horizonDays: predictionHorizonDays,
+        calendarTimezone: clusterTimezone
+      })
+    }
+  })
 
   app.decorate('createUserSchedule', async (applicationId, input) => {
     validateUserScheduleInput(input, timeWindowMinutes)

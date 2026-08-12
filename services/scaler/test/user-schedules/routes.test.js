@@ -51,6 +51,19 @@ test('user schedule HTTP create and cancel lifecycle', async (t) => {
     ]
   )
 
+  const detailsResponse = await server.inject({
+    method: 'GET',
+    url: `/applications/${applicationId}/user-schedules/${userSchedule.id}/details`
+  })
+  assert.equal(detailsResponse.statusCode, 200, detailsResponse.body)
+  assert.ok(detailsResponse.json().occurrences.length > 0)
+
+  const otherApplicationDetailsResponse = await server.inject({
+    method: 'GET',
+    url: `/applications/${randomUUID()}/user-schedules/${userSchedule.id}/details`
+  })
+  assert.equal(otherApplicationDetailsResponse.statusCode, 404)
+
   const invalidResponse = await server.inject({
     method: 'POST',
     url: `/applications/${applicationId}/user-schedules`,

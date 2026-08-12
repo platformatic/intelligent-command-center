@@ -62,7 +62,40 @@ module.exports = fp(async function (app) {
         200: {
           type: 'object',
           properties: {
-            occurrences: { type: 'array', items: { type: 'string' } }
+            occurrences: { type: 'array', items: { type: 'string' } },
+            distribution: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  date: { type: 'string' },
+                  baseline: { type: 'integer' },
+                  effects: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string' },
+                        delta: { type: 'integer' }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            effects: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  when: { type: 'string' },
+                  delta: { type: 'integer' },
+                  confidence: { type: 'number' },
+                  included: { type: 'boolean' }
+                }
+              }
+            }
           }
         }
       }

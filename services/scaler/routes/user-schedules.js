@@ -70,6 +70,24 @@ module.exports = fp(async function userSchedulesRoutes (app) {
     }
   })
 
+  app.get('/applications/:applicationId/user-schedules/:userScheduleId/details', {
+    schema: {
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            occurrences: { type: 'array', items: { type: 'string' } }
+          },
+          required: ['occurrences']
+        }
+      }
+    },
+    handler: async (request) => {
+      const { applicationId, userScheduleId } = request.params
+      return app.getUserScheduleDetails(applicationId, userScheduleId)
+    }
+  })
+
   app.post(
     '/applications/:applicationId/user-schedules/:userScheduleId/cancel',
     {

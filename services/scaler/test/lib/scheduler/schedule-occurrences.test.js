@@ -6,8 +6,10 @@ const { DateTime } = require('luxon')
 const {
   getScheduleOccurrenceStarts,
   getScheduleExpiresAt,
+  getScheduleOccurrenceIds,
   buildScheduleSlotCandidates
 } = require('../../../lib/scheduler/schedule-occurrences')
+const { getSlotId } = require('../../../lib/ids')
 
 function getTs (value, timezone = 'UTC') {
   return DateTime.fromISO(value, { zone: timezone }).toMillis()
@@ -108,6 +110,51 @@ test('splits a schedule occurrence into time-window candidates', () => {
     getTs('2026-01-01T10:00:00'),
     getTs('2026-01-01T10:05:00'),
     getTs('2026-01-01T10:10:00')
+  ])
+})
+
+test('returns row ids for every slot of a multi-window user schedule', () => {
+  const applicationId = '82b54a39-ad48-4cc5-89d3-fd7e8bb865ee'
+  const schedule = {
+    id: 'schedule-a',
+    applicationId,
+    startsAt: '2025-01-01T10:00:00.000Z',
+    durationMinutes: 120,
+    timezone: 'UTC',
+    rrules: ['FREQ=DAILY'],
+    expiresAt: null,
+    minPods: 4,
+    priority: 20,
+    keys: []
+  }
+
+  const occurrences = getScheduleOccurrenceIds(schedule, {
+    applicationId,
+    timeWindowMinutes: 60,
+    now: getTs('2025-01-15T09:30:00'),
+    pastLimit: 2,
+    horizonDays: 2,
+    calendarTimezone: 'UTC'
+  })
+  const id = (type, day, hour) => getSlotId(
+    type,
+    applicationId,
+    getTs(`2025-01-${day}T${hour}:00:00`)
+  )
+
+  assert.deepEqual(occurrences, [
+    id('stats', '13', '10'),
+    id('stats', '13', '11'),
+    id('stats', '14', '10'),
+    id('stats', '14', '11'),
+    id('stats', '15', '10'),
+    id('pred', '15', '10'),
+    id('stats', '15', '11'),
+    id('pred', '15', '11'),
+    id('pred', '16', '10'),
+    id('pred', '16', '11'),
+    id('pred', '17', '10'),
+    id('pred', '17', '11')
   ])
 })
 

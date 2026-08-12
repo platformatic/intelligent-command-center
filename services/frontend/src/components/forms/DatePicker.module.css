@@ -1,0 +1,103 @@
+@import './formStyles.shared.css';
+
+.datePickerContainer {
+  @apply relative w-full;
+}
+
+.label {
+  @apply block text-white text-sm mb-1 font-medium;
+}
+
+.required {
+  color: #ef4444;
+}
+
+.dateDisplay {
+  color: white;
+}
+
+.dateDisplayPlaceholder {
+  color: #fafafa;
+  opacity: 0.7;
+}
+
+.errorMessage {
+  @apply text-xs mt-1 block;
+  color: #ef4444;
+}
+
+.calendarNavButtons {
+  @apply flex gap-1;
+}
+
+.dateInput {
+  @apply inputBase inputFocus inputDisabled cursor-pointer;
+  border: 1px solid white;
+}
+
+.dateInput.error {
+  @apply inputError;
+  border-color: #ef4444;
+}
+
+.calendarModal {
+  @apply fixed bg-[#00050B] border border-white rounded-lg p-4 shadow-lg;
+  width: fit-content;
+  min-width: 300px;
+  z-index: 1000;
+}
+
+.calendarContent {
+  
+}
+
+.calendarHeader {
+  @apply flex items-center justify-between mb-4 gap-4;
+}
+
+.calendarTitle {
+  @apply text-white text-lg font-semibold;
+}
+
+.calendarNavButton {
+  @apply bg-transparent rounded px-2 py-2 text-white transition-colors text-sm flex items-center justify-center;
+  border: 1px solid #4b5563;
+}
+
+.calendarNavButton:hover {
+  border-color: white;
+}
+
+.weekRow {
+  @apply grid grid-cols-7 gap-1 mb-1;
+}
+
+.weekDayHeader {
+  @apply text-center text-xs font-semibold py-2;
+  color: #9ca3af;
+}
+
+.dayCell {
+  @apply aspect-square flex items-center justify-center rounded cursor-pointer text-sm text-white transition-colors;
+}
+
+.dayCell:hover {
+  background-color: #1f2937;
+}
+
+.dayCell.otherMonth {
+  cursor: default;
+  color: #4b5563;
+}
+
+.dayCell.otherMonth:hover {
+  background-color: transparent;
+}
+
+.dayCell.selected {
+  @apply bg-white text-[#00050B] font-semibold;
+}
+
+.dayCell.today {
+  @apply border border-white;
+}

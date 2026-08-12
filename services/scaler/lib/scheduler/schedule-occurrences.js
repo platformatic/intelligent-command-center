@@ -2,9 +2,12 @@
 
 const { DateTime } = require('luxon')
 const { RRule } = require('rrule')
+const { getSlotId } = require('../ids')
 
 const MINUTE_MS = 60 * 1000
+const DAY_MS = 24 * 60 * MINUTE_MS
 const MAX_RRULE_OCCURRENCES = 10000
+const MAX_OCCURRENCE_LOOKBACK_DAYS = 366
 
 function parseRrule (rrule) {
   let options
@@ -163,20 +166,15 @@ function getScheduleExpiresAt ({
     : new Date(lastOccurrenceTs + durationMs)
 }
 
-function * iterateScheduleSlotCandidates (
+function * iterateOccurrenceSlotCandidates (
   schedule,
+  occurrenceStarts,
   horizonStartTs,
   horizonEndTs,
   timeWindowMinutes
 ) {
   const timeWindowDurationMs = timeWindowMinutes * MINUTE_MS
   const scheduleDurationMs = schedule.durationMinutes * MINUTE_MS
-  const occurrenceRangeStartTs = horizonStartTs - scheduleDurationMs
-  const occurrenceStarts = getScheduleOccurrenceStarts(
-    schedule,
-    occurrenceRangeStartTs,
-    horizonEndTs
-  )
   const expiresAtTs = schedule.expiresAt == null
     ? null
     : new Date(schedule.expiresAt).getTime()
@@ -193,6 +191,7 @@ function * iterateScheduleSlotCandidates (
       yield {
         scheduleId: schedule.id,
         applicationId: schedule.applicationId,
+        occurrenceStart: occurrenceStartTs,
         slotStart: slotStartTs,
         slotEnd: slotStartTs + timeWindowDurationMs,
         minPods: schedule.minPods,
@@ -201,6 +200,115 @@ function * iterateScheduleSlotCandidates (
       }
     }
   }
+}
+
+function * iterateScheduleSlotCandidates (
+  schedule,
+  horizonStartTs,
+  horizonEndTs,
+  timeWindowMinutes
+) {
+  const scheduleDurationMs = schedule.durationMinutes * MINUTE_MS
+  const occurrenceRangeStartTs = horizonStartTs - scheduleDurationMs
+  const occurrenceStarts = getScheduleOccurrenceStarts(
+    schedule,
+    occurrenceRangeStartTs,
+    horizonEndTs
+  )
+
+  yield * iterateOccurrenceSlotCandidates(
+    schedule,
+    occurrenceStarts,
+    horizonStartTs,
+    horizonEndTs,
+    timeWindowMinutes
+  )
+}
+
+function getRecentScheduleOccurrenceStarts (schedule, beforeTs, limit) {
+  if (limit <= 0) return []
+
+  let lookbackDays = 1
+  while (true) {
+    const rangeStartTs = beforeTs - lookbackDays * DAY_MS
+    const occurrenceStarts = getScheduleOccurrenceStarts(
+      schedule,
+      rangeStartTs,
+      beforeTs
+    )
+    if (
+      occurrenceStarts.length >= limit ||
+      lookbackDays === MAX_OCCURRENCE_LOOKBACK_DAYS
+    ) {
+      return occurrenceStarts.slice(-limit)
+    }
+    lookbackDays = Math.min(
+      lookbackDays * 2,
+      MAX_OCCURRENCE_LOOKBACK_DAYS
+    )
+  }
+}
+
+// The time-window row ids covered by a user schedule. This mirrors suggestion details:
+// recent past slots use stats ids, today's slots emit both namespaces, and future slots use
+// prediction ids. Recurrence and multi-window expansion stay shared with the scheduler.
+function getScheduleOccurrenceIds (schedule, {
+  applicationId,
+  timeWindowMinutes,
+  now,
+  pastLimit,
+  horizonDays,
+  calendarTimezone = 'UTC'
+}) {
+  const today = DateTime.fromMillis(now, { zone: calendarTimezone }).startOf('day')
+  const todayStartTs = today.toMillis()
+  const tomorrowStartTs = today.plus({ days: 1 }).toMillis()
+  const horizonEndTs = today.plus({ days: horizonDays + 1 }).toMillis()
+  const lookbackStartTs = today.minus({ days: MAX_OCCURRENCE_LOOKBACK_DAYS }).toMillis()
+  const durationMs = schedule.durationMinutes * MINUTE_MS
+
+  const pastOccurrenceStarts = getRecentScheduleOccurrenceStarts(
+    schedule,
+    todayStartTs,
+    pastLimit
+  )
+  const currentAndFutureOccurrenceStarts = getScheduleOccurrenceStarts(
+    schedule,
+    todayStartTs - durationMs,
+    horizonEndTs
+  )
+  const occurrenceStarts = [...new Set([
+    ...pastOccurrenceStarts,
+    ...currentAndFutureOccurrenceStarts
+  ])].sort((first, second) => first - second)
+
+  const occurrenceIds = []
+  const seenIds = new Set()
+  const addId = (type, slotStart) => {
+    const id = getSlotId(type, applicationId, slotStart)
+    if (seenIds.has(id)) return
+    seenIds.add(id)
+    occurrenceIds.push(id)
+  }
+
+  for (const candidate of iterateOccurrenceSlotCandidates(
+    schedule,
+    occurrenceStarts,
+    lookbackStartTs,
+    horizonEndTs,
+    timeWindowMinutes
+  )) {
+    if (candidate.slotStart < todayStartTs) {
+      addId('stats', candidate.slotStart)
+    } else if (candidate.slotStart >= tomorrowStartTs) {
+      addId('pred', candidate.slotStart)
+    } else {
+      addId('stats', candidate.slotStart)
+      addId('pred', candidate.slotStart)
+    }
+  }
+
+  return occurrenceIds
 }
 
 function buildScheduleSlotCandidates (
@@ -222,6 +330,8 @@ module.exports = {
   parseRrule,
   getScheduleOccurrenceStarts,
   getScheduleExpiresAt,
+  getScheduleOccurrenceIds,
+  iterateOccurrenceSlotCandidates,
   iterateScheduleSlotCandidates,
   buildScheduleSlotCandidates
 }

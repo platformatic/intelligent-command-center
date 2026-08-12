@@ -135,7 +135,9 @@ module.exports = fp(async function (app) {
     const suggestions = await db.query(sql`
       SELECT
         suggestion.time_window_number AS "timeWindowNumber",
-        suggestion.scope_keys AS "scopeKeys"
+        suggestion.scope_keys AS "scopeKeys",
+        suggestion.details,
+        suggestion.distribution
       FROM suggestions AS suggestion
       WHERE suggestion.application_id = ${applicationId}
         AND suggestion.id = ${suggestionId}
@@ -156,7 +158,15 @@ module.exports = fp(async function (app) {
       horizonDays: predictionHorizonDays,
       timezone: clusterTimezone
     })
-    return { occurrences }
+    // `distribution` is the per-day redistribution the drill-in plots: for each of the most recent
+    // firing days, the baseline level and the deltas that fired on it. `effects` is the legend those
+    // rows point into by id — it is what says whether a delta belongs to THIS suggestion
+    // (`included`) or is a co-firing extra that happens to land on one of its days.
+    return {
+      occurrences,
+      distribution: suggestion.distribution ?? [],
+      effects: suggestion.details?.effects ?? []
+    }
   })
 
   function parseSuggestionExpiresAt (expiresAt) {

@@ -1,0 +1,37 @@
+.inputBase {
+  @apply w-full px-3 py-2 rounded-[4px] border border-solid border-white bg-[#00050B] text-white placeholder-[#FAFAFA] text-sm transition-all;
+}
+
+.inputBase::placeholder {
+  color: #fafafa !important;
+  opacity: 0.5;
+}
+
+.inputFocus {
+  @apply focus:outline-none focus:ring-2 focus:ring-white focus:ring-opacity-30;
+}
+
+.inputDisabled {
+  @apply disabled:opacity-50 disabled:cursor-not-allowed;
+}
+
+.inputError {
+  border-color: #ef4444 !important;
+}
+
+.errorText {
+  @apply text-xs mt-1 block;
+  color: #ef4444;
+}
+
+.dropdownContainer {
+  @apply absolute z-50 w-full bg-[#00050B] border border-white rounded-[4px] mt-1 max-h-48 overflow-y-auto shadow-lg;
+}
+
+.label {
+  @apply block text-white text-sm mb-1 font-medium;
+}
+
+.required {
+  color: #ef4444;
+}

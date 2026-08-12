@@ -194,6 +194,18 @@ export async function getUserSchedules (appId) {
   }
 }
 
+export async function createUserSchedule (appId, schedule) {
+  return callApi('scaler', `/applications/${appId}/user-schedules`, 'POST', schedule)
+}
+
+export async function getUserScheduleDetails (appId, id) {
+  try {
+    return await callApi('scaler', `/applications/${appId}/user-schedules/${id}/details`)
+  } catch {
+    return null
+  }
+}
+
 // The drill-in for one suggestion: `occurrences` are the ids of the calendar rows it covers
 // (time_window_stats in the past, time_window_predictions in the future), plus the per-day
 // `distribution`. The ids are derived server-side, so they stay correct after accepting.
@@ -239,6 +251,15 @@ export async function getScheduledSlots (appId, from, to) {
 
 export async function getAutoscalerV2Config (applicationId) {
   return callApi('scaler', `/applications/${applicationId}/autoscaler-v2-config`, 'GET')
+}
+
+export async function getScaleConfig (applicationId) {
+  try {
+    const result = await callApi('scaler', `/applications/${applicationId}/scale-configs`, 'GET')
+    return result || { minPods: 0, maxPods: 99 }
+  } catch {
+    return { minPods: 0, maxPods: 99 }
+  }
 }
 
 export async function getAppCount (appId) {
