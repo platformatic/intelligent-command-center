@@ -43,12 +43,27 @@ by name.
 
 ```bash
 # one-time: enable the seed endpoint on the `main` service — PLT_SCALER_SEED_API_ENABLED=true
-node scripts/seed-time-windows.js --app <application-name>
+pnpm run seed:planner --app leads-demo
 ```
 
-Overrides (env): `ICC_API_URL` (default `https://icc.plt`), `SEED_MONTHS` (3),
+The package command runs the equivalent direct invocation:
+
+```bash
+ICC_API_URL=https://icc.plt node scripts/seed-time-windows.js --app leads-demo
+```
+
+To target a different ICC installation, set `ICC_API_URL` on the package command:
+
+```bash
+ICC_API_URL=https://icc.example.com pnpm run seed:planner --app leads-demo
+```
+
+Overrides (env): `ICC_API_URL` (default `https://icc.plt`), `SEED_MAX_PODS` (30), `SEED_MONTHS` (3),
 `SEED_WINDOW_MINUTES` (60 — must match the scaler's `PLT_SCALER_TIME_WINDOW_MINUTES`),
 `ICC_INSECURE_TLS` (default on, skips the local k3d self-signed cert).
+
+Before inserting the mock history, the seed sets the application's hard maximum to `SEED_MAX_PODS`
+while preserving its existing hard minimum. It then rebuilds categories, predictions, and scheduled slots.
 
 The endpoint replaces the app's existing windows and is gated by `PLT_SCALER_SEED_API_ENABLED` —
 keep it off outside demo environments.

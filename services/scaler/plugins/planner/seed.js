@@ -11,6 +11,7 @@ module.exports = fp(async function (app) {
   if (app.env.PLT_SCALER_ALGORITHM_VERSION === 'v1') return
 
   const {
+    applicationScaleConfig: applicationScaleConfigEntity,
     timeWindowStat: timeWindowStatEntity,
     timeWindowPrediction: timeWindowPredictionEntity
   } = app.platformatic.entities
@@ -56,9 +57,34 @@ module.exports = fp(async function (app) {
   app.decorate('seedAppTimeWindows', async ({
     applicationName,
     windows: timeWindows,
-    replace: shouldReplace = true
+    replace: shouldReplace = true,
+    maxPods
   }) => {
     const applicationId = await getApplicationIdByName(applicationName)
+
+    if (maxPods != null) {
+      const scaleConfig = await app.getScaleConfig(applicationId)
+      if (scaleConfig === null) {
+        const scaleConfigNotFoundError = new Error(`scale config for application "${applicationName}" not found`)
+        scaleConfigNotFoundError.statusCode = 404
+        throw scaleConfigNotFoundError
+      }
+      if (scaleConfig.minPods > maxPods) {
+        const invalidScaleConfigError = new Error(
+          `hard maxPods ${maxPods} is below the existing minPods ${scaleConfig.minPods}`
+        )
+        invalidScaleConfigError.statusCode = 400
+        throw invalidScaleConfigError
+      }
+      await applicationScaleConfigEntity.save({
+        input: {
+          applicationId,
+          minPods: scaleConfig.minPods,
+          maxPods
+        }
+      })
+      await app.enforceScalingLimits(applicationId)
+    }
 
     const timeWindowStatInputs = timeWindows.map((timeWindow) => {
       const slotStart = new Date(timeWindow.slotStart)
@@ -133,9 +159,13 @@ module.exports = fp(async function (app) {
     const categoryThresholds =
       await app.updateTimeWindowCategories(applicationId)
     await app.updateApplicationPredictions(applicationId)
+    if (maxPods != null && app.updateAppScheduledSlots) {
+      await app.updateAppScheduledSlots(applicationId)
+    }
 
     return {
       applicationId,
+      maxPods: maxPods ?? undefined,
       inserted: timeWindowStatInputs.length,
       predictionsSeeded: timeWindowPredictionInputs.length,
       thresholds: categoryThresholds

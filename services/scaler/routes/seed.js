@@ -8,6 +8,7 @@ const seedAppTimeWindowsBodySchema = {
   properties: {
     applicationName: { type: 'string' },
     replace: { type: 'boolean', default: true },
+    maxPods: { type: 'integer', minimum: 1 },
     windows: {
       type: 'array',
       items: {

@@ -8,6 +8,7 @@
     "test:patterns:unit": "node --test test/pattern-predictor/*.test.js",
     "test:patterns:complex": "node test/pattern-predictor/complex/runner.mjs",
     "test:patterns:schedule": "node test/pattern-predictor/schedule/runner.mjs",
+    "seed:planner": "node scripts/seed-time-windows.js",
     "simulate": "node simulations/server.js",
     "lint": "standard ."
   },
