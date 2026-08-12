@@ -2,7 +2,9 @@
 
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
+const Fastify = require('fastify')
 const { getServer, mockAuthorizeEndpoint } = require('../helper')
+const configRoutes = require('../../lib/routes/config')
 
 test('should return the config', async (t) => {
   const server = await getServer(t, {
@@ -40,9 +42,27 @@ test('should return the config', async (t) => {
     'fusion-fission-cascade': true,
     'skew-protection': false,
     'invite-users': false,
+    provider: 'k8s',
     'scaler-algorithm-version': 'v1',
     workflow: false
   })
+})
+
+test('should expose the infrastructure provider', async (t) => {
+  const server = Fastify()
+  server.decorate('config', {
+    PLT_MACHINIST_PROVIDER: 'ecs'
+  })
+  await server.register(configRoutes)
+  t.after(() => server.close())
+
+  const { statusCode, body } = await server.inject({
+    method: 'GET',
+    url: '/config'
+  })
+
+  assert.equal(statusCode, 200)
+  assert.equal(JSON.parse(body).provider, 'ecs')
 })
 
 test('should return the config with scaler algorithm version v2', async (t) => {

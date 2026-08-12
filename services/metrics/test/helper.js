@@ -7,7 +7,8 @@ const fastify = require('fastify')
 const formBody = require('@fastify/formbody')
 
 const defaultEnv = {
-  PLT_METRICS_PROMETHEUS_URL: 'http://localhost:4005'
+  PLT_METRICS_PROMETHEUS_URL: 'http://localhost:4005',
+  PLT_MACHINIST_PROVIDER: 'k8s'
 }
 
 function setUpEnvironment (env = {}) {

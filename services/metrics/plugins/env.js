@@ -10,7 +10,8 @@ const schema = {
   ],
 
   properties: {
-    PLT_METRICS_PROMETHEUS_URL: { type: 'string' }
+    PLT_METRICS_PROMETHEUS_URL: { type: 'string' },
+    PLT_MACHINIST_PROVIDER: { type: 'string', enum: ['k8s', 'ecs'], default: 'k8s' }
   }
 }
 

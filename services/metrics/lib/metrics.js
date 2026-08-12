@@ -14,13 +14,13 @@ const { toGB } = require('./utils')
 
 const step = '5s'
 
-const getMemMetrics = async ({ appId, timeWindow, instance }) => {
+const getMemMetrics = async ({ appId, timeWindow, instance, version }) => {
   const end = new Date().getTime() / 1000
   const start = end - timeWindow * 60
 
-  const rssMemoryQuery = createRSSMemoryQuery({ appId, instance })
-  const totalHEAPMemoryQuery = createTotalHEAPMemoryQuery({ appId, instance })
-  const usedHEAPMemoryQuery = createUsedHEAPMemoryQuery({ appId, instance })
+  const rssMemoryQuery = createRSSMemoryQuery({ appId, instance, version })
+  const totalHEAPMemoryQuery = createTotalHEAPMemoryQuery({ appId, instance, version })
+  const usedHEAPMemoryQuery = createUsedHEAPMemoryQuery({ appId, instance, version })
   const [rssRes, totalHeapRes, usedHeapRes] = await Promise.all([
     queryRangePrometheus(rssMemoryQuery, start, end, step),
     queryRangePrometheus(totalHEAPMemoryQuery, start, end, step),
@@ -48,14 +48,17 @@ const getMemMetrics = async ({ appId, timeWindow, instance }) => {
   return data
 }
 
-const getCpuEventMetrics = async ({ appId, timeWindow, instance }) => {
+const getCpuEventMetrics = async ({ appId, timeWindow, instance, version, includeCPU = true }) => {
   const end = new Date().getTime() / 1000
   const start = end - timeWindow * 60
   const cpuQuery = createCPUQuery({ appId, instance })
-  const eventLoopQuery = createEventLoopQuery({ appId, instance })
+  const eventLoopQuery = createEventLoopQuery({ appId, instance, version })
 
   const [cpuRes, eventLoopRes] = await Promise.all([
-    queryRangePrometheus(cpuQuery, start, end, step),
+    // process_cpu_percent_usage is not a safe ECS fallback because os.cpus()
+    // can make it host-wide rather than task-scoped. Skip CPU on ECS until task
+    // or container CPU metrics are available from the AWS metrics pipeline.
+    includeCPU ? queryRangePrometheus(cpuQuery, start, end, step) : null,
     queryRangePrometheus(eventLoopQuery, start, end, step)
   ])
 
@@ -90,12 +93,12 @@ const getCpuEventMetrics = async ({ appId, timeWindow, instance }) => {
   return data
 }
 
-const getLatencyMetrics = async ({ appId, entrypoint, timeWindow, instance }) => {
+const getLatencyMetrics = async ({ appId, entrypoint, timeWindow, instance, version }) => {
   const end = new Date().getTime() / 1000
   const start = end - timeWindow * 60
-  const latencyQuery90 = createLatencyQuery({ appId, entrypoint, quantile: '0.9', instance })
-  const latencyQuery95 = createLatencyQuery({ appId, entrypoint, quantile: '0.95', instance })
-  const latencyQuery99 = createLatencyQuery({ appId, entrypoint, quantile: '0.99', instance })
+  const latencyQuery90 = createLatencyQuery({ appId, entrypoint, quantile: '0.9', instance, version })
+  const latencyQuery95 = createLatencyQuery({ appId, entrypoint, quantile: '0.95', instance, version })
+  const latencyQuery99 = createLatencyQuery({ appId, entrypoint, quantile: '0.99', instance, version })
   const [latencyRes90, latencyRes95, latencyRes99] = await Promise.all([
     queryRangePrometheus(latencyQuery90, start, end, step),
     queryRangePrometheus(latencyQuery95, start, end, step),

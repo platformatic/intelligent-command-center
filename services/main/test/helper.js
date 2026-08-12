@@ -29,6 +29,7 @@ function setUpEnvironment (env = {}) {
     PLT_MAIN_URL: 'http://localhost:1234',
     PLT_CONTROL_PLANE_URL: 'http://localhost:1234',
     PLT_SCALER_URL: 'http://localhost:1234',
+    PLT_MACHINIST_PROVIDER: 'k8s',
     PLT_DISABLE_MACHINE_AUTH: true,
     PLT_ICC_SESSION_SECRET: 'test-secret'
   }

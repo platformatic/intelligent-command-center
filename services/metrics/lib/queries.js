@@ -1,6 +1,14 @@
 'use strict'
 
-const getAppFilter = (appId) => appId ? `applicationId="${appId}"` : ''
+const escapeLabelValue = (value) => String(value)
+  .replace(/\\/g, '\\\\')
+  .replace(/\n/g, '\\n')
+  .replace(/"/g, '\\"')
+
+const getAppFilter = (appId, version) => [
+  appId ? `applicationId="${escapeLabelValue(appId)}"` : '',
+  version ? `version="${escapeLabelValue(version)}"` : ''
+].filter(Boolean).join(', ')
 
 // Filter a metric to one version's pods. A version is a distinct workload
 // (Deployment/Service) whose pods carry `app.kubernetes.io/instance=<workload>`
@@ -17,14 +25,14 @@ const withInstanceFilter = (metricExpr, instance) => {
 // TEMPORARY: we should sum up the RSS of all the services by `instanceId` but currently every service return the same global RSS value.
 // So we use the `max` to get the value for the whole pod, and then the average across all pods.
 // Ref https://github.com/platformatic/platformatic/issues/3332
-const createRSSMemoryQuery = ({ appId, instance }) =>
-  `avg(max by (instanceId) (${withInstanceFilter(`process_resident_memory_bytes{${getAppFilter(appId)}}`, instance)}))`
+const createRSSMemoryQuery = ({ appId, instance, version }) =>
+  `avg(max by (instanceId) (${withInstanceFilter(`process_resident_memory_bytes{${getAppFilter(appId, version)}}`, instance)}))`
 
-const createTotalHEAPMemoryQuery = ({ appId, instance }) =>
-  `avg(sum by (instanceId) (${withInstanceFilter(`nodejs_heap_size_total_bytes{${getAppFilter(appId)}}`, instance)}))`
+const createTotalHEAPMemoryQuery = ({ appId, instance, version }) =>
+  `avg(sum by (instanceId) (${withInstanceFilter(`nodejs_heap_size_total_bytes{${getAppFilter(appId, version)}}`, instance)}))`
 
-const createUsedHEAPMemoryQuery = ({ appId, instance }) =>
-  `avg(sum by (instanceId) (${withInstanceFilter(`nodejs_heap_size_used_bytes{${getAppFilter(appId)}}`, instance)}))`
+const createUsedHEAPMemoryQuery = ({ appId, instance, version }) =>
+  `avg(sum by (instanceId) (${withInstanceFilter(`nodejs_heap_size_used_bytes{${getAppFilter(appId, version)}}`, instance)}))`
 
 // Whole-application CPU as a percentage of the pod's CPU limit (falling back to
 // the CPU request when no limit is set), averaged across the application's pods.
@@ -51,12 +59,12 @@ const createCPUQuery = ({ appId, instance }) => {
   )`
 }
 
-const createEventLoopQuery = ({ appId, instance }) =>
-  `avg(max by(instanceId) (${withInstanceFilter(`nodejs_eventloop_utilization{${getAppFilter(appId)}}`, instance)}))`
+const createEventLoopQuery = ({ appId, instance, version }) =>
+  `avg(max by(instanceId) (${withInstanceFilter(`nodejs_eventloop_utilization{${getAppFilter(appId, version)}}`, instance)}))`
 
 // quantile as fraction, so 0.95 for 95th percentile
-const createLatencyQuery = ({ appId, quantile, entrypoint, instance }) =>
-  `avg(avg by(instanceId)(${withInstanceFilter(`http_request_all_summary_seconds{${getAppFilter(appId)}, serviceId="${entrypoint}", quantile="${quantile}"}`, instance)}))`
+const createLatencyQuery = ({ appId, quantile, entrypoint, instance, version }) =>
+  `avg(avg by(instanceId)(${withInstanceFilter(`http_request_all_summary_seconds{${getAppFilter(appId, version)}, serviceId="${entrypoint}", quantile="${quantile}"}`, instance)}))`
 
 // We should have one value for the whole process. Given that we get one value per service, uses the `max`.
 const createRSSMemoryPodQuery = ({ podId, timeWindow }) =>

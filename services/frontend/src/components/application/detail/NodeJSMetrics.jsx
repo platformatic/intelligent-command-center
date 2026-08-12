@@ -12,65 +12,42 @@ import { getApiMetricsForApplication } from '../../../api'
 function NodeJSMetrics ({
   gridClassName = '',
   application,
-  versionLabel = null
+  versionLabel = null,
+  provider = 'k8s'
 }) {
   const [initialLoading, setInitialLoading] = useState(true)
   const [allData, setAllData] = useState({})
-  const [timer, setTimer] = useState(REFRESH_INTERVAL_METRICS / 1000)
-  const [timerInterval, setTimerInterval] = useState(null)
-  const [latestRefreshDate, setLatestRefreshDate] = useState(new Date())
-
-  useEffect(() => {
-    return () => {
-      clearInterval(timer)
-      clearInterval(timerInterval)
-    }
-  }, [])
 
   useEffect(() => {
     setInitialLoading(true)
     setAllData({})
-    setTimer(REFRESH_INTERVAL_METRICS / 1000)
-  }, [versionLabel])
+    let requestController = null
 
-  useEffect(() => {
-    if (Object.keys(allData).length > 0) {
-      if (Object.keys(allData).some(key => (allData[key]?.length ?? 0) > 0)) {
-        startTimer()
+    async function loadMetrics () {
+      requestController?.abort()
+      requestController = new AbortController()
+      const loaded = await loadNodeJSMetrics(requestController.signal)
+      if (loaded) {
+        setInitialLoading(false)
       }
     }
-  }, [Object.keys(allData).length])
 
-  useEffect(() => {
-    if (timer >= REFRESH_INTERVAL_METRICS / 1000) {
-      async function loadMetrics () {
-        await loadNodeJSMetrics()
-        if (initialLoading) {
-          setInitialLoading(false)
-        }
-        setLatestRefreshDate(new Date())
-      }
-      loadMetrics()
+    loadMetrics()
+    const intervalId = setInterval(loadMetrics, REFRESH_INTERVAL_METRICS)
+
+    return () => {
+      clearInterval(intervalId)
+      requestController?.abort()
     }
-  }, [timer])
+  }, [application.id, versionLabel])
 
-  function startTimer () {
-    setTimerInterval(setInterval(() => {
-      setTimer((time) => {
-        if (time === 0) {
-          return REFRESH_INTERVAL_METRICS / 1000
-        } else return time - 1
-      })
-    }, 1000))
-  }
-
-  async function loadNodeJSMetrics () {
+  async function loadNodeJSMetrics (signal) {
     try {
       const allData = {}
       const [mem, cpu, latency] = await Promise.all([
-        getApiMetricsForApplication(application.id, 'mem', versionLabel),
-        getApiMetricsForApplication(application.id, 'cpu', versionLabel),
-        getApiMetricsForApplication(application.id, 'latency', versionLabel)
+        getApiMetricsForApplication(application.id, 'mem', versionLabel, signal),
+        getApiMetricsForApplication(application.id, 'cpu', versionLabel, signal),
+        getApiMetricsForApplication(application.id, 'latency', versionLabel, signal)
       ])
       if (mem.ok) {
         allData.dataMem = await mem.json()
@@ -81,11 +58,27 @@ function NodeJSMetrics ({
       if (latency.ok) {
         allData.dataLatency = await latency.json()
       }
+      if (signal.aborted) return false
       setAllData(allData)
+      return true
     } catch (error) {
-      console.error(`Error on loadMetrics ${error}`)
+      if (error.name !== 'AbortError') {
+        console.error(`Error on loadMetrics ${error}`)
+      }
+      return false
     }
   }
+
+  const isEcs = provider === 'ecs'
+  // process_cpu_percent_usage is intentionally not used as an ECS fallback: it
+  // is based on os.cpus() and can report host-wide rather than task CPU. Until
+  // ECS task/container CPU is collected, show only the provider-neutral ELU.
+  const cpuOptions = isEcs
+    ? [{ label: 'ELU', internalKey: 'eventLoop', unit: '%' }]
+    : [
+        { label: 'CPU', internalKey: 'cpu', unit: '%' },
+        { label: 'ELU', internalKey: 'eventLoop', unit: '%' }
+      ]
 
   return (
     <BorderedBox classes={`${styles.borderexBoxContainer} ${gridClassName}`} backgroundColor={BLACK_RUSSIAN} color={TRANSPARENT}>
@@ -106,7 +99,6 @@ function NodeJSMetrics ({
 
         <div className={styles.metricsContainer}>
           <NodeJSMetric
-            key={`mem_${latestRefreshDate.toISOString()}`}
             title='Memory'
             unit='(GB)'
             metricURL='mem'
@@ -128,25 +120,15 @@ function NodeJSMetrics ({
             backgroundColor={RICH_BLACK}
           />
           <NodeJSMetric
-            key={`cpu_${latestRefreshDate.toISOString()}`}
-            title='CPU & ELU Average'
+            title={isEcs ? 'ELU Average' : 'CPU & ELU Average'}
             metricURL='cpu'
             dataValues={allData.dataCpu}
             initialLoading={initialLoading}
             unit='(%)'
-            options={[{
-              label: 'CPU',
-              internalKey: 'cpu',
-              unit: '%'
-            }, {
-              label: 'ELU',
-              internalKey: 'eventLoop',
-              unit: '%'
-            }]}
+            options={cpuOptions}
             backgroundColor={RICH_BLACK}
           />
           <NodeJSMetric
-            key={`latency_${latestRefreshDate.toISOString()}`}
             title='Entrypoint Latency'
             metricURL='latency'
             dataValues={allData.dataLatency}

@@ -19,6 +19,7 @@ module.exports = async function (app) {
     })
 
     output['scaler-algorithm-version'] = app.config.PLT_SCALER_ALGORITHM_VERSION
+    output.provider = app.config.PLT_MACHINIST_PROVIDER
     output.workflow = !!app.config.PLT_WORKFLOW_URL
     output['apps-domain'] = app.config.PLT_APPS_DOMAIN
 

@@ -198,11 +198,12 @@ export const getApiApplication = async (id) => {
 }
 
 /* METRICS */
-export const getApiMetricsForApplication = async (applicationId, radix, versionLabel = null) => {
+export const getApiMetricsForApplication = async (applicationId, radix, versionLabel = null, signal = undefined) => {
   const versionQuery = versionLabel ? `?versionLabel=${encodeURIComponent(versionLabel)}` : ''
   return fetch(`${baseUrl}/metrics/apps/${applicationId}/${radix}${versionQuery}`, {
     method: 'GET',
-    headers: getHeaders()
+    headers: getHeaders(),
+    signal
   })
 }
 

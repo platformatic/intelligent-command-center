@@ -40,14 +40,12 @@ const LatencyChart = ({
       const x = d3.scaleTime([xMargin, w])
 
       // We need to slice it here otherwise we cannot pause / resume the chart scrolling
-      const latestData = data
-      const firstDatum = latestData[0]
-      const lastDatum = latestData[latestData.length - 1]
+      const latestData = data.slice(1)
+      const firstDatum = data[0]
+      const lastDatum = data[data.length - 1]
       const firstTime = firstDatum.time // This is the time of the first data point in the window
       const lastTime = lastDatum.time // This is the time of the last data point in the window
       x.domain([firstTime, lastTime])
-
-      latestData.shift() // We remove the first element because the bar cover the y axis
 
       // We need to get the max y for all values to correctly set the y domain
       const allCurrentValues = [100]

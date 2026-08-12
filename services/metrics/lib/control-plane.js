@@ -43,8 +43,16 @@ const getEntrypoint = async (controlPlane, appId, logger) => {
 // because kube-state-metrics does not expose plt.dev/version, and image-derived
 // deploys have no version label at all. Returns null (no filter) when the version
 // is unknown so metrics degrade to whole-app rather than empty.
-async function getVersionInstance (controlPlane, appId, versionLabel, logger) {
+async function getVersionInstance (controlPlane, appId, versionLabel, logger, provider = 'k8s') {
   if (!versionLabel) return null
+
+  if (provider === 'ecs') {
+    // prometheus-sd adds the ECS service's plt.dev/version tag to every scraped
+    // application metric as `version`, so ECS filters directly on that label and
+    // does not need a Kubernetes controller name.
+    return null
+  }
+
   try {
     const { versions } = await controlPlane.getApplicationVersions({ id: appId })
     const version = (versions ?? []).find(v => v.versionLabel === versionLabel)

@@ -2,7 +2,32 @@
 
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
-const { createVersionRPSQuery, createRequestPerSecondQuery } = require('../lib/queries')
+const {
+  createVersionRPSQuery,
+  createRequestPerSecondQuery,
+  createRSSMemoryQuery,
+  createEventLoopQuery,
+  createLatencyQuery
+} = require('../lib/queries')
+
+test('application metrics can filter directly on the ECS prometheus-sd version label', () => {
+  const options = { appId: 'app-1', version: 'dpl_version' }
+  const queries = [
+    createRSSMemoryQuery(options),
+    createEventLoopQuery(options),
+    createLatencyQuery({ ...options, entrypoint: 'main', quantile: '0.95' })
+  ]
+
+  for (const query of queries) {
+    assert.ok(query.includes('applicationId="app-1", version="dpl_version"'))
+    assert.ok(!query.includes('kube_pod_labels'))
+  }
+})
+
+test('ECS version label values are escaped in PromQL selectors', () => {
+  const query = createEventLoopQuery({ appId: 'app-1', version: 'bad"\\\nvalue' })
+  assert.ok(query.includes('version="bad\\"\\\\\\nvalue"'))
+})
 
 // http_request_all_summary_seconds_count resets on every scrape, so it is not a
 // monotonic counter and rate() returns ~0 even under steady traffic. The version

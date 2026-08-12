@@ -16,13 +16,14 @@ const TS1 = 1721122686.143
 const TS2 = 1721123686.143
 const TS3 = 1721124686.143
 
-async function startPrometheusCpuElu (t, { cpuValues, eluValues }) {
+async function startPrometheusCpuElu (t, { cpuValues, eluValues, queries = [] }) {
   const prometheus = fastify({ keepAliveTimeout: 1 })
   prometheus.register(formBody)
   t.after(() => prometheus.close())
 
   prometheus.post('/api/v1/query_range', async (req) => {
     const { query } = req.body
+    queries.push(query)
     let values = []
     if (query.includes('container_cpu_usage_seconds_total')) {
       values = cpuValues
@@ -80,4 +81,23 @@ test('cpu metrics: renders on ELU alone when CPU has no data at all', async (t) 
     assert.strictEqual(point.cpu, null)
   }
   assert.deepStrictEqual(data.map(p => p.eventLoop), [10, 20, 30])
+})
+
+test('ECS returns ELU without querying Kubernetes CPU metrics', async (t) => {
+  const queries = []
+  await startPrometheusCpuElu(t, {
+    cpuValues: [[TS1, 40]],
+    eluValues: [[TS1, 0.1]],
+    queries
+  })
+  const server = await startMetrics(t, null, { PLT_MACHINIST_PROVIDER: 'ecs' })
+
+  const res = await server.inject({ method: 'GET', url: '/apps/test-application-id/cpu' })
+  assert.strictEqual(res.statusCode, 200)
+  assert.deepStrictEqual(res.json(), [{
+    date: new Date(TS1 * 1000).toISOString(),
+    cpu: null,
+    eventLoop: 10
+  }])
+  assert.strictEqual(queries.some(query => query.includes('container_cpu_usage_seconds_total')), false)
 })

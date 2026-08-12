@@ -22,15 +22,22 @@ const timeWindow = '2m'
 
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = async function (app) {
+  const provider = app.env.PLT_MACHINIST_PROVIDER
+
   app.get('/apps/:appId/mem', {
     handler: async (req) => {
       const { appId } = req.params
       const { versionLabel } = req.query
       // Resolve the version id to its workload instance (app.kubernetes.io/instance),
       // the label metrics filter on; null -> whole-app.
-      const instance = await getVersionInstance(req.controlPlane, appId, versionLabel, app.log)
+      const instance = await getVersionInstance(req.controlPlane, appId, versionLabel, app.log, provider)
       app.log.info({ appId, versionLabel, instance }, 'Getting application memory metrics')
-      return getMemMetrics({ appId, timeWindow: applicationTimeWindow, instance })
+      return getMemMetrics({
+        appId,
+        timeWindow: applicationTimeWindow,
+        instance,
+        version: provider === 'ecs' ? versionLabel : null
+      })
     }
   })
 
@@ -38,9 +45,15 @@ module.exports = async function (app) {
     handler: async (req) => {
       const { appId } = req.params
       const { versionLabel } = req.query
-      const instance = await getVersionInstance(req.controlPlane, appId, versionLabel, app.log)
+      const instance = await getVersionInstance(req.controlPlane, appId, versionLabel, app.log, provider)
       app.log.info({ appId, versionLabel, instance }, 'Getting application cpu metrics')
-      return getCpuEventMetrics({ appId, timeWindow: applicationTimeWindow, instance })
+      return getCpuEventMetrics({
+        appId,
+        timeWindow: applicationTimeWindow,
+        instance,
+        version: provider === 'ecs' ? versionLabel : null,
+        includeCPU: provider !== 'ecs'
+      })
     }
   })
 
@@ -49,10 +62,16 @@ module.exports = async function (app) {
       const { appId } = req.params
       const { versionLabel } = req.query
       const { controlPlane } = req
-      const instance = await getVersionInstance(controlPlane, appId, versionLabel, app.log)
+      const instance = await getVersionInstance(controlPlane, appId, versionLabel, app.log, provider)
       app.log.info({ appId, versionLabel, instance }, 'Getting application latency metrics')
       const entrypoint = await getEntrypoint(controlPlane, appId, app.log)
-      return getLatencyMetrics({ appId, entrypoint, timeWindow: applicationTimeWindow, instance })
+      return getLatencyMetrics({
+        appId,
+        entrypoint,
+        timeWindow: applicationTimeWindow,
+        instance,
+        version: provider === 'ecs' ? versionLabel : null
+      })
     }
   })
 
