@@ -86,7 +86,12 @@ module.exports = fp(async function (app) {
       await app.enforceScalingLimits(applicationId)
     }
 
-    const timeWindowStatInputs = timeWindows.map((timeWindow) => {
+    // A window with no `pods` is a hole in the history: nothing was recorded for that slot, so no
+    // stat row is written. Its `prediction` is still seeded below — the forecast for a slot exists
+    // whether or not the run that would have confirmed it was ever observed.
+    const timeWindowStatInputs = timeWindows.filter(
+      (timeWindow) => timeWindow.pods != null
+    ).map((timeWindow) => {
       const slotStart = new Date(timeWindow.slotStart)
       const slotEnd = new Date(timeWindow.slotEnd)
       const timeWindowStatId = getSlotId(

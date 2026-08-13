@@ -13,7 +13,9 @@ const seedAppTimeWindowsBodySchema = {
       type: 'array',
       items: {
         type: 'object',
-        required: ['slotStart', 'slotEnd', 'slotOfDay', 'pods'],
+        // `pods` is optional: a window without it seeds no history row, only its prediction —
+        // a hole in the recorded history (ICC down, a failed collection) the planner draws as such.
+        required: ['slotStart', 'slotEnd', 'slotOfDay'],
         properties: {
           slotStart: { type: 'string' },
           slotEnd: { type: 'string' },
