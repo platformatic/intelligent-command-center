@@ -985,3 +985,45 @@ test('disabled versioning ignores requiresApproval (no staged)', async (t) => {
   assert.notStrictEqual(result.staged, true)
   assert.strictEqual(store[0].status, 'active')
 })
+
+test('skew disabled: a not-yet-ready pod registers active, not pending-apply', async (t) => {
+  // The readiness deferral guards a route cutover. With skew off ICC owns no
+  // route (gateway and httproute-reconciler both bail on the flag), so there is
+  // nothing to guard -- and pending-apply-checker is gated off too, so a version
+  // parked here would stay parked after its pods went Ready.
+  const { app, store } = buildApp({ enabled: false })
+  await app.ready()
+  t.after(() => app.close())
+
+  const result = await app.registerVersion({ ...baseOpts, ready: false }, mockCtx)
+
+  assert.strictEqual(result.pendingApply, false)
+  assert.strictEqual(store[0].status, 'active')
+})
+
+test('skew disabled: a second deploy supersedes the first, leaving one active', async (t) => {
+  // Records-only history: without a gateway there is nothing to drain, so the
+  // previous version collapses straight to expired instead of accumulating.
+  const { app, store } = buildApp({ enabled: false })
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.registerVersion({ ...baseOpts, ready: false }, mockCtx)
+  await app.registerVersion({ ...baseOpts, versionLabel: 'v2', ready: false }, mockCtx)
+
+  const byLabel = Object.fromEntries(store.map(r => [r.versionLabel, r.status]))
+  assert.deepStrictEqual(byLabel, { v1: 'expired', v2: 'active' })
+})
+
+test('skew enabled: a not-yet-ready pod still defers to pending-apply', async (t) => {
+  // The guard must stay in place with the feature on: flipping the route to a
+  // Service with no endpoints answers 503 until the pods arrive.
+  const { app, store } = buildApp()
+  await app.ready()
+  t.after(() => app.close())
+
+  const result = await app.registerVersion({ ...baseOpts, ready: false }, mockCtx)
+
+  assert.strictEqual(result.pendingApply, true)
+  assert.strictEqual(store[0].status, 'pending-apply')
+})

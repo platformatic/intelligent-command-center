@@ -207,6 +207,19 @@ export const getApiMetricsForApplication = async (applicationId, radix, versionL
   })
 }
 
+// A failed metrics fetch used to be handed to the caller as if it were data: the
+// error body has no `chart`/`latency`, so the chart code threw a TypeError on
+// `undefined.map` and the page showed "Something went wrong" with a stack instead
+// of the reason (an expired session, a restarting service).
+const errorMessage = async (res) => {
+  try {
+    const body = await res.json()
+    return body.message || body.error || `${res.status} ${res.statusText}`
+  } catch {
+    return `${res.status} ${res.statusText}`
+  }
+}
+
 export const getApiMetricsPod = async (applicationId, podId, radix) => {
   let url = `${baseUrl}/metrics/apps/${applicationId}/pods/${podId}`
   if (radix) {
@@ -217,6 +230,9 @@ export const getApiMetricsPod = async (applicationId, podId, radix) => {
     headers: getHeaders(),
     credentials: 'include'
   })
+  if (!res.ok) {
+    throw new Error(`Failed to fetch pod metrics: ${await errorMessage(res)}`)
+  }
   const output = await res.json()
   return output
 }
@@ -231,6 +247,9 @@ export const getApiMetricsPodPerService = async (applicationId, podId, serviceId
     headers: getHeaders(),
     credentials: 'include'
   })
+  if (!res.ok) {
+    throw new Error(`Failed to fetch pod service metrics: ${await errorMessage(res)}`)
+  }
   const output = await res.json()
   return output
 }

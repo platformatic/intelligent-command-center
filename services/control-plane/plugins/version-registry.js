@@ -83,7 +83,12 @@ module.exports = fp(async function (app) {
     // Stop at pending-apply when the route must not flip yet: advise mode (nothing
     // actuated) or observe/manage with the new pods not Ready (flipping would 500
     // until the Service has endpoints). opts.confirm (the checker) forces through.
-    const deferred = !opts.confirm && (routing !== 'apply' || opts.ready === false)
+    //
+    // Only while skew protection is on. Disabled, ICC owns no route to flip (the
+    // gateway and httproute-reconciler plugins both bail on the flag) and the
+    // deployer configures routing instead, so there is no cutover to defer. It
+    // would also never resolve: pending-apply-checker is gated off as well.
+    const deferred = enabled && !opts.confirm && (routing !== 'apply' || opts.ready === false)
     const deferReason = routing !== 'apply' ? 'advise-plan' : 'awaiting-readiness'
 
     // staged|draining|expired -> pending-apply (record intent). A row inserted

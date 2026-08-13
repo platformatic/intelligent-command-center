@@ -70,4 +70,28 @@ function isRoutableVersionLabel (label) {
   return typeof label === 'string' && ROUTABLE_VERSION_LABEL.test(label)
 }
 
-module.exports = { deriveVersion, combineImageRef, isRoutableVersionLabel, ROUTABLE_VERSION_LABEL }
+// Map every workload name (the Deployment/Service name, which pods carry as
+// app.kubernetes.io/instance) to the version running under it.
+//
+// One name can carry several versions: without skew protection the deployer
+// reuses a single Deployment and each deploy supersedes the last, so every
+// version of the app shares one name. Resolve to a live version before an
+// expired one, and to the newest within each group -- `versions` arrives
+// newest-first and the first match wins. Taking the last match instead would
+// leave a pod claiming the OLDEST version of its name, which the
+// version-filtered pods view then discards, showing 0 pods while one runs.
+function versionByWorkload (versions) {
+  const byWorkload = new Map()
+  const byPrecedence = [
+    ...versions.filter(v => v.status !== 'expired'),
+    ...versions.filter(v => v.status === 'expired')
+  ]
+  for (const version of byPrecedence) {
+    for (const name of [version.controllerName, version.serviceName]) {
+      if (name && !byWorkload.has(name)) byWorkload.set(name, version.versionLabel)
+    }
+  }
+  return byWorkload
+}
+
+module.exports = { deriveVersion, combineImageRef, isRoutableVersionLabel, versionByWorkload, ROUTABLE_VERSION_LABEL }

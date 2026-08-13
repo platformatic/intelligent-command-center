@@ -4,6 +4,7 @@
 
 const fp = require('fastify-plugin')
 const errors = require('./errors')
+const { versionByWorkload } = require('../lib/version')
 
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = fp(async function (app) {
@@ -93,12 +94,7 @@ module.exports = fp(async function (app) {
     // per version. Authoritative and image-format independent, and it works for
     // non-versioned pods (which carry no plt.dev/version label) -- otherwise the
     // version-filtered pods view (autoscaler) drops every pod and shows 0.
-    const versions = await app.listVersions(application.id)
-    const versionByController = new Map()
-    for (const v of versions) {
-      if (v.controllerName) versionByController.set(v.controllerName, v.versionLabel)
-      if (v.serviceName) versionByController.set(v.serviceName, v.versionLabel)
-    }
+    const versionByController = versionByWorkload(await app.listVersions(application.id))
 
     const pods = []
     for (const machine of machines) {

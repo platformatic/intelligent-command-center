@@ -34,7 +34,9 @@ export default function Metrics ({
   }
 
   function handleMetrics (metrics) {
-    const { chart, latency } = metrics
+    // Defaulted, not assumed: an empty or partial payload must render as no data
+    // rather than throw on undefined.map and replace the page with a stack trace.
+    const { chart = [], latency = [] } = metrics ?? {}
     const memory = []
     const cpuEL = []
 
