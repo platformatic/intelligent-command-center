@@ -70,8 +70,8 @@ module.exports = async function (app) {
     }
   }
 
-  // Advise-mode plan: kind/action plus an optional manifest + command. Steps are
-  // left loosely typed so the (arbitrary) manifest passes through serialization.
+  // Advise-mode plan: kind/action plus structured intent and an optional command
+  // hint. Steps stay loosely typed so provider-neutral manifests pass through.
   const planArraySchema = {
     type: 'array',
     items: { type: 'object', additionalProperties: true }
@@ -86,6 +86,10 @@ module.exports = async function (app) {
       properties: {
         [flagName]: { type: 'boolean' },
         pendingApply: { type: 'boolean' },
+        // Set when the action was recorded but not carried out: advise mode
+        // waits for an external actor, and the applied path leaves a version
+        // here when its route could not be rebuilt.
+        pendingExpire: { type: 'boolean' },
         plan: planArraySchema,
         activeVersion: versionSummarySchema,
         drainingVersions: drainingArraySchema
@@ -210,9 +214,9 @@ module.exports = async function (app) {
       const rps = await Promise.all(live.map(async (v) => ({
         versionLabel: v.versionLabel,
         status: v.status,
-        // RPS is keyed by the version's workload instance (controllerName), the
-        // label kube-state-metrics exposes; the version id is not on the pods.
-        rps: app.getVersionRPS ? await app.getVersionRPS(v.controllerName) : null
+        rps: app.getVersionRPS
+          ? await app.getVersionRPS(v)
+          : null
       })))
 
       return { rps }
@@ -386,10 +390,9 @@ module.exports = async function (app) {
     }
   })
 
-  // Read-only actuation plan with command + manifest, chosen by the version's
-  // state (draining -> expire plan; pending-apply/staged -> activate plan). This
-  // is what the advise-mode UI shows so the customer can apply it themselves; it
-  // mutates nothing.
+  // Read-only actuation plan chosen by the version's state (draining -> expire;
+  // pending-apply/staged -> activate). This is what the advise-mode UI shows so
+  // the customer can consume the desired state themselves; it mutates nothing.
   const actuationPlanResponse = {
     200: {
       type: 'object',
@@ -640,8 +643,9 @@ module.exports = async function (app) {
 
       const result = await app.rejectAndCleanup(version.appLabel, versionLabel, ctx)
       return {
-        rejected: result.rejected,
+        rejected: result.rejected ?? false,
         pendingApply: result.pendingApply ?? false,
+        pendingExpire: result.pendingExpire ?? false,
         plan: result.plan ?? [],
         activeVersion: result.activeVersion,
         drainingVersions: result.drainingVersions
@@ -833,6 +837,7 @@ module.exports = async function (app) {
               autoCleanup: overrides.autoCleanup ?? null,
               enabled: overrides.enabled ?? null,
               mode: overrides.mode ?? null,
+              routingMode: overrides.routingMode ?? null,
               requiresApproval: overrides.requiresApproval ?? null
             }
           : null,
@@ -865,6 +870,13 @@ module.exports = async function (app) {
           autoCleanup: { type: ['boolean', 'null'] },
           enabled: { type: ['boolean', 'null'] },
           mode: { type: ['string', 'null'], enum: ['observe', 'manage', 'advise', null] },
+          // Without this the field is stripped by additionalProperties: false, so
+          // the UI's routing-mode control saved successfully and changed nothing --
+          // and the rebuild below could never fire, because the stored value never
+          // differed. saveSkewPolicy validates it further, including refusing
+          // cookie mode on a provider whose load balancer cannot set a response
+          // header.
+          routingMode: { type: ['string', 'null'], enum: ['cookie', 'query', null] },
           requiresApproval: { type: ['boolean', 'null'] }
         },
         additionalProperties: false
@@ -947,7 +959,14 @@ module.exports = async function (app) {
       // the gateway until the next deploy or leader election: the UI would report
       // query pinning while the live route still matched cookies. Rebuild here so
       // saving the setting is the same thing as applying it.
-      if (resolved.enabled && resolved.routingMode !== before.routingMode) {
+      // Cookie name and lifetime sit in the same position as routing mode: read at
+      // route-build time, so saving one without a rebuild left the live route
+      // matching the old cookie while the UI reported the new one.
+      const routeShapeChanged =
+        resolved.routingMode !== before.routingMode ||
+        resolved.cookieName !== before.cookieName ||
+        resolved.maxAgeS !== before.maxAgeS
+      if (resolved.enabled && routeShapeChanged) {
         await app.applyRoutingModeChange?.(applicationId, ctx)
       }
 
@@ -963,6 +982,7 @@ module.exports = async function (app) {
           autoCleanup: saved.autoCleanup ?? null,
           enabled: saved.enabled ?? null,
           mode: saved.mode ?? null,
+          routingMode: saved.routingMode ?? null,
           requiresApproval: saved.requiresApproval ?? null
         },
         resolved

@@ -15,11 +15,13 @@ const drainingCheckerPlugin = require('../plugins/draining-checker')
 function createMockMetricsServer (rpsMap) {
   const server = createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost')
-    // RPS is keyed by the version's workload instance (controllerName).
-    const match = url.pathname.match(/^\/kubernetes\/instances\/([^/]+)\/rps$/)
+    // RPS is keyed by ICC application id and deployment version. Watt-Extra
+    // emits both labels directly, independently of the workload provider.
+    const match = url.pathname.match(/^\/versions\/([^/]+)\/rps$/)
     if (match) {
-      const instance = decodeURIComponent(match[1])
-      const rps = rpsMap[instance] ?? 0
+      const versionLabel = decodeURIComponent(match[1])
+      const applicationId = url.searchParams.get('applicationId')
+      const rps = rpsMap[`${applicationId}:${versionLabel}`] ?? 0
       res.writeHead(200, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ rps }))
     } else {
@@ -88,7 +90,13 @@ function buildApp (opts = {}) {
 
   app.register(fp(async (app) => {
     app.decorate('platformatic', {
-      db: { tx: async (fn) => fn({ query: async () => {} }) },
+      db: {
+        tx: async (fn) => fn({ query: async () => [] }),
+        // The routing generation is read with SQL, so this has to answer.
+        // Empty means "no generation recorded", which is what a fresh
+        // application looks like.
+        query: async () => []
+      },
       sql: () => {},
       entities: {
         versionRegistry: {
@@ -145,6 +153,12 @@ function buildApp (opts = {}) {
       }
     })
   }, { name: 'platformatic-db' }))
+
+  app.register(fp(async (app) => {
+    app.decorate('getApplicationById', async (applicationId) => {
+      return opts.archivedApplicationIds?.includes(applicationId) ? null : { id: applicationId }
+    })
+  }, { name: 'applications', dependencies: ['platformatic-db'] }))
 
   app.register(fp(async (app) => {
     app.decorate('machinist', {
@@ -221,7 +235,7 @@ const baseOpts = {
 }
 
 test('should expire draining versions with zero RPS from metrics', async (t) => {
-  const rpsMap = { 'my-app-v1': 0 }
+  const rpsMap = { 'app-1:v1': 0 }
   const { server, url } = await startMockMetrics(rpsMap)
   t.after(() => server.close())
 
@@ -254,8 +268,35 @@ test('should expire draining versions with zero RPS from metrics', async (t) => 
   assert.ok(calls.updateControllerReplicas.length > 0)
 })
 
+test('should not expire draining versions for an archived application', async (t) => {
+  const { app, store, calls, triggerLeader } = buildApp({
+    archivedApplicationIds: ['app-1'],
+    httpMaxAliveMs: 1,
+    checkIntervalMs: 30
+  })
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.registerVersion(baseOpts, mockCtx)
+  await app.registerVersion({
+    ...baseOpts,
+    versionLabel: 'v2',
+    deploymentId: 'dep-2',
+    controllerName: 'my-app-v2',
+    serviceName: 'my-app-v2-svc'
+  }, mockCtx)
+
+  store[0].drainedAt = new Date(Date.now() - 200).toISOString()
+
+  await triggerLeader()
+  await setTimeout(120)
+
+  assert.strictEqual(store[0].status, 'draining')
+  assert.strictEqual(calls.updateControllerReplicas.length, 0)
+})
+
 test('advise mode: recommends instead of expiring a zero-traffic draining version', async (t) => {
-  const rpsMap = { 'my-app-v1': 0 }
+  const rpsMap = { 'app-1:v1': 0 }
   const { server, url } = await startMockMetrics(rpsMap)
   t.after(() => server.close())
 
@@ -305,7 +346,7 @@ test('advise mode: recommends instead of expiring a zero-traffic draining versio
 })
 
 test('should NOT expire version within grace period even if RPS=0', async (t) => {
-  const rpsMap = { 'my-app-v1': 0 }
+  const rpsMap = { 'app-1:v1': 0 }
   const { server, url } = await startMockMetrics(rpsMap)
   t.after(() => server.close())
 
@@ -335,7 +376,7 @@ test('should NOT expire version within grace period even if RPS=0', async (t) =>
 })
 
 test('should force expire version past max alive regardless of traffic', async (t) => {
-  const rpsMap = { 'my-app-v1': 100 }
+  const rpsMap = { 'app-1:v1': 100 }
   const { server, url } = await startMockMetrics(rpsMap)
   t.after(() => server.close())
 
@@ -367,7 +408,7 @@ test('should force expire version past max alive regardless of traffic', async (
 })
 
 test('should expire version past grace period when RPS=0', async (t) => {
-  const rpsMap = { 'my-app-v1': 0 }
+  const rpsMap = { 'app-1:v1': 0 }
   const { server, url } = await startMockMetrics(rpsMap)
   t.after(() => server.close())
 
@@ -401,7 +442,7 @@ test('should expire version past grace period when RPS=0', async (t) => {
 })
 
 test('should NOT expire version past grace period when RPS > 0', async (t) => {
-  const rpsMap = { 'my-app-v1': 42.5 }
+  const rpsMap = { 'app-1:v1': 42.5 }
   const { server, url } = await startMockMetrics(rpsMap)
   t.after(() => server.close())
 
@@ -433,7 +474,7 @@ test('should NOT expire version past grace period when RPS > 0', async (t) => {
 })
 
 test('should not expire draining versions that still have traffic', async (t) => {
-  const rpsMap = { 'my-app-v1': 42.5 }
+  const rpsMap = { 'app-1:v1': 42.5 }
   const { server, url } = await startMockMetrics(rpsMap)
   t.after(() => server.close())
 
@@ -486,8 +527,8 @@ test('should never touch active versions', async (t) => {
 
 test('should handle multiple apps independently', async (t) => {
   const rpsMap = {
-    'my-app-v1': 0,
-    'other-app-v1': 25
+    'app-1:v1': 0,
+    'app-2:v1': 25
   }
   const { server, url } = await startMockMetrics(rpsMap)
   t.after(() => server.close())
@@ -511,6 +552,7 @@ test('should handle multiple apps independently', async (t) => {
 
   await app.registerVersion({
     ...baseOpts,
+    applicationId: 'app-2',
     appLabel: 'other-app',
     versionLabel: 'v1',
     deploymentId: 'dep-3',
@@ -519,6 +561,7 @@ test('should handle multiple apps independently', async (t) => {
   }, mockCtx)
   await app.registerVersion({
     ...baseOpts,
+    applicationId: 'app-2',
     appLabel: 'other-app',
     versionLabel: 'v2',
     deploymentId: 'dep-4',
@@ -538,7 +581,7 @@ test('should handle multiple apps independently', async (t) => {
 })
 
 test('should not run checker when not leader', async (t) => {
-  const rpsMap = { 'my-app-v1': 0 }
+  const rpsMap = { 'app-1:v1': 0 }
   const { server, url } = await startMockMetrics(rpsMap)
   t.after(() => server.close())
 
@@ -568,7 +611,7 @@ test('should not run checker when not leader', async (t) => {
 })
 
 test('should stop checker when leadership is lost', async (t) => {
-  const rpsMap = { 'my-app-v1': 0 }
+  const rpsMap = { 'app-1:v1': 0 }
   const { server, url } = await startMockMetrics(rpsMap)
   t.after(() => server.close())
 
@@ -602,7 +645,7 @@ test('should stop checker when leadership is lost', async (t) => {
 })
 
 test('should use per-app max alive instead of global', async (t) => {
-  const rpsMap = { 'my-app-v1': 100 }
+  const rpsMap = { 'app-1:v1': 100 }
   const { server, url } = await startMockMetrics(rpsMap)
   t.after(() => server.close())
 
@@ -649,7 +692,7 @@ test('should use per-app max alive instead of global', async (t) => {
 })
 
 test('workflow versions use separate grace period and max alive', async (t) => {
-  const rpsMap = { 'my-app-v1': 0 }
+  const rpsMap = { 'app-1:v1': 0 }
   const { server, url } = await startMockMetrics(rpsMap)
   t.after(() => server.close())
 

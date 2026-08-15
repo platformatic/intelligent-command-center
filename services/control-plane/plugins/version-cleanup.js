@@ -4,6 +4,8 @@ const fp = require('fastify-plugin')
 const { request } = require('undici')
 const { forceExpire: forceExpireWorkflow } = require('../lib/expire-policies/workflow')
 const { resolveActuation, planStep } = require('../lib/actuation')
+const { routeReferencesVersion, routeDefaultsToVersion, routeIsAccepted } = require('../lib/live-route')
+const errors = require('./errors')
 
 async function setScalingDisabled (scalerUrl, namespace, controllerName, disabled) {
   const url = `${scalerUrl}/controllers/${encodeURIComponent(namespace)}/${encodeURIComponent(controllerName)}/scaling-disabled`
@@ -56,27 +58,51 @@ module.exports = fp(async function (app) {
     return resolveActuation(mode)
   }
 
+  // Metadata the Kubernetes provider needs to build the right API path. ECS
+  // addresses a service by name and ignores it, so it is empty there rather than
+  // claiming the workload is a Deployment.
+  function controllerMetadata () {
+    return (app.env.PLT_MACHINIST_PROVIDER ?? 'k8s') === 'k8s'
+      ? { kind: 'Deployment', apiVersion: 'apps/v1' }
+      : {}
+  }
+
   // Plan (do not execute) the workload teardown for an expired/rejected version.
+  // Kubernetes retains its existing runnable kubectl hint. ECS returns only
+  // structured intent: machinist owns the AWS API reconciliation, and advise
+  // mode must neither duplicate it as shell nor mutate the provider. On ECS the
+  // controller and service are one resource, so there is no second deletion.
   function workloadTeardownPlan (version, policy) {
-    const steps = [planStep('Deployment', 'scale', {
-      command: `kubectl -n ${version.namespace} scale deployment/${version.controllerName} --replicas=0`,
+    const k8s = (app.env.PLT_MACHINIST_PROVIDER ?? 'k8s') === 'k8s'
+    const kind = k8s ? 'Deployment' : 'Service'
+
+    const steps = [planStep(kind, 'scale', {
+      ...(k8s
+        ? { command: `kubectl -n ${version.namespace} scale deployment/${version.controllerName} --replicas=0` }
+        : { manifest: { namespace: version.namespace, name: version.controllerName, replicas: 0 } }),
       description: `scale down ${version.versionLabel}`
     })]
+
     if (policy.autoCleanup) {
-      steps.push(planStep('Deployment', 'delete', {
-        command: `kubectl -n ${version.namespace} delete deployment/${version.controllerName}`,
+      steps.push(planStep(kind, 'delete', {
+        ...(k8s
+          ? { command: `kubectl -n ${version.namespace} delete deployment/${version.controllerName}` }
+          : { manifest: { namespace: version.namespace, name: version.controllerName } }),
         description: `delete controller ${version.controllerName}`
       }))
-      steps.push(planStep('Service', 'delete', {
-        command: `kubectl -n ${version.namespace} delete service/${version.serviceName}`,
-        description: `delete service ${version.serviceName}`
-      }))
+
+      if (k8s) {
+        steps.push(planStep('Service', 'delete', {
+          command: `kubectl -n ${version.namespace} delete service/${version.serviceName}`,
+          description: `delete service ${version.serviceName}`
+        }))
+      }
     }
     return steps
   }
 
   // Advise-mode routing plan for the desired state after `versionLabel` goes
-  // active: returns the HTTPRoute manifest + command without mutating anything.
+  // active: returns structured route advice without mutating anything.
   async function planActivation (version, versionLabel, ctx) {
     if (!app.planHTTPRoute || !app.getDesiredRouting || !version) return []
     const desired = await app.getDesiredRouting(version.appLabel, versionLabel)
@@ -89,15 +115,15 @@ module.exports = fp(async function (app) {
       productionVersion: desired.productionVersion,
       drainingVersions: desired.drainingVersions,
       stagedVersions: desired.stagedVersions,
+      routingGeneration: desired.routingGeneration,
       applicationId: version.applicationId
     }, ctx)
     return step ? [step] : []
   }
 
   // Read-only actuation plan for a version, chosen by its current state. Returns
-  // command + manifest steps an operator/CI applies in advise mode (ICC mutates
-  // nothing): the mirror of what the deploy flow returns, but for an existing
-  // version.
+  // structured steps for an operator/CI to consume in advise mode (ICC mutates
+  // nothing): the mirror of what the deploy flow returns for an existing version.
   //   draining / pending-expire -> expire plan (rebuild route without it + teardown workload)
   //   pending-apply / staged     -> activate plan (route it as the default backend)
   app.decorate('planVersionActuation', async (applicationId, versionLabel, ctx) => {
@@ -131,6 +157,7 @@ module.exports = fp(async function (app) {
           productionVersion: desired.productionVersion,
           drainingVersions,
           stagedVersions: desired.stagedVersions,
+          routingGeneration: desired.routingGeneration,
           applicationId
         }, ctx)
         if (routeStep) steps.push(routeStep)
@@ -222,10 +249,37 @@ module.exports = fp(async function (app) {
       await forceExpireWorkflow(version, { log: ctx.logger, workflowUrl })
     }
 
-    const result = await app.expireVersion(version.appLabel, version.versionLabel, ctx)
-    if (!result.expired) return result
+    // Two-phase, so a failure is retryable. `pending-expire` is the documented
+    // funnel into `expired` -- intent recorded, teardown not yet done -- and the
+    // draining checker already polls it. Recording the intent BEFORE expiring is
+    // what makes the difference: `expired -> pending-expire` is not a legal
+    // transition, so a version that reaches `expired` with its teardown
+    // unfinished can never be picked up again.
+    //
+    // A version in `pending-expire` is neither draining nor staged, so it drops
+    // out of the rebuilt route automatically.
+    // A version that is not in an expirable state (an active one, say) must fail
+    // gracefully rather than throw: the checker sweeps whatever it finds, and
+    // expireVersion used to absorb this.
+    const pending = await app.markPendingExpire(version.appLabel, version.versionLabel, ctx)
+      .catch((err) => {
+        if (err.code === 'PLT_CONTROL_PLANE_ILLEGAL_VERSION_TRANSITION') {
+          ctx.logger.warn({
+            appLabel: version.appLabel,
+            versionLabel: version.versionLabel,
+            status: version.status
+          }, 'version is not in an expirable state; skipping cleanup')
+          return { pendingExpire: false }
+        }
+        throw err
+      })
+    if (!pending.pendingExpire) return { expired: false, ...pending }
 
-    // Rebuild HTTPRoute without the expired version
+    const result = { ...pending, activeVersion: pending.activeVersion, drainingVersions: pending.drainingVersions, stagedVersions: pending.stagedVersions }
+
+    let routingFailed = null
+
+    // Rebuild the provider's live route without the expiring version.
     if (app.applyHTTPRoute && result.activeVersion) {
       // Routing metadata comes from the ACTIVE version, not the one being
       // removed: they can disagree (an old path-based version expiring while a
@@ -238,14 +292,38 @@ module.exports = fp(async function (app) {
         pathPrefix: routing?.pathPrefix ?? version.pathPrefix,
         hostname: routing?.hostname ?? null,
         productionVersion: result.activeVersion,
+        routingGeneration: result.routingGeneration,
         drainingVersions: result.drainingVersions,
         stagedVersions: result.stagedVersions,
         applicationId: version.applicationId
       }, ctx).catch(err => {
+        routingFailed = err
         ctx.logger.error({ err }, 'failed to update HTTPRoute after expiring version')
       })
-      await recordRouting(version, result, ctx, 'expire')
+      if (!routingFailed) await recordRouting(version, result, ctx, 'expire')
     }
+
+    // The backend must never be removed while a rule still points at it. On
+    // Kubernetes that leaves a Service with no endpoints; on ECS the ALB has no
+    // fall-through at all and answers 503 for every pinned request. If the route
+    // could not be rebuilt, leave the workload running and serving.
+    //
+    // The version has not reached `expired` -- it is still in `pending-expire`,
+    // which the draining checker polls and retries in apply mode, so a transient
+    // routing failure recovers on the next sweep.
+    if (routingFailed) {
+      ctx.logger.error({
+        appLabel: version.appLabel,
+        versionLabel: version.versionLabel,
+        controllerName: version.controllerName
+      }, 'route rebuild failed; leaving the version pending-expire with its backend up, to be retried')
+      return { expired: false, pendingExpire: true, teardownSkipped: true, routingError: routingFailed.message, ...pending }
+    }
+
+    // The route no longer references it, so it is safe to expire and tear down.
+    const expired = await app.expireVersion(version.appLabel, version.versionLabel, ctx)
+    if (!expired.expired) return expired
+    Object.assign(result, expired)
 
     // Disable autoscaler so it won't fight the scale-down
     await app.disableScaling(version.namespace, version.controllerName)
@@ -253,11 +331,8 @@ module.exports = fp(async function (app) {
         ctx.logger.error({ err }, 'failed to disable scaling for expired version')
       })
 
-    // Scale the expired Deployment to 0 replicas
-    // Skew protection always operates on K8s Deployments — the version_registry
-    // wouldn't be populated for any other resource type. The K8s provider in
-    // machinist needs this metadata to build the right API path.
-    const providerMetadata = { kind: 'Deployment', apiVersion: 'apps/v1' }
+    // Scale the expired workload to 0 replicas.
+    const providerMetadata = controllerMetadata()
 
     await app.machinist.updateControllerReplicas(
       version.namespace,
@@ -299,13 +374,7 @@ module.exports = fp(async function (app) {
   async function versionIsRouted (version, ctx) {
     try {
       const route = await app.machinist.getHTTPRoute(version.namespace, version.appLabel, ctx)
-      if (!route) return false
-      for (const rule of (route.spec?.rules || [])) {
-        for (const ref of (rule.backendRefs || [])) {
-          if (ref.name === version.serviceName) return true
-        }
-      }
-      return false
+      return routeReferencesVersion(route, version)
     } catch (err) {
       ctx.logger.error({ err, appLabel: version.appLabel, versionLabel: version.versionLabel },
         'expire: failed to read live route; assuming routed')
@@ -313,50 +382,42 @@ module.exports = fp(async function (app) {
     }
   }
 
-  // Does the live gateway route serve `version` as the default backend? The
-  // default rule is the one without a header match (staged/draining rules match
-  // a Cookie or x-deployment-id header).
+  // Does the live routing serve `version` as the default backend?
+  //
+  // Delegated to lib/live-route.js because the answer differs by provider shape,
+  // and because the previous inline version excluded only rules with a `headers`
+  // match. In query mode the pinning rules match on `queryParams` and carry no
+  // headers, so the first pinning rule was mistaken for the default rule.
   function routeServesVersion (route, version) {
-    const rules = route?.spec?.rules || []
-    const defaultRule = rules.find(r => !(r.matches?.[0]?.headers?.length))
-    return defaultRule?.backendRefs?.[0]?.name === version.serviceName
+    return routeDefaultsToVersion(route, version)
   }
 
-  // Has the gateway controller admitted the route? The desired backend being
-  // present in the spec is not enough — the controller (e.g. Envoy) reports an
-  // `Accepted: True` condition on the HTTPRoute status once it has programmed
-  // it, which closes the propagation window between "resource applied" and
-  // "traffic actually flowing".
+  // Has the routing actually been programmed? Delegated to lib/live-route.js,
+  // because the answer lives in different places per provider: an HTTPRoute
+  // status condition on Kubernetes, and the mere existence of the rules on the
+  // listener for a route plan, which is read back live and has no status.
   function routeAccepted (route) {
-    for (const parent of (route?.status?.parents || [])) {
-      for (const cond of (parent.conditions || [])) {
-        if (cond.type === 'Accepted' && cond.status === 'True') return true
-      }
-    }
-    return false
+    return routeIsAccepted(route)
   }
 
   /**
-   * Confirm signal (advise mode): a pending-apply version becomes active only
-   * once ICC observes the external actor applied the plan — the version's pods
-   * are registered AND the live HTTPRoute (read via machinist) serves it as the
-   * default backend with the gateway's `Accepted` condition set. This is the
-   * drift check the design doc §17.2 calls for; the provider reads live here
-   * (actuation layer), while the state transition stays in the registry
-   * (confirmActivation). Polled by pending-apply-checker every
-   * PLT_SKEW_CONFIRM_INTERVAL_MS until both sides are live.
+   * Confirm a pending activation. In advise mode ICC observes that the external
+   * actor made the workload and provider-specific route live. In observe/manage
+   * ICC waits for a ready instance and retries applying the route itself. The
+   * state transition remains in confirmActivation and this check is polled every
+   * PLT_SKEW_CONFIRM_INTERVAL_MS until the required signals are live.
    */
   app.decorate('confirmPendingApply', async (version, ctx) => {
-    // advise: wait until the external actor's pods exist and its route is live.
-    // observe/manage: ICC owns the route, so gate only on a pod being Ready, then
-    // apply the cutover (avoids flipping the gateway to a not-ready Service).
+    // Advise waits until the external actor's instances and route are live.
+    // Observe/manage owns the route, so it waits for a ready instance before
+    // applying the cutover to avoid routing to an unready backend.
     const policy = app.resolveSkewPolicy ? await app.resolveSkewPolicy(version.applicationId) : null
     const isAdvise = resolveActuation(policy?.mode).routing !== 'apply'
 
     let podsReady = false
     try {
       // Image-derived versions have no plt.dev/version label; use the instance
-      // label (controllerName), which every pod of the workload carries.
+      // label (controllerName), which every instance of the workload carries.
       const labels = isAdvise
         ? { 'app.kubernetes.io/name': version.appLabel, 'plt.dev/version': version.versionLabel }
         : { 'app.kubernetes.io/instance': version.controllerName }
@@ -385,28 +446,77 @@ module.exports = fp(async function (app) {
       return { confirmed: false, podsReady, routeReady }
     }
 
+    // Route first, confirm second. See applyRouteForPendingActivation.
+    if (!isAdvise && !(await applyRouteForPendingActivation(version, ctx))) {
+      return { confirmed: false, podsReady, routeReady, routingApplied: false }
+    }
+
     const result = await app.confirmActivation(version.appLabel, version.versionLabel, ctx)
-    if (result.confirmed && !isAdvise) await applyActivationRoute(result, ctx)
+    if (result.confirmed && !isAdvise) await recordRouting(version, result, ctx, 'activate')
     return { ...result, podsReady, routeReady }
   })
 
-  // Rebuild the HTTPRoute after a version becomes active (promote/approve).
-  async function applyActivationRoute (result, ctx) {
-    if (!app.applyHTTPRoute || !result.version || !result.activeVersion) return
-    const v = result.version
-    await app.applyHTTPRoute({
-      appName: v.appLabel,
-      namespace: v.namespace,
-      pathPrefix: v.pathPrefix,
-      hostname: v.hostname || null,
-      productionVersion: result.activeVersion,
-      drainingVersions: result.drainingVersions,
-      stagedVersions: result.stagedVersions,
-      applicationId: v.applicationId
-    }, ctx).catch(err => {
-      ctx.logger.error({ err }, 'failed to apply HTTPRoute after activation')
-    })
-    await recordRouting(v, result, ctx, 'activate')
+  // Finish a promote/approve that deliberately stopped at pending-apply.
+  //
+  // The version is routed first and only then confirmed active, so a routing
+  // failure leaves it in pending-apply where the checker retries it, instead of
+  // active with a route that never took. Advise mode stops here and returns a
+  // plan; nothing is actuated.
+  async function activateOnceRouted (result, appLabel, versionLabel, flag, ctx) {
+    if (!result.version) return result
+
+    const { routing } = await actuationFor(result.version.applicationId)
+    if (routing !== 'apply') {
+      return { ...result, plan: await planActivation(result.version, versionLabel, ctx) }
+    }
+
+    if (!(await applyRouteForPendingActivation(result.version, ctx))) {
+      // Surfaced rather than swallowed: promote and approve are user-initiated,
+      // and the version stays pending-apply for the checker either way.
+      throw new errors.FailedToApplyHTTPRoute(
+        `route for "${versionLabel}" could not be applied; the version remains pending-apply`
+      )
+    }
+
+    const confirmed = await app.confirmActivation(appLabel, versionLabel, ctx)
+    if (confirmed.confirmed) await recordRouting(result.version, confirmed, ctx, 'activate')
+    return { ...confirmed, [flag]: true, pendingApply: false, version: result.version }
+  }
+
+  // The route the application should have once `version` is the active one,
+  // applied while the version is still pending-apply.
+  //
+  // Ordering matters: confirming first would make the version active even when
+  // the route could not be rebuilt, and `active` has no funnel back, so the
+  // checker would never look at it again. Applying first means a failure leaves
+  // it pending-apply and the next poll retries.
+  async function applyRouteForPendingActivation (version, ctx) {
+    if (!app.applyHTTPRoute || !app.getDesiredRouting) return true
+
+    const desired = await app.getDesiredRouting(version.appLabel, version.versionLabel)
+    if (!desired.productionVersion) return true
+
+    try {
+      await app.applyHTTPRoute({
+        appName: version.appLabel,
+        namespace: version.namespace,
+        pathPrefix: version.pathPrefix,
+        hostname: version.hostname || null,
+        productionVersion: desired.productionVersion,
+        drainingVersions: desired.drainingVersions,
+        stagedVersions: desired.stagedVersions,
+        routingGeneration: desired.routingGeneration,
+        applicationId: version.applicationId
+      }, ctx)
+      return true
+    } catch (err) {
+      ctx.logger.error({
+        err,
+        appLabel: version.appLabel,
+        versionLabel: version.versionLabel
+      }, 'confirm: route could not be applied; leaving the version pending-apply to retry')
+      return false
+    }
   }
 
   /**
@@ -415,12 +525,8 @@ module.exports = fp(async function (app) {
    * of mutating the route.
    */
   app.decorate('promoteAndApply', async (appLabel, versionLabel, ctx) => {
-    const result = await app.promoteVersion(appLabel, versionLabel, ctx)
-    if (result.pendingApply) {
-      return { ...result, plan: await planActivation(result.version, versionLabel, ctx) }
-    }
-    if (result.promoted) await applyActivationRoute(result, ctx)
-    return result
+    const result = await app.promoteVersion(appLabel, versionLabel, ctx, { deferUntilRouted: true })
+    return activateOnceRouted(result, appLabel, versionLabel, 'promoted', ctx)
   })
 
   /**
@@ -428,12 +534,8 @@ module.exports = fp(async function (app) {
    * advise mode the version stays pending-apply and a plan is returned.
    */
   app.decorate('approveAndApply', async (appLabel, versionLabel, ctx) => {
-    const result = await app.approveVersion(appLabel, versionLabel, ctx)
-    if (result.pendingApply) {
-      return { ...result, plan: await planActivation(result.version, versionLabel, ctx) }
-    }
-    if (result.approved) await applyActivationRoute(result, ctx)
-    return result
+    const result = await app.approveVersion(appLabel, versionLabel, ctx, { deferUntilRouted: true })
+    return activateOnceRouted(result, appLabel, versionLabel, 'approved', ctx)
   })
 
   /**
@@ -442,11 +544,45 @@ module.exports = fp(async function (app) {
    * without it (when an active version exists to anchor the default rule).
    */
   app.decorate('rejectAndCleanup', async (appLabel, versionLabel, ctx) => {
-    const result = await app.rejectVersion(appLabel, versionLabel, ctx)
-    if (!result.rejected || !result.version) return result
+    // Two-phase, for the same reason as expireAndCleanup: `staged -> expired` in
+    // one step leaves a version that is already `expired` but still running and
+    // still reachable by its preview rule if the route removal fails, and
+    // `expired -> pending-expire` is not a legal transition, so nothing can pick
+    // it up again. Recording the intent first keeps it in the funnel the
+    // draining checker polls.
+    //
+    // The reason is carried explicitly so the audit trail still says the version
+    // was rejected rather than merely expiring.
+    const rejectCtx = { ...ctx, reason: ctx.reason ?? 'rejected' }
 
-    const version = result.version
-    const providerMetadata = { kind: 'Deployment', apiVersion: 'apps/v1' }
+    // Only a staged version can be rejected. This has to be checked here rather
+    // than left to the transition table: markPendingExpire legally accepts
+    // `staged`, `pending-apply` AND `draining`, so entering the funnel first
+    // would let the reject endpoint retire a draining version and report it
+    // rejected. Retries do not re-enter here -- the draining checker completes a
+    // stranded pending-expire version through expireAndCleanup -- so this stays
+    // a strict staged-only gate, exactly as rejectVersion used to enforce.
+    const { entities } = app.platformatic
+    const rows = await entities.versionRegistry.find({
+      where: { appLabel: { eq: appLabel }, versionLabel: { eq: versionLabel } }
+    })
+    if (rows.length === 0) {
+      ctx.logger.warn({ appLabel, versionLabel }, 'version not found')
+      return { rejected: false, version: null }
+    }
+    if (rows[0].status !== 'staged') {
+      throw new errors.VersionNotStaged(versionLabel, rows[0].status)
+    }
+
+    const pending = await app.markPendingExpire(appLabel, versionLabel, rejectCtx)
+    if (!pending.pendingExpire) return { rejected: false, version: null, ...pending }
+
+    const version = pending.version
+    if (!version) return { rejected: false, version: null, ...pending }
+
+    const providerMetadata = controllerMetadata()
+    let routingFailed = null
+    const result = { ...pending, version }
 
     // Advise mode: the rejection is recorded, but dropping the preview rule and
     // tearing the deployment down are returned as a plan for an external actor.
@@ -463,6 +599,7 @@ module.exports = fp(async function (app) {
           pathPrefix: planRouting?.pathPrefix ?? version.pathPrefix,
           hostname: planRouting?.hostname ?? null,
           productionVersion: result.activeVersion,
+          routingGeneration: result.routingGeneration,
           drainingVersions: result.drainingVersions,
           stagedVersions: result.stagedVersions,
           applicationId: version.applicationId
@@ -471,7 +608,13 @@ module.exports = fp(async function (app) {
       }
       const advisePolicy = await app.resolveSkewPolicy(version.applicationId)
       plan.push(...workloadTeardownPlan(version, advisePolicy))
-      return { ...result, plan }
+      // Not rejected: in advise mode ICC records the intent and hands back a
+      // plan, so the version sits in `pending-expire` until an external actor
+      // applies it. Both flags are explicit because `rejected` is a required
+      // response field -- leaving it undefined fails serialization -- and
+      // because a client otherwise cannot tell a deferred rejection from a
+      // refused one.
+      return { ...result, rejected: false, pendingExpire: true, plan }
     }
 
     // Drop the rejected version's preview rule from the gateway route.
@@ -487,14 +630,33 @@ module.exports = fp(async function (app) {
         pathPrefix: routing?.pathPrefix ?? version.pathPrefix,
         hostname: routing?.hostname ?? null,
         productionVersion: result.activeVersion,
+        routingGeneration: result.routingGeneration,
         drainingVersions: result.drainingVersions,
         stagedVersions: result.stagedVersions,
         applicationId: version.applicationId
       }, ctx).catch(err => {
+        routingFailed = err
         ctx.logger.error({ err }, 'failed to update HTTPRoute after rejecting version')
       })
-      await recordRouting(version, result, ctx, 'reject')
+      if (!routingFailed) await recordRouting(version, result, ctx, 'reject')
     }
+
+    // Same invariant as the expire path: never remove a backend a rule still
+    // points at. A rejected version is reachable by its preview rule, so tearing
+    // it down while that rule survives turns previews into 503s.
+    if (routingFailed) {
+      ctx.logger.error({
+        appLabel: version.appLabel,
+        versionLabel: version.versionLabel,
+        controllerName: version.controllerName
+      }, 'route rebuild failed; leaving the rejected version pending-expire with its backend up, to be retried')
+      return { rejected: false, pendingExpire: true, teardownSkipped: true, routingError: routingFailed.message, ...pending }
+    }
+
+    // The preview rule is gone, so the version can be rejected and torn down.
+    const rejected = await app.rejectVersion(appLabel, versionLabel, rejectCtx)
+    if (!rejected.rejected) return rejected
+    Object.assign(result, rejected)
 
     await app.disableScaling(version.namespace, version.controllerName)
       .catch(err => {
@@ -593,6 +755,7 @@ module.exports = fp(async function (app) {
       productionVersion: desired.productionVersion,
       drainingVersions: desired.drainingVersions,
       stagedVersions: desired.stagedVersions,
+      routingGeneration: desired.routingGeneration,
       applicationId
     }, ctx)
 

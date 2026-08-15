@@ -12,6 +12,7 @@ import { type GenerationsApplicationsConfig } from './generationsApplicationsCon
 import { type GenerationsDeployment } from './generationsDeployment.ts'
 import { type Graph } from './graph.ts'
 import { type Instance } from './instance.ts'
+import { type RoutingGeneration } from './routingGeneration.ts'
 import { type SkewProtectionPolicy } from './skewProtectionPolicy.ts'
 import { type ValkeyUser } from './valkeyUser.ts'
 import { type VersionAudit } from './versionAudit.ts'
@@ -27,6 +28,7 @@ export { type GenerationsApplicationsConfig } from './generationsApplicationsCon
 export { type GenerationsDeployment } from './generationsDeployment.ts'
 export { type Graph } from './graph.ts'
 export { type Instance } from './instance.ts'
+export { type RoutingGeneration } from './routingGeneration.ts'
 export { type SkewProtectionPolicy } from './skewProtectionPolicy.ts'
 export { type ValkeyUser } from './valkeyUser.ts'
 export { type VersionAudit } from './versionAudit.ts'
@@ -43,6 +45,7 @@ export interface Entities extends DatabaseEntities {
   generationsDeployment: Entity<GenerationsDeployment>
   graph: Entity<Graph>
   instance: Entity<Instance>
+  routingGeneration: Entity<RoutingGeneration>
   skewProtectionPolicy: Entity<SkewProtectionPolicy>
   valkeyUser: Entity<ValkeyUser>
   versionAudit: Entity<VersionAudit>
@@ -60,6 +63,7 @@ export interface EntityTypes {
   generationsDeployment: GenerationsDeployment
   graph: Graph
   instance: Instance
+  routingGeneration: RoutingGeneration
   skewProtectionPolicy: SkewProtectionPolicy
   valkeyUser: ValkeyUser
   versionAudit: VersionAudit
@@ -77,6 +81,7 @@ export interface EntitiesHooks {
   addEntityHooks(entityName: 'generationsDeployment', hooks: EntityHooks<GenerationsDeployment>): any
   addEntityHooks(entityName: 'graph', hooks: EntityHooks<Graph>): any
   addEntityHooks(entityName: 'instance', hooks: EntityHooks<Instance>): any
+  addEntityHooks(entityName: 'routingGeneration', hooks: EntityHooks<RoutingGeneration>): any
   addEntityHooks(entityName: 'skewProtectionPolicy', hooks: EntityHooks<SkewProtectionPolicy>): any
   addEntityHooks(entityName: 'valkeyUser', hooks: EntityHooks<ValkeyUser>): any
   addEntityHooks(entityName: 'versionAudit', hooks: EntityHooks<VersionAudit>): any
@@ -171,6 +176,15 @@ getSchema(schemaId: 'instance'): {
     description: string,
     type: string,
     properties: { [x in keyof Instance]: { type: string, nullable?: boolean } },
+    required: string[]
+  }
+
+getSchema(schemaId: 'routingGeneration'): {
+    '$id': string,
+    title: string,
+    description: string,
+    type: string,
+    properties: { [x in keyof RoutingGeneration]: { type: string, nullable?: boolean } },
     required: string[]
   }
 

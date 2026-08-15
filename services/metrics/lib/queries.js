@@ -5,10 +5,35 @@ const escapeLabelValue = (value) => String(value)
   .replace(/\n/g, '\\n')
   .replace(/"/g, '\\"')
 
-const getAppFilter = (appId, version) => [
+// Join label expressions into a `{...}` selector body, dropping absent ones.
+//
+// Every optional label goes through this rather than being concatenated with a
+// fixed comma. A hardcoded `${getAppFilter(...)}, callerTelemetryId=""` renders
+// as `{, callerTelemetryId=""}` as soon as the optional part is empty, which
+// PromQL rejects -- and queryPrometheus ignores the HTTP status, so Prometheus's
+// error body becomes an empty result, which every reader here reads as 0. A
+// malformed query is therefore silent, and reads as no traffic.
+const labelSelector = (...labels) => labels.filter(Boolean).join(', ')
+
+// How a version is selected differs by provider, and neither mechanism exists on
+// the other.
+//
+// Kubernetes: a version is a distinct workload, so its instances are picked by
+// joining `kube_pod_labels` on `app.kubernetes.io/instance` (see
+// withInstanceFilter). The metric being read is still the Node.js one -- the
+// join only decides which instances count, it does not substitute pod metrics
+// for process metrics.
+//
+// Elsewhere there is no such join, and the application reports its own version
+// as a `deploymentVersion` label (watt-extra 1.16.0 and later).
+//
+// Callers pass one or the other, never both: an application on an older
+// watt-extra emits no version label at all, and requiring one would return an
+// empty result rather than falling back.
+const getAppFilter = (appId, deploymentVersion) => labelSelector(
   appId ? `applicationId="${escapeLabelValue(appId)}"` : '',
-  version ? `version="${escapeLabelValue(version)}"` : ''
-].filter(Boolean).join(', ')
+  deploymentVersion ? `deploymentVersion="${escapeLabelValue(deploymentVersion)}"` : ''
+)
 
 // Filter a metric to one version's pods. A version is a distinct workload
 // (Deployment/Service) whose pods carry `app.kubernetes.io/instance=<workload>`
@@ -25,14 +50,14 @@ const withInstanceFilter = (metricExpr, instance) => {
 // TEMPORARY: we should sum up the RSS of all the services by `instanceId` but currently every service return the same global RSS value.
 // So we use the `max` to get the value for the whole pod, and then the average across all pods.
 // Ref https://github.com/platformatic/platformatic/issues/3332
-const createRSSMemoryQuery = ({ appId, instance, version }) =>
-  `avg(max by (instanceId) (${withInstanceFilter(`process_resident_memory_bytes{${getAppFilter(appId, version)}}`, instance)}))`
+const createRSSMemoryQuery = ({ appId, instance, deploymentVersion }) =>
+  `avg(max by (instanceId) (${withInstanceFilter(`process_resident_memory_bytes{${getAppFilter(appId, deploymentVersion)}}`, instance)}))`
 
-const createTotalHEAPMemoryQuery = ({ appId, instance, version }) =>
-  `avg(sum by (instanceId) (${withInstanceFilter(`nodejs_heap_size_total_bytes{${getAppFilter(appId, version)}}`, instance)}))`
+const createTotalHEAPMemoryQuery = ({ appId, instance, deploymentVersion }) =>
+  `avg(sum by (instanceId) (${withInstanceFilter(`nodejs_heap_size_total_bytes{${getAppFilter(appId, deploymentVersion)}}`, instance)}))`
 
-const createUsedHEAPMemoryQuery = ({ appId, instance, version }) =>
-  `avg(sum by (instanceId) (${withInstanceFilter(`nodejs_heap_size_used_bytes{${getAppFilter(appId, version)}}`, instance)}))`
+const createUsedHEAPMemoryQuery = ({ appId, instance, deploymentVersion }) =>
+  `avg(sum by (instanceId) (${withInstanceFilter(`nodejs_heap_size_used_bytes{${getAppFilter(appId, deploymentVersion)}}`, instance)}))`
 
 // Whole-application CPU as a percentage of the pod's CPU limit (falling back to
 // the CPU request when no limit is set), averaged across the application's pods.
@@ -59,12 +84,12 @@ const createCPUQuery = ({ appId, instance }) => {
   )`
 }
 
-const createEventLoopQuery = ({ appId, instance, version }) =>
-  `avg(max by(instanceId) (${withInstanceFilter(`nodejs_eventloop_utilization{${getAppFilter(appId, version)}}`, instance)}))`
+const createEventLoopQuery = ({ appId, instance, deploymentVersion }) =>
+  `avg(max by(instanceId) (${withInstanceFilter(`nodejs_eventloop_utilization{${getAppFilter(appId, deploymentVersion)}}`, instance)}))`
 
 // quantile as fraction, so 0.95 for 95th percentile
-const createLatencyQuery = ({ appId, quantile, entrypoint, instance, version }) =>
-  `avg(avg by(instanceId)(${withInstanceFilter(`http_request_all_summary_seconds{${getAppFilter(appId, version)}, serviceId="${entrypoint}", quantile="${quantile}"}`, instance)}))`
+const createLatencyQuery = ({ appId, quantile, entrypoint, instance, deploymentVersion }) =>
+  `avg(avg by(instanceId)(${withInstanceFilter(`http_request_all_summary_seconds{${labelSelector(getAppFilter(appId, deploymentVersion), `serviceId="${entrypoint}"`, `quantile="${quantile}"`)}}`, instance)}))`
 
 // We should have one value for the whole process. Given that we get one value per service, uses the `max`.
 const createRSSMemoryPodQuery = ({ podId, timeWindow }) =>
@@ -136,7 +161,8 @@ const createRequestPerSecondQuery = ({ applicationId, timeWindow }) =>
     kube_pod_labels{label_platformatic_dev_application_id="${applicationId}"} > 0
   )`
 
-// Request per second for a specific app version, filtered by K8s pod labels.
+// Request per second for a specific app version, filtered by labels Watt-Extra
+// applies directly to the application's metrics.
 // Used by the draining lifecycle checker to detect whether a draining version
 // still has traffic, and by the version manager's traffic-split view. A value of
 // 0 over the window means no traffic.
@@ -147,7 +173,9 @@ const createRequestPerSecondQuery = ({ applicationId, timeWindow }) =>
 // the caller's telemetry id. Without this filter the rate is inflated by the
 // internal fan-out (~1.4x for a 4-service app, more for deeper meshes). The
 // entrypoint's external requests carry no callerTelemetryId, so the empty match
-// isolates real ingress.
+// isolates ingress from internal mesh calls. Health probes on the application
+// port look like ingress too; managed workloads keep readiness and liveness on
+// the dedicated metrics port so those probes never enter this metric.
 //
 // NOTE: http_request_all_summary_seconds_count is a prom-client summary whose
 // observation window is reset on every scrape (`collect: () => this.reset()`),
@@ -158,11 +186,21 @@ const createRequestPerSecondQuery = ({ applicationId, timeWindow }) =>
 // counted in exactly one scrape sample, so there is no double counting), giving
 // the total requests in the window; dividing by the window length yields the
 // average requests per second.
-const createVersionRPSQuery = ({ instance, timeWindow }) =>
+//
+// A version is selected the same way as every other per-version query here:
+// `instance` on Kubernetes (the workload join, which needs nothing from the
+// application) and `versionLabel` elsewhere (the watt-extra `deploymentVersion`
+// label, 1.16.0 and later). Never both.
+//
+// Getting this wrong is destructive rather than merely blank. An application on
+// an older watt-extra emits no `deploymentVersion`, so filtering on it returns
+// no series at all, which this reader turns into 0 rps -- indistinguishable from
+// genuine idleness. Two such reads expire a draining version while it is still
+// serving pinned requests, which is the failure skew protection exists to
+// prevent.
+const createVersionRPSQuery = ({ applicationId, deploymentVersion, instance, timeWindow }) =>
   `sum(
-    sum_over_time(http_request_all_summary_seconds_count{callerTelemetryId=""}[${timeWindow}])
-    * on(pod) group_left()
-    kube_pod_labels{label_app_kubernetes_io_instance="${instance}"}
+    ${withInstanceFilter(`sum_over_time(http_request_all_summary_seconds_count{${labelSelector(getAppFilter(applicationId, deploymentVersion), 'callerTelemetryId=""')}}[${timeWindow}])`, instance)}
   ) / ${promWindowToSeconds(timeWindow)}`
 
 module.exports = {

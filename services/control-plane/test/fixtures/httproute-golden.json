@@ -1,0 +1,1136 @@
+{
+  "cookie mode, path prefix, no other versions": {
+    "apiVersion": "gateway.networking.k8s.io/v1",
+    "kind": "HTTPRoute",
+    "metadata": {
+      "name": "my-app",
+      "namespace": "platformatic",
+      "labels": {
+        "plt.dev/managed-by": "icc",
+        "plt.dev/application": "my-app"
+      }
+    },
+    "spec": {
+      "parentRefs": [
+        {
+          "kind": "Gateway",
+          "name": "platform-gateway",
+          "namespace": "platformatic"
+        }
+      ],
+      "rules": [
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              }
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v2-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            },
+            {
+              "type": "ResponseHeaderModifier",
+              "responseHeaderModifier": {
+                "add": [
+                  {
+                    "name": "Set-Cookie",
+                    "value": "__plt_dpl=v2; Path=/my-app; HttpOnly; Secure; SameSite=Lax; Max-Age=43200"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "cookie mode, path prefix, one draining": {
+    "apiVersion": "gateway.networking.k8s.io/v1",
+    "kind": "HTTPRoute",
+    "metadata": {
+      "name": "my-app",
+      "namespace": "platformatic",
+      "labels": {
+        "plt.dev/managed-by": "icc",
+        "plt.dev/application": "my-app"
+      }
+    },
+    "spec": {
+      "parentRefs": [
+        {
+          "kind": "Gateway",
+          "name": "platform-gateway",
+          "namespace": "platformatic"
+        }
+      ],
+      "rules": [
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              },
+              "headers": [
+                {
+                  "name": "Cookie",
+                  "type": "RegularExpression",
+                  "value": "(.*;\\s*)?__plt_dpl=v1(\\s*;.*)?"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v1-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              },
+              "headers": [
+                {
+                  "name": "x-deployment-id",
+                  "type": "Exact",
+                  "value": "v1"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v1-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              }
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v2-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            },
+            {
+              "type": "ResponseHeaderModifier",
+              "responseHeaderModifier": {
+                "add": [
+                  {
+                    "name": "Set-Cookie",
+                    "value": "__plt_dpl=v2; Path=/my-app; HttpOnly; Secure; SameSite=Lax; Max-Age=43200"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "cookie mode, hostname, draining and staged": {
+    "apiVersion": "gateway.networking.k8s.io/v1",
+    "kind": "HTTPRoute",
+    "metadata": {
+      "name": "my-app",
+      "namespace": "platformatic",
+      "labels": {
+        "plt.dev/managed-by": "icc",
+        "plt.dev/application": "my-app"
+      }
+    },
+    "spec": {
+      "parentRefs": [
+        {
+          "kind": "Gateway",
+          "name": "platform-gateway",
+          "namespace": "platformatic"
+        }
+      ],
+      "rules": [
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/"
+              },
+              "headers": [
+                {
+                  "name": "Cookie",
+                  "type": "RegularExpression",
+                  "value": "(.*;\\s*)?__plt_dpl=v3(\\s*;.*)?"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v3-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/"
+              },
+              "headers": [
+                {
+                  "name": "x-deployment-id",
+                  "type": "Exact",
+                  "value": "v3"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v3-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/"
+              },
+              "headers": [
+                {
+                  "name": "Cookie",
+                  "type": "RegularExpression",
+                  "value": "(.*;\\s*)?__plt_dpl=v1(\\s*;.*)?"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v1-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/"
+              },
+              "headers": [
+                {
+                  "name": "x-deployment-id",
+                  "type": "Exact",
+                  "value": "v1"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v1-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/"
+              }
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v2-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            },
+            {
+              "type": "ResponseHeaderModifier",
+              "responseHeaderModifier": {
+                "add": [
+                  {
+                    "name": "Set-Cookie",
+                    "value": "__plt_dpl=v2; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=43200"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "hostnames": [
+        "my-app.example.com"
+      ]
+    }
+  },
+  "cookie mode, custom cookie name and max age": {
+    "apiVersion": "gateway.networking.k8s.io/v1",
+    "kind": "HTTPRoute",
+    "metadata": {
+      "name": "my-app",
+      "namespace": "platformatic",
+      "labels": {
+        "plt.dev/managed-by": "icc",
+        "plt.dev/application": "my-app"
+      }
+    },
+    "spec": {
+      "parentRefs": [
+        {
+          "kind": "Gateway",
+          "name": "platform-gateway",
+          "namespace": "platformatic"
+        }
+      ],
+      "rules": [
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              },
+              "headers": [
+                {
+                  "name": "Cookie",
+                  "type": "RegularExpression",
+                  "value": "(.*;\\s*)?__custom_dpl=v1(\\s*;.*)?"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v1-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              },
+              "headers": [
+                {
+                  "name": "x-deployment-id",
+                  "type": "Exact",
+                  "value": "v1"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v1-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              }
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v2-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            },
+            {
+              "type": "ResponseHeaderModifier",
+              "responseHeaderModifier": {
+                "add": [
+                  {
+                    "name": "Set-Cookie",
+                    "value": "__custom_dpl=v2; Path=/my-app; HttpOnly; Secure; SameSite=Lax; Max-Age=60"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "cookie mode, version label with regex metacharacters": {
+    "apiVersion": "gateway.networking.k8s.io/v1",
+    "kind": "HTTPRoute",
+    "metadata": {
+      "name": "my-app",
+      "namespace": "platformatic",
+      "labels": {
+        "plt.dev/managed-by": "icc",
+        "plt.dev/application": "my-app"
+      }
+    },
+    "spec": {
+      "parentRefs": [
+        {
+          "kind": "Gateway",
+          "name": "platform-gateway",
+          "namespace": "platformatic"
+        }
+      ],
+      "rules": [
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              },
+              "headers": [
+                {
+                  "name": "Cookie",
+                  "type": "RegularExpression",
+                  "value": "(.*;\\s*)?__plt_dpl=1\\.2\\.3(\\s*;.*)?"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-1.2.3-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              },
+              "headers": [
+                {
+                  "name": "x-deployment-id",
+                  "type": "Exact",
+                  "value": "1.2.3"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-1.2.3-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              }
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-2.0.0-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            },
+            {
+              "type": "ResponseHeaderModifier",
+              "responseHeaderModifier": {
+                "add": [
+                  {
+                    "name": "Set-Cookie",
+                    "value": "__plt_dpl=2.0.0; Path=/my-app; HttpOnly; Secure; SameSite=Lax; Max-Age=43200"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "query mode, path prefix, capable draining": {
+    "apiVersion": "gateway.networking.k8s.io/v1",
+    "kind": "HTTPRoute",
+    "metadata": {
+      "name": "my-app",
+      "namespace": "platformatic",
+      "labels": {
+        "plt.dev/managed-by": "icc",
+        "plt.dev/application": "my-app"
+      }
+    },
+    "spec": {
+      "parentRefs": [
+        {
+          "kind": "Gateway",
+          "name": "platform-gateway",
+          "namespace": "platformatic"
+        }
+      ],
+      "rules": [
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              },
+              "queryParams": [
+                {
+                  "type": "Exact",
+                  "name": "dpl",
+                  "value": "v1"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v1-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              },
+              "headers": [
+                {
+                  "name": "x-deployment-id",
+                  "type": "Exact",
+                  "value": "v1"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v1-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              }
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v2-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "query mode, draining not query-capable gets no pinning rule": {
+    "apiVersion": "gateway.networking.k8s.io/v1",
+    "kind": "HTTPRoute",
+    "metadata": {
+      "name": "my-app",
+      "namespace": "platformatic",
+      "labels": {
+        "plt.dev/managed-by": "icc",
+        "plt.dev/application": "my-app"
+      }
+    },
+    "spec": {
+      "parentRefs": [
+        {
+          "kind": "Gateway",
+          "name": "platform-gateway",
+          "namespace": "platformatic"
+        }
+      ],
+      "rules": [
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              },
+              "headers": [
+                {
+                  "name": "x-deployment-id",
+                  "type": "Exact",
+                  "value": "v1"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v1-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              }
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v2-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "query mode, hostname, capable staged and incapable draining": {
+    "apiVersion": "gateway.networking.k8s.io/v1",
+    "kind": "HTTPRoute",
+    "metadata": {
+      "name": "my-app",
+      "namespace": "platformatic",
+      "labels": {
+        "plt.dev/managed-by": "icc",
+        "plt.dev/application": "my-app"
+      }
+    },
+    "spec": {
+      "parentRefs": [
+        {
+          "kind": "Gateway",
+          "name": "platform-gateway",
+          "namespace": "platformatic"
+        }
+      ],
+      "rules": [
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/"
+              },
+              "queryParams": [
+                {
+                  "type": "Exact",
+                  "name": "dpl",
+                  "value": "v3"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v3-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/"
+              },
+              "headers": [
+                {
+                  "name": "x-deployment-id",
+                  "type": "Exact",
+                  "value": "v3"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v3-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/"
+              },
+              "headers": [
+                {
+                  "name": "x-deployment-id",
+                  "type": "Exact",
+                  "value": "v1"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v1-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/"
+              }
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v2-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "hostnames": [
+        "my-app.example.com"
+      ]
+    }
+  },
+  "default routing mode is cookie when unspecified": {
+    "apiVersion": "gateway.networking.k8s.io/v1",
+    "kind": "HTTPRoute",
+    "metadata": {
+      "name": "my-app",
+      "namespace": "platformatic",
+      "labels": {
+        "plt.dev/managed-by": "icc",
+        "plt.dev/application": "my-app"
+      }
+    },
+    "spec": {
+      "parentRefs": [
+        {
+          "kind": "Gateway",
+          "name": "platform-gateway",
+          "namespace": "platformatic"
+        }
+      ],
+      "rules": [
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              },
+              "headers": [
+                {
+                  "name": "Cookie",
+                  "type": "RegularExpression",
+                  "value": "(.*;\\s*)?__plt_dpl=v1(\\s*;.*)?"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v1-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              },
+              "headers": [
+                {
+                  "name": "x-deployment-id",
+                  "type": "Exact",
+                  "value": "v1"
+                }
+              ]
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v1-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "matches": [
+            {
+              "path": {
+                "type": "PathPrefix",
+                "value": "/my-app"
+              }
+            }
+          ],
+          "backendRefs": [
+            {
+              "name": "my-app-v2-svc",
+              "port": 3042
+            }
+          ],
+          "filters": [
+            {
+              "type": "URLRewrite",
+              "urlRewrite": {
+                "path": {
+                  "type": "ReplacePrefixMatch",
+                  "replacePrefixMatch": "/"
+                }
+              }
+            },
+            {
+              "type": "ResponseHeaderModifier",
+              "responseHeaderModifier": {
+                "add": [
+                  {
+                    "name": "Set-Cookie",
+                    "value": "__plt_dpl=v2; Path=/my-app; HttpOnly; Secure; SameSite=Lax; Max-Age=43200"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

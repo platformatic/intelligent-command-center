@@ -6,10 +6,10 @@ const errors = require('../plugins/errors')
 
 // The actuation mode is a skew-independent application setting (see
 // plugins/actuation-policy.js): it decides workload ownership -- observe (ICC
-// mutates nothing; the customer owns the workload), manage (ICC creates the
-// workload) or advise (ICC returns the manifests). It is settable whether or not
-// skew protection is enabled, so a token-deploy can be driven to manage/advise
-// with skew off.
+// leaves workloads to the customer but applies routes), manage (ICC applies
+// workloads and routes) or advise (ICC returns plans and observes their
+// application). It is settable whether or not skew protection is enabled, so a
+// token deploy can be driven to manage/advise with skew off.
 //
 // This is the cookie/dashboard surface. It is deliberately NOT skew-gated and
 // NOT in the deploy-token allowlist (plugins/deploy-tokens.js), so a CI deploy

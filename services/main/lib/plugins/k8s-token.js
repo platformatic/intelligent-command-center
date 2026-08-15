@@ -23,6 +23,11 @@ function isTokenExpired (token) {
 }
 
 async function plugin (app) {
+  if (app.config.PLT_MACHINIST_PROVIDER === 'ecs') {
+    app.decorate('getK8SJWTToken', async () => undefined)
+    return
+  }
+
   let token
   async function loadToken () {
     const tokenPath = app.config.K8S_TOKEN_PATH

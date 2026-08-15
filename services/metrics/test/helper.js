@@ -35,7 +35,12 @@ async function startMetrics (t, controlPlane, env) {
   return server
 }
 
-async function startPrometheusVersionRPS (t, instance, rpsValue, urlPrefix = '/') {
+// `select` is how the version is expected to be picked out of the metric, which
+// is provider-specific: 'workload' is the Kubernetes kube_pod_labels join,
+// 'label' the watt-extra deploymentVersion filter. The stub answers only the
+// matching shape, so a query built for the wrong provider returns empty here
+// exactly as it would against a real Prometheus.
+async function startPrometheusVersionRPS (t, applicationId, versionLabel, rpsValue, urlPrefix = '/', select = 'label') {
   const prometheus = fastify({ keepAliveTimeout: 1 })
   prometheus.register(formBody)
   t.after(() => prometheus.close())
@@ -45,7 +50,15 @@ async function startPrometheusVersionRPS (t, instance, rpsValue, urlPrefix = '/'
       const { query } = req.body
       const sanitized = sanitizePromQuery(query)
 
-      if (sanitized.includes(`label_app_kubernetes_io_instance="${instance}"`)) {
+      const selected = select === 'workload'
+        ? sanitized.includes(`label_app_kubernetes_io_instance="${versionLabel}"`)
+        : sanitized.includes(`deploymentVersion="${versionLabel}"`)
+
+      const appMatches = applicationId
+        ? sanitized.includes(`applicationId="${applicationId}"`)
+        : !sanitized.includes('applicationId=')
+
+      if (appMatches && selected) {
         return {
           status: 'success',
           data: {

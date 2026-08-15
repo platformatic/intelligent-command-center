@@ -13,12 +13,10 @@ module.exports = fp(async function (app) {
   let controller = null
   let isServerClosed = false
 
-  // Poll versions stuck in pending-apply and confirm any whose pods are
-  // registered and whose live gateway route is accepted. Versions only linger
-  // in pending-apply under advise mode (observe/manage confirm synchronously in
-  // the funnel), so this loop is advise mode's drift check: the external actor
-  // applies the plan on its own schedule, and ICC flips the version active only
-  // once it observes both sides are live.
+  // Poll versions stuck in pending-apply. In advise mode this observes when the
+  // external actor has made the workload and route live. In observe/manage it
+  // retries a cutover deferred by readiness or a failed route apply. In every
+  // mode the version becomes active only after its workload and route are live.
   async function checkPendingApply () {
     const { entities } = app.platformatic
 
@@ -33,6 +31,8 @@ module.exports = fp(async function (app) {
 
     for (const version of pending) {
       try {
+        if (await app.getApplicationById(version.applicationId) === null) continue
+
         const result = await app.confirmPendingApply(version, ctx)
         if (result.confirmed) {
           app.log.info({
@@ -103,5 +103,5 @@ module.exports = fp(async function (app) {
   })
 }, {
   name: 'pending-apply-checker',
-  dependencies: ['env', 'leader', 'version-registry', 'version-cleanup']
+  dependencies: ['env', 'leader', 'applications', 'version-registry', 'version-cleanup']
 })

@@ -1,13 +1,24 @@
 'use strict'
 
 const fp = require('fastify-plugin')
-const { buildHTTPRoute } = require('../lib/httproute-builder')
+const { renderHTTPRoute } = require('../lib/httproute-builder')
+const { buildRoutePlan } = require('../lib/route-plan')
 const { planStep } = require('../lib/actuation')
+const errors = require('./errors')
 
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = fp(async function (app) {
   const enabled = app.env.PLT_FEATURE_SKEW_PROTECTION
   if (!enabled) return
+
+  // Which routing dialect this provider speaks. Kubernetes consumes a rendered
+  // HTTPRoute; everything else takes the neutral route plan and renders it
+  // itself, because ALB rules need infrastructure ARNs ICC does not hold (D3).
+  // Mirrors the env schema's own default. An unset value must not be read as
+  // "not Kubernetes", or a missing variable would silently switch the routing
+  // dialect on a working cluster.
+  const provider = app.env.PLT_MACHINIST_PROVIDER ?? 'k8s'
+  const usesGatewayAPI = provider === 'k8s'
 
   let gateway = null
 
@@ -26,7 +37,10 @@ module.exports = fp(async function (app) {
 
     gateway = {
       name: gateways[0].metadata.name,
-      namespace
+      namespace,
+      // Provider-specific detail the renderer may need. On ECS this carries the
+      // listener ARN; on Kubernetes there is none and it stays undefined.
+      ...(gateways[0].providerMetadata || {})
     }
 
     ctx.logger.info({
@@ -90,12 +104,11 @@ module.exports = fp(async function (app) {
       }
     }
 
-    return buildHTTPRoute({
+    const plan = buildRoutePlan({
       appName: opts.appName,
       namespace: opts.namespace,
       pathPrefix: opts.pathPrefix,
       hostname: opts.hostname || null,
-      gateway: gw,
       productionVersion: opts.productionVersion,
       drainingVersions,
       stagedVersions,
@@ -103,11 +116,95 @@ module.exports = fp(async function (app) {
       cookieName,
       routingMode
     })
+
+    // D4: an ALB has no path-rewrite action, so a path-routed app would receive
+    // its external prefix unstripped. Refuse here rather than emitting rules
+    // that build cleanly and then 404 every request.
+    if (!usesGatewayAPI && !plan.hostname) {
+      throw new errors.PathRoutingNotSupportedByProvider(opts.appName, provider)
+    }
+
+    // Stamped on every plan this function produces, applied and advised alike.
+    // An unstamped plan cannot be ordered against anything: against a fresh
+    // listener it creates unstamped rules that no later plan can be checked
+    // against, and against a stamped one it is refused outright.
+    //
+    // The generation is the ordering that counts. It comes from the same read as
+    // the versions (getDesiredRouting / getVersionState), so it describes the
+    // snapshot this plan was built from rather than the moment it was sent -- the
+    // distinction a wall clock cannot make, and the reason a plan built from old
+    // state could previously win by being emitted late.
+    //
+    // emittedAt rides along for logs and for ordering plans built before the
+    // generation existed. It is never the primary comparison.
+    return {
+      plan: { ...plan, generation: opts.routingGeneration ?? null, emittedAt: Date.now() },
+      gateway: gw
+    }
   }
 
+  // Serialize ICC-initiated route applies with every version transition for this
+  // application across ICC replicas. ICC keeps its PostgreSQL transaction and
+  // advisory lock open while it calls Machinist; Machinist does not participate
+  // in that transaction. The generation is checked after acquiring the same
+  // lock transitions use. An apply that acquires the lock first completes before
+  // the transition commits; an apply that arrives after the transition is
+  // rejected when its generation no longer matches.
+  async function applyCurrentRoute (opts, apply) {
+    if (!Number.isFinite(opts.routingGeneration)) return apply()
+
+    const { db, sql } = app.platformatic
+    return db.tx(async (tx) => {
+      await tx.query(sql`SELECT pg_advisory_xact_lock(hashtext(${opts.appName}))`)
+      const rows = await tx.query(sql`
+        SELECT generation AS "routingGeneration"
+        FROM routing_generations
+        WHERE app_label = ${opts.appName}
+      `)
+      const raw = rows?.[0]?.routingGeneration
+      const current = raw === null || raw === undefined ? null : Number(raw)
+      if (current !== opts.routingGeneration) {
+        throw new errors.RoutingGenerationChanged(
+          opts.appName,
+          String(opts.routingGeneration),
+          current === null ? 'absent' : String(current)
+        )
+      }
+      return apply()
+    })
+  }
+
+  // Named for the Kubernetes object it applies on the provider that has one.
+  // It is the routing actuator on every provider: on ECS it applies the same
+  // plan as ALB listener rules.
   app.decorate('applyHTTPRoute', async (opts, ctx) => {
-    const httpRoute = await buildRoute(opts, ctx)
-    if (!httpRoute) return null
+    const built = await buildRoute(opts, ctx)
+
+    // Throws rather than returning null. Callers act on routing having been
+    // applied -- expiry tears the backend down, activation confirms the version
+    // -- so a silent no-op here becomes a backend removed while its route still
+    // points at it, or a version active with no route at all. An empty discovery
+    // result also cannot be told apart from a transient failure to read it.
+    //
+    // planHTTPRoute still returns null: planning actuates nothing.
+    if (!built) {
+      throw new errors.NoGatewayAvailable(opts.namespace, opts.appName)
+    }
+
+    const { plan, gateway: gw } = built
+
+    if (!usesGatewayAPI) {
+      ctx.logger.info({
+        appName: plan.appName,
+        namespace: opts.namespace,
+        rulesCount: plan.rules.length,
+        provider
+      }, 'applying route plan')
+
+      return applyCurrentRoute(opts, () => app.machinist.applyRoutePlan(opts.namespace, plan, ctx))
+    }
+
+    const httpRoute = renderHTTPRoute(plan, gw)
 
     ctx.logger.info({
       routeName: httpRoute.metadata.name,
@@ -115,27 +212,42 @@ module.exports = fp(async function (app) {
       rulesCount: httpRoute.spec.rules.length
     }, 'applying HTTPRoute')
 
-    const applied = await app.machinist.applyHTTPRoute(
+    const applied = await applyCurrentRoute(opts, () => app.machinist.applyHTTPRoute(
       opts.namespace,
       httpRoute,
       ctx
-    )
+    ))
 
     return applied
   })
 
-  // Advise-mode routing actuator: compute the HTTPRoute the app would need and
-  // return it as a plan step (manifest + command) instead of applying it.
+  // Advise-mode routing actuator: compute the desired route and return it as a
+  // structured plan step instead of applying it.
   app.decorate('planHTTPRoute', async (opts, ctx) => {
-    const httpRoute = await buildRoute(opts, ctx)
-    if (!httpRoute) return null
+    const built = await buildRoute(opts, ctx)
+    if (!built) return null
+
+    const { plan, gateway: gw } = built
+    const description = opts.productionVersion
+      ? `route default traffic to ${opts.productionVersion.versionId}`
+      : 'apply gateway route'
+
+    // Providers without a single declarative route object carry the neutral plan
+    // as their manifest. Advise mode does not duplicate the provider's AWS
+    // reconciler or emit shell: an external actor consumes the structured intent.
+    if (!usesGatewayAPI) {
+      return planStep('RoutePlan', 'apply', {
+        manifest: plan,
+        description
+      })
+    }
+
+    const httpRoute = renderHTTPRoute(plan, gw)
 
     return planStep('HTTPRoute', 'apply', {
       manifest: httpRoute,
       command: `kubectl apply -n ${opts.namespace} -f - # HTTPRoute/${httpRoute.metadata.name}`,
-      description: opts.productionVersion
-        ? `route default traffic to ${opts.productionVersion.versionId}`
-        : 'apply gateway route'
+      description
     })
   })
 

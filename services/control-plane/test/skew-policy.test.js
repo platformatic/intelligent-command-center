@@ -10,6 +10,8 @@ const actuationPolicyPlugin = require('../plugins/actuation-policy')
 function buildApp (opts = {}) {
   const app = fastify({ logger: false })
   const store = []
+  const queries = []
+  const operations = []
   let idCounter = 0
 
   const env = {
@@ -30,6 +32,18 @@ function buildApp (opts = {}) {
 
   app.register(fp(async (app) => {
     app.decorate('platformatic', {
+      // saveSkewPolicy raises the application's routing generation directly, so
+      // this mock has to answer SQL as well as entity calls. Recorded rather than
+      // ignored: one test asserts the bump actually happens.
+      db: {
+        query: async (q) => { queries.push(q); operations.push({ kind: 'query', query: q }); return [] },
+        // saveSkewPolicy commits the row and its generation bump together, so the
+        // mock has to run the callback rather than only expose query.
+        tx: async (fn) => fn({
+          query: async (q) => { queries.push(q); operations.push({ kind: 'query', query: q }); return [] }
+        })
+      },
+      sql: (strings, ...values) => ({ strings: [...strings], values }),
       entities: {
         skewProtectionPolicy: {
           find: async ({ where }) => {
@@ -41,6 +55,7 @@ function buildApp (opts = {}) {
             })
           },
           save: async ({ input }) => {
+            operations.push({ kind: 'save' })
             if (input.id) {
               const idx = store.findIndex(r => r.id === input.id)
               if (idx !== -1) {
@@ -62,7 +77,7 @@ function buildApp (opts = {}) {
   app.register(actuationPolicyPlugin)
   app.register(skewPolicyPlugin)
 
-  return { app, store }
+  return { app, store, queries, operations }
 }
 
 test('should not register decorators when feature is disabled', async (t) => {
@@ -373,4 +388,36 @@ test('cookieRoutingSupported reflects the provider', async (t) => {
   await k8s.app.ready()
   t.after(() => k8s.app.close())
   assert.strictEqual((await k8s.app.resolveSkewPolicy('app-k8s')).cookieRoutingSupported, true)
+})
+
+test('saving a policy raises the routing generation', async (t) => {
+  // Routing mode, cookie name and cookie lifetime live here, not in
+  // version_registry, so changing one alters the route plan without changing any
+  // version. Without this bump two different route intents would carry the same
+  // generation, compare equal, and be free to apply out of order.
+  const { app, queries } = buildApp()
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.saveSkewPolicy('app-1', { routingMode: 'query' })
+
+  const sql = queries.map(q => q.strings.join('?')).join(' ')
+  assert.match(sql, /INSERT INTO routing_generations/)
+  assert.match(sql, /generation \+ 1/, 'increments rather than overwrites')
+  assert.match(sql, /pg_advisory_xact_lock/, 'serialized against version transitions')
+  assert.ok(queries.some(q => q.values.includes('app-1')), 'scoped to the application')
+})
+
+test('saving a policy takes the application lock before writing the policy', async (t) => {
+  const { app, operations } = buildApp()
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.saveSkewPolicy('app-1', { routingMode: 'query' })
+
+  const lock = operations.findIndex(operation =>
+    operation.kind === 'query' && operation.query.strings.join(' ').includes('pg_advisory_xact_lock'))
+  const save = operations.findIndex(operation => operation.kind === 'save')
+  assert.ok(lock >= 0)
+  assert.ok(save > lock, 'the policy write must happen after taking the version-transition lock')
 })

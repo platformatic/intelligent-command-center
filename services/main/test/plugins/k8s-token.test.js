@@ -74,6 +74,21 @@ test('k8s-token plugin handles missing token files', async () => {
   assert.equal(token, validToken, 'Should use fallback token from environment')
 })
 
+test('k8s-token plugin does not load a token for the ECS provider', async () => {
+  setUpEnvironment({
+    PLT_MACHINIST_PROVIDER: 'ecs',
+    K8S_TOKEN_PATH: '/does/not/exist/token',
+    PLT_TEST_TOKEN: validToken
+  })
+
+  const app = fastify()
+  await app.register(configPlugin)
+  await app.register(k8sTokenPlugin)
+
+  const token = await app.getK8SJWTToken()
+  assert.equal(token, undefined, 'Should not load either a K8s service-account token or its test fallback')
+})
+
 test('k8s-token plugin handles token expiration', async (t) => {
   const expiredToken = encodeJwtPayload(Math.floor(Date.now() / 1000) - 3600) // Expired 1 hour ago
 

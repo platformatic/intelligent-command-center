@@ -157,15 +157,25 @@ const NodeJSMetricChart = ({
         }
         for (let i = 0; i < numberOfLines; i++) {
           const path = paths[i]
+          const dot = tooltipDots[i]
 
           // if the pointer is out of the "data area"
           // (on the left or on the right)
           // hide the dots
           if (xPos < xMargin || xPos > (w - radiusDotsTooltip)) {
-            tooltipDots[i].style('opacity', 0)
+            dot.style('opacity', 0)
             continue
           }
-          tooltipDots[i]
+
+          // A series can legitimately contain no values, for example task CPU
+          // on ECS while ELU is available. D3 then creates an empty SVG path;
+          // getPointAtLength throws on it instead of returning a point.
+          if (data.values[i] == null || !path?.getAttribute('d')) {
+            dot.style('opacity', 0)
+            continue
+          }
+
+          dot
             .style('opacity', 1)
             .attr('cx', xPos)
             .attr('cy', findY(path, path.getTotalLength(), xPos, w))

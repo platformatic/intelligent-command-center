@@ -2,7 +2,6 @@
 
 const fp = require('fastify-plugin')
 const { resolveActuation } = require('../lib/actuation')
-const { toVersionRef } = require('../lib/version-ref')
 
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = fp(async function (app) {
@@ -14,67 +13,46 @@ module.exports = fp(async function (app) {
   })
 
   async function reconcileHTTPRoutes (app) {
-    const { entities } = app.platformatic
+    // Distinct application labels, in SQL. Not a paged read of version rows:
+    // find() defaults to LIMIT 10 and this spans every application, so a cap
+    // silently drops applications -- and offset paging is no better, because a
+    // transition removing a row from the filtered statuses between pages shifts
+    // the window and skips one. The label list is small and bounded by the number
+    // of applications, so it needs neither.
+    const { db, sql } = app.platformatic
+    const labelRows = await db.query(sql`
+      SELECT DISTINCT vr.app_label AS "appLabel"
+      FROM version_registry vr
+      JOIN applications a ON a.id = vr.application_id
+      WHERE a.deleted = false
+        AND vr.status IN ('active', 'draining', 'staged')
+    `)
 
-    const versions = await entities.versionRegistry.find({
-      where: {
-        status: { in: ['active', 'draining', 'staged'] }
-      }
-    })
-
-    if (versions.length === 0) {
+    if (labelRows.length === 0) {
       app.log.info('httproute reconciler: no active, draining, or staged versions found')
       return
-    }
-
-    // Group by appLabel
-    const appMap = new Map()
-    for (const v of versions) {
-      if (!appMap.has(v.appLabel)) {
-        appMap.set(v.appLabel, [])
-      }
-      appMap.get(v.appLabel).push(v)
     }
 
     let reconciled = 0
     let skipped = 0
 
-    for (const [appLabel, appVersions] of appMap) {
+    for (const { appLabel } of labelRows) {
       try {
-        let productionVersion = null
-        let activeVersion = null
-        const drainingVersions = []
-        const stagedVersions = []
-
-        for (const v of appVersions) {
-          const versionRef = toVersionRef(v)
-          if (v.status === 'active') {
-            productionVersion = versionRef
-            activeVersion = v
-          } else if (v.status === 'staged') {
-            stagedVersions.push(versionRef)
-          } else {
-            drainingVersions.push(versionRef)
-          }
-        }
-
-        if (!productionVersion) {
+        // Active version, routing metadata, all backends, and generation come
+        // from one database snapshot. Splitting the active-label read from the
+        // desired-state read lets an intervening cutover stamp the old active as
+        // production with the new generation, which the provider must accept.
+        const desired = await app.getCurrentRouting(appLabel)
+        if (!desired.productionVersion) {
           app.log.warn({ appLabel }, 'httproute reconciler: no active version, skipping')
           skipped++
           continue
         }
 
-        // Routing metadata (namespace, pathPrefix, hostname) must come from the
-        // ACTIVE version, not an arbitrary appVersions[0]: versions can disagree
-        // (e.g. an old path-based version still draining alongside a new
-        // hostname-based one), and only the active version reflects how the app
-        // is currently served.
-        const ref = activeVersion
-
         // Advise mode: ICC actuates no routing, so it must not rebuild the route
         // on failover. The external actor owns cluster routing state.
         if (app.resolveSkewPolicy) {
-          const { mode } = await app.resolveSkewPolicy(ref.applicationId)
+          const { mode } = await app.resolveSkewPolicy(desired.applicationId)
           if (resolveActuation(mode).routing !== 'apply') {
             app.log.info({ appLabel }, 'httproute reconciler: advise mode, skipping route rebuild')
             skipped++
@@ -84,13 +62,14 @@ module.exports = fp(async function (app) {
 
         await app.applyHTTPRoute({
           appName: appLabel,
-          namespace: ref.namespace,
-          pathPrefix: ref.pathPrefix,
-          hostname: ref.hostname || null,
-          productionVersion,
-          drainingVersions,
-          stagedVersions,
-          applicationId: ref.applicationId
+          namespace: desired.namespace,
+          pathPrefix: desired.pathPrefix,
+          hostname: desired.hostname,
+          routingGeneration: desired.routingGeneration,
+          productionVersion: desired.productionVersion,
+          drainingVersions: desired.drainingVersions,
+          stagedVersions: desired.stagedVersions,
+          applicationId: desired.applicationId
         }, { logger: app.log })
 
         reconciled++
@@ -102,7 +81,7 @@ module.exports = fp(async function (app) {
     app.log.info({
       reconciled,
       skipped,
-      total: appMap.size
+      total: labelRows.length
     }, 'httproute reconciler: reconciliation complete')
   }
 }, {

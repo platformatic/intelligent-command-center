@@ -124,7 +124,13 @@ test('applyHTTPRoute should discover gateway and call machinist', async (t) => {
   assert.ok(result)
 })
 
-test('applyHTTPRoute should return null when no gateway found', async (t) => {
+// Contract change: applied routing now THROWS when no gateway is discovered.
+// It used to resolve to null, and every caller read that as success -- expiry
+// tore backends down without removing their routes, and activation confirmed
+// versions that had none. An empty discovery result is also indistinguishable
+// from a transient failure to read it. Planning still returns null (below):
+// planning actuates nothing.
+test('applyHTTPRoute should throw when no gateway is found', async (t) => {
   const app = buildApp(
     { PLT_FEATURE_SKEW_PROTECTION: 'true' },
     { listGateways: () => [] }
@@ -132,15 +138,17 @@ test('applyHTTPRoute should return null when no gateway found', async (t) => {
   await app.ready()
   t.after(() => app.close())
 
-  const result = await app.applyHTTPRoute({
-    appName: 'myapp',
-    namespace: 'platformatic',
-    pathPrefix: '/myapp',
-    productionVersion: { versionId: 'v1.0.0', serviceName: 'myapp-v1', port: 3042 },
-    drainingVersions: []
-  }, mockCtx)
-
-  assert.strictEqual(result, null)
+  await assert.rejects(
+    () => app.applyHTTPRoute({
+      appName: 'myapp',
+      namespace: 'platformatic',
+      pathPrefix: '/myapp',
+      productionVersion: { versionId: 'v1.0.0', serviceName: 'myapp-v1', port: 3042 },
+      drainingVersions: []
+    }, mockCtx),
+    err => err.code === 'PLT_CONTROL_PLANE_NO_GATEWAY_AVAILABLE' &&
+      /myapp/.test(err.message) && /platformatic/.test(err.message)
+  )
 })
 
 test('applyHTTPRoute should cache gateway across calls', async (t) => {
@@ -420,4 +428,25 @@ test('applyHTTPRoute defaults to cookie mode when the env var is unset', async (
   assert.strictEqual(rules[0].matches[0].queryParams, undefined)
   assert.strictEqual(rules[0].matches[0].headers[0].name, 'Cookie')
   assert.strictEqual(rules.at(-1).filters[1].type, 'ResponseHeaderModifier')
+})
+
+test('planHTTPRoute still returns null when no gateway is found', async (t) => {
+  // Planning actuates nothing, so an absent gateway is simply nothing to plan;
+  // only the applied path treats it as a failure.
+  const app = buildApp(
+    { PLT_FEATURE_SKEW_PROTECTION: 'true' },
+    { listGateways: () => [] }
+  )
+  await app.ready()
+  t.after(() => app.close())
+
+  const step = await app.planHTTPRoute({
+    appName: 'myapp',
+    namespace: 'platformatic',
+    pathPrefix: '/myapp',
+    productionVersion: { versionId: 'v1.0.0', serviceName: 'myapp-v1', port: 3042 },
+    drainingVersions: []
+  }, mockCtx)
+
+  assert.strictEqual(step, null)
 })

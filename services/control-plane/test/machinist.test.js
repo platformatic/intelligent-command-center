@@ -61,6 +61,14 @@ async function startMockMachinist (t, handlers = {}) {
     return { status: 'Success' }
   })
 
+  machinist.put('/:provider/gateway/routeplans/:namespace', async (req, reply) => {
+    handlers.onApplyRoutePlan?.({ namespace: req.params.namespace, plan: req.body })
+    if (handlers.routePlanStatus) {
+      return reply.code(handlers.routePlanStatus).send(handlers.routePlanBody ?? {})
+    }
+    return { applied: true }
+  })
+
   await machinist.listen({ host: '127.0.0.1', port: 0 })
   t.after(() => machinist.close())
 
@@ -214,4 +222,34 @@ test('URL prefix uses PLT_MACHINIST_PROVIDER env var', async (t) => {
 
   await app.machinist.getMachine('my-cluster', 'task-id', ctx)
   assert.strictEqual(hit, 'ecs')
+})
+
+test('a stale-plan 409 keeps its meaning instead of becoming a generic failure', async (t) => {
+  // Machinist answers 409 MCHNST_STALE_ROUTE_PLAN when the listener already
+  // carries a newer plan. Callers only need "did not apply", but flattening it
+  // into a 500 loses the distinction between a conflict and a fault everywhere
+  // it is read back.
+  const { address } = await startMockMachinist(t, {
+    routePlanStatus: 409,
+    routePlanBody: { code: 'MCHNST_STALE_ROUTE_PLAN', message: 'the listener already carries a newer one' }
+  })
+  const app = await buildClient(t, address)
+
+  await assert.rejects(
+    () => app.machinist.applyRoutePlan('platformatic', { appName: 'myapp', rules: [] }, ctx),
+    err => err.code === 'PLT_CONTROL_PLANE_STALE_ROUTE_PLAN' && err.statusCode === 409
+  )
+})
+
+test('any other route-plan failure stays a generic apply failure', async (t) => {
+  const { address } = await startMockMachinist(t, {
+    routePlanStatus: 500,
+    routePlanBody: { code: 'MCHNST_SOMETHING_ELSE', message: 'boom' }
+  })
+  const app = await buildClient(t, address)
+
+  await assert.rejects(
+    () => app.machinist.applyRoutePlan('platformatic', { appName: 'myapp', rules: [] }, ctx),
+    err => err.code === 'PLT_CONTROL_PLANE_FAILED_TO_APPLY_ROUTE_PLAN'
+  )
 })

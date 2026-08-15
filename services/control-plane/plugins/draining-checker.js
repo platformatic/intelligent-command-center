@@ -23,7 +23,11 @@ module.exports = fp(async function (app) {
   let controller = null
   let isServerClosed = false
 
-  const getVersionRPS = createVersionRPS({ metricsUrl, trafficWindowMs, log: app.log })
+  const getVersionRPS = createVersionRPS({
+    metricsUrl,
+    trafficWindowMs,
+    log: app.log
+  })
 
   // Exposed for the version manager's traffic-split view (read-only).
   if (!app.hasDecorator('getVersionRPS')) {
@@ -40,9 +44,10 @@ module.exports = fp(async function (app) {
     await recommendExpire(version, reason, ctx)
   }
 
-  // Advise mode: instead of scaling pods down, the checker records a
-  // recommendation (with the command an operator would run) and leaves the
-  // version draining. This is the advisor behavior from the design doc §17.2.
+  // Advise mode: instead of scaling the workload down, the checker records a
+  // recommendation and leaves the version draining. Kubernetes retains its
+  // command hint; ECS records structured intent and leaves AWS reconciliation
+  // to machinist or the customer's automation.
   async function recommendExpire (version, reason, ctx) {
     app.log.info({
       appLabel: version.appLabel,
@@ -50,6 +55,7 @@ module.exports = fp(async function (app) {
       reason
     }, 'advise mode — recommending expire instead of executing')
     if (app.recordVersionAudit) {
+      const k8s = (app.env.PLT_MACHINIST_PROVIDER ?? 'k8s') === 'k8s'
       await app.recordVersionAudit({
         applicationId: version.applicationId,
         versionLabel: version.versionLabel,
@@ -57,7 +63,9 @@ module.exports = fp(async function (app) {
         reason,
         detail: {
           action: 'expire',
-          command: `kubectl -n ${version.namespace} scale deployment/${version.controllerName} --replicas=0`
+          ...(k8s
+            ? { command: `kubectl -n ${version.namespace} scale deployment/${version.controllerName} --replicas=0` }
+            : { manifest: { namespace: version.namespace, name: version.controllerName, replicas: 0 } })
         }
       }, ctx)
     }
@@ -76,6 +84,30 @@ module.exports = fp(async function (app) {
 
     const ctx = { logger: app.log, actor: { type: 'system', name: 'draining-checker' } }
     for (const version of pending) {
+      if (await app.getApplicationById(version.applicationId) === null) continue
+
+      // Two ways a version lands here, and they need opposite handling.
+      //
+      // In advise mode ICC actuates nothing, so it waits and observes the
+      // customer's teardown. In observe/manage ICC owns the teardown, so a
+      // version sitting here means an earlier attempt failed part-way -- almost
+      // always a transient routing error -- and the fix is to run it again.
+      // Observing would wait forever for something only ICC does.
+      const { mode } = await app.resolveActuationMode(version.applicationId)
+      const { routing } = resolveActuation(mode)
+      if (routing === 'apply') {
+        const retry = await app.expireAndCleanup(version, ctx).catch((err) => {
+          app.log.error({ err, appLabel: version.appLabel, versionLabel: version.versionLabel },
+            'pending-expire: teardown retry failed; will retry again')
+          return { expired: false }
+        })
+        if (retry.expired) {
+          app.log.info({ appLabel: version.appLabel, versionLabel: version.versionLabel },
+            'pending-expire: teardown retry succeeded -- version expired')
+        }
+        continue
+      }
+
       const teardown = await app.confirmTeardown(version, ctx).catch((err) => {
         app.log.error({ err, appLabel: version.appLabel, versionLabel: version.versionLabel },
           'failed to confirm pending-expire teardown')
@@ -107,6 +139,8 @@ module.exports = fp(async function (app) {
     const ctx = { logger: app.log, actor: { type: 'system', name: 'draining-checker' } }
 
     for (const version of drainingVersions) {
+      if (await app.getApplicationById(version.applicationId) === null) continue
+
       const drainedAt = version.drainedAt
         ? new Date(version.drainedAt).getTime()
         : new Date(version.createdAt).getTime()
@@ -264,5 +298,5 @@ module.exports = fp(async function (app) {
   })
 }, {
   name: 'draining-checker',
-  dependencies: ['env', 'leader', 'version-registry', 'version-cleanup', 'skew-policy']
+  dependencies: ['env', 'leader', 'applications', 'version-registry', 'version-cleanup', 'skew-policy']
 })

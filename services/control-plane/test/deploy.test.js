@@ -32,6 +32,10 @@ function buildApp (opts = {}) {
       const name = `${o.appName}-${o.version}`
       return { applied: true, controllerName: name, serviceName: name }
     })
+    // Decorated by the workload plugin in production. The deploy plan names
+    // the prospective route backend with it, because on a provider that
+    // normalises names the Kubernetes-shaped one refers to nothing.
+    app.decorate('workloadName', (o) => (opts.workloadName ? opts.workloadName(o) : `${o.appName}-${o.version}`))
     app.decorate('planWorkload', (o) => {
       calls.planWorkload.push(o)
       return [{ kind: 'Deployment', action: 'apply', manifest: buildDeployment(o), command: 'kubectl apply' }]
@@ -346,4 +350,48 @@ test('skew off: deploy/plan plans the workload only, no routing', async (t) => {
   const body = JSON.parse(res.body)
   assert.strictEqual(body.plan.find(s => s.kind === 'HTTPRoute'), undefined)
   assert.strictEqual(calls.planWorkload.length, 1)
+})
+
+// ── the prospective route backend has to name what the provider will create ──
+//
+// The deploy plan is built before anything is deployed, so it cannot ask the
+// provider what the workload ended up being called; it has to derive the same
+// name. On ECS that is not the Kubernetes-shaped one: dots are rejected there,
+// so `leads-demo-v1.2.3` becomes `leads-demo-v1-2-3-<digest>`. Getting this
+// wrong produces a plan whose route backend resolves to no service at all.
+
+test('the deploy plan routes to the name the provider will create', async (t) => {
+  const { app, calls } = buildApp({
+    applications: apps,
+    // What the workload plugin returns on a provider that normalises names.
+    workloadName: (o) => `${o.appName}-v1-2-3-9d2ee3`
+  })
+  await app.ready()
+  t.after(() => app.close())
+
+  const res = await app.inject({
+    method: 'POST',
+    url: `/applications/${APP_ID}/deploy/plan`,
+    payload: { image: 'reg.example.com/leads-demo:abc', version: 'v1.2.3', hostname: 'leads.example.com' }
+  })
+
+  assert.strictEqual(res.statusCode, 200)
+  const [{ prospective }] = calls.getDesiredRouting
+  assert.strictEqual(prospective.serviceName, 'leads-demo-v1-2-3-9d2ee3')
+  assert.ok(!JSON.stringify(calls.planHTTPRoute).includes('leads-demo-v1.2.3'),
+    'no dotted service name may reach the route plan')
+})
+
+test('the deploy plan still uses the plain name on kubernetes', async (t) => {
+  const { app, calls } = buildApp({ applications: apps })
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.inject({
+    method: 'POST',
+    url: `/applications/${APP_ID}/deploy/plan`,
+    payload: { image: 'reg.example.com/leads-demo:abc', version: 'v3', hostname: 'leads.example.com' }
+  })
+
+  assert.strictEqual(calls.getDesiredRouting[0].prospective.serviceName, 'leads-demo-v3')
 })

@@ -37,7 +37,13 @@ function buildApp (opts = {}) {
 
   app.register(fp(async (app) => {
     app.decorate('platformatic', {
-      db: { tx: async (fn) => fn({ query: async () => {} }) },
+      db: {
+        tx: async (fn) => fn({ query: async () => [] }),
+        // The routing generation is read with SQL, so this has to answer.
+        // Empty means "no generation recorded", which is what a fresh
+        // application looks like.
+        query: async () => []
+      },
       sql: () => {},
       entities: {
         versionRegistry: {

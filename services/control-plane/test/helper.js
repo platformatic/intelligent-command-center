@@ -452,15 +452,18 @@ async function startMetrics (t, opts = {}) {
   return metrics
 }
 
+// machinist mounts every route under /{provider}, so the double takes the same
+// prefix; pass opts.provider = 'ecs' to drive the ECS contract.
 async function startMachinist (t, opts = {}) {
   const machinist = fastify({ keepAliveTimeout: 1 })
+  const p = `/${opts.provider ?? 'k8s'}`
 
-  machinist.get('/k8s/machines/:namespace/:id', async (req) => {
+  machinist.get(`${p}/machines/:namespace/:id`, async (req) => {
     const machineId = req.params.id
     return opts.getMachineDetails?.(machineId)
   })
 
-  machinist.get('/k8s/machines/:namespace', async (req) => {
+  machinist.get(`${p}/machines/:namespace`, async (req) => {
     const namespace = req.params.namespace
     const labelsParam = req.query.labels
     const labelsArray = Array.isArray(labelsParam) ? labelsParam : [labelsParam].filter(Boolean)
@@ -472,18 +475,18 @@ async function startMachinist (t, opts = {}) {
     return opts.getMachines?.(namespace, labels) ?? []
   })
 
-  machinist.patch('/k8s/machines/:namespace/:id/labels', async (req) => {
+  machinist.patch(`${p}/machines/:namespace/:id/labels`, async (req) => {
     const machineId = req.params.id
     const labels = req.body.labels
     return opts.setMachineLabels?.(machineId, labels) ?? { labels }
   })
 
-  machinist.get('/k8s/gateway/gateways/:namespace', async (req) => {
+  machinist.get(`${p}/gateway/gateways/:namespace`, async (req) => {
     const namespace = req.params.namespace
     return opts.listGateways?.(namespace) ?? []
   })
 
-  machinist.get('/k8s/services/:namespace', async (req) => {
+  machinist.get(`${p}/services/:namespace`, async (req) => {
     const namespace = req.params.namespace
     const labelsParam = req.query.labels
     const labelsArray = Array.isArray(labelsParam) ? labelsParam : [labelsParam].filter(Boolean)
@@ -495,31 +498,48 @@ async function startMachinist (t, opts = {}) {
     return opts.getServicesByLabels?.(namespace, labels) ?? []
   })
 
-  machinist.put('/k8s/gateway/httproutes/:namespace', async (req) => {
+  machinist.put(`${p}/gateway/httproutes/:namespace`, async (req) => {
     const namespace = req.params.namespace
     return opts.applyHTTPRoute?.(namespace, req.body) ?? req.body
   })
 
-  machinist.delete('/k8s/gateway/httproutes/:namespace/:name', async (req) => {
+  machinist.delete(`${p}/gateway/httproutes/:namespace/:name`, async (req) => {
     const { namespace, name } = req.params
     return opts.deleteHTTPRoute?.(namespace, name) ?? {}
   })
 
-  machinist.post('/k8s/controllers/:namespace/:name', async (req) => {
+  machinist.post(`${p}/controllers/:namespace/:name`, async (req) => {
     const { namespace, name } = req.params
     const { replicas } = req.body
     opts.updateControllerReplicas?.(namespace, name, replicas)
     return { name, replicas, labels: {} }
   })
 
-  machinist.delete('/k8s/controllers/:namespace/:name', async (req) => {
+  machinist.delete(`${p}/controllers/:namespace/:name`, async (req) => {
     const { namespace, name } = req.params
     return opts.deleteController?.(namespace, name) ?? { status: 'Success' }
   })
 
-  machinist.delete('/k8s/services/:namespace/:name', async (req) => {
+  machinist.delete(`${p}/services/:namespace/:name`, async (req) => {
     const { namespace, name } = req.params
     return opts.deleteService?.(namespace, name) ?? { status: 'Success' }
+  })
+
+  // The apply endpoints. Tests that only needed the client used to stub the
+  // decorator instead, which left the HTTP contract itself uncovered.
+  machinist.put(`${p}/controllers/:namespace`, async (req) => {
+    const namespace = req.params.namespace
+    return opts.applyDeployment?.(namespace, req.body) ?? req.body
+  })
+
+  machinist.put(`${p}/services/:namespace`, async (req) => {
+    const namespace = req.params.namespace
+    return opts.applyService?.(namespace, req.body) ?? req.body
+  })
+
+  machinist.put(`${p}/secrets/:namespace`, async (req) => {
+    const namespace = req.params.namespace
+    return opts.applySecret?.(namespace, req.body) ?? req.body
   })
 
   t?.after(async () => {

@@ -265,8 +265,12 @@ const getAppRPSMetrics = async (applicationId) => {
   return rps
 }
 
-const getVersionRPSMetrics = async (instance, timeWindow) => {
-  const query = createVersionRPSQuery({ instance, timeWindow })
+// Per-version RPS. The caller selects the version the way its provider allows:
+// `instance` is the Kubernetes workload to join on, `deploymentVersion` the
+// watt-extra `deploymentVersion` label. Passing neither reads the whole
+// application, which is why the routes resolve one before calling.
+const getVersionRPSMetrics = async ({ applicationId, deploymentVersion, instance, timeWindow }) => {
+  const query = createVersionRPSQuery({ applicationId, deploymentVersion, instance, timeWindow })
   const rpsRes = await queryPrometheus(query)
   const rps = parseFloat(rpsRes?.data?.result[0]?.value[1]) || 0
   return rps

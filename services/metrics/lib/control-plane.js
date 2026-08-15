@@ -47,9 +47,9 @@ async function getVersionInstance (controlPlane, appId, versionLabel, logger, pr
   if (!versionLabel) return null
 
   if (provider === 'ecs') {
-    // prometheus-sd adds the ECS service's plt.dev/version tag to every scraped
-    // application metric as `version`, so ECS filters directly on that label and
-    // does not need a Kubernetes controller name.
+    // Watt-Extra adds ICC's resolved deployment version directly to application
+    // metrics as `deploymentVersion`, so ECS filters on that label and does not
+    // need a Kubernetes controller name or kube-state-metrics join.
     return null
   }
 

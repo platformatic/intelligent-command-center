@@ -14,13 +14,13 @@ const { toGB } = require('./utils')
 
 const step = '5s'
 
-const getMemMetrics = async ({ appId, timeWindow, instance, version }) => {
+const getMemMetrics = async ({ appId, timeWindow, instance, deploymentVersion }) => {
   const end = new Date().getTime() / 1000
   const start = end - timeWindow * 60
 
-  const rssMemoryQuery = createRSSMemoryQuery({ appId, instance, version })
-  const totalHEAPMemoryQuery = createTotalHEAPMemoryQuery({ appId, instance, version })
-  const usedHEAPMemoryQuery = createUsedHEAPMemoryQuery({ appId, instance, version })
+  const rssMemoryQuery = createRSSMemoryQuery({ appId, instance, deploymentVersion })
+  const totalHEAPMemoryQuery = createTotalHEAPMemoryQuery({ appId, instance, deploymentVersion })
+  const usedHEAPMemoryQuery = createUsedHEAPMemoryQuery({ appId, instance, deploymentVersion })
   const [rssRes, totalHeapRes, usedHeapRes] = await Promise.all([
     queryRangePrometheus(rssMemoryQuery, start, end, step),
     queryRangePrometheus(totalHEAPMemoryQuery, start, end, step),
@@ -48,16 +48,15 @@ const getMemMetrics = async ({ appId, timeWindow, instance, version }) => {
   return data
 }
 
-const getCpuEventMetrics = async ({ appId, timeWindow, instance, version, includeCPU = true }) => {
+const getCpuEventMetrics = async ({ appId, timeWindow, instance, deploymentVersion, includeCPU = true }) => {
   const end = new Date().getTime() / 1000
   const start = end - timeWindow * 60
   const cpuQuery = createCPUQuery({ appId, instance })
-  const eventLoopQuery = createEventLoopQuery({ appId, instance, version })
+  const eventLoopQuery = createEventLoopQuery({ appId, instance, deploymentVersion })
 
   const [cpuRes, eventLoopRes] = await Promise.all([
-    // process_cpu_percent_usage is not a safe ECS fallback because os.cpus()
-    // can make it host-wide rather than task-scoped. Skip CPU on ECS until task
-    // or container CPU metrics are available from the AWS metrics pipeline.
+    // ECS does not expose Kubernetes cAdvisor CPU series. Skip CPU until the
+    // AWS metrics pipeline provides task or container CPU data.
     includeCPU ? queryRangePrometheus(cpuQuery, start, end, step) : null,
     queryRangePrometheus(eventLoopQuery, start, end, step)
   ])
@@ -93,12 +92,12 @@ const getCpuEventMetrics = async ({ appId, timeWindow, instance, version, includ
   return data
 }
 
-const getLatencyMetrics = async ({ appId, entrypoint, timeWindow, instance, version }) => {
+const getLatencyMetrics = async ({ appId, entrypoint, timeWindow, instance, deploymentVersion }) => {
   const end = new Date().getTime() / 1000
   const start = end - timeWindow * 60
-  const latencyQuery90 = createLatencyQuery({ appId, entrypoint, quantile: '0.9', instance, version })
-  const latencyQuery95 = createLatencyQuery({ appId, entrypoint, quantile: '0.95', instance, version })
-  const latencyQuery99 = createLatencyQuery({ appId, entrypoint, quantile: '0.99', instance, version })
+  const latencyQuery90 = createLatencyQuery({ appId, entrypoint, quantile: '0.9', instance, deploymentVersion })
+  const latencyQuery95 = createLatencyQuery({ appId, entrypoint, quantile: '0.95', instance, deploymentVersion })
+  const latencyQuery99 = createLatencyQuery({ appId, entrypoint, quantile: '0.99', instance, deploymentVersion })
   const [latencyRes90, latencyRes95, latencyRes99] = await Promise.all([
     queryRangePrometheus(latencyQuery90, start, end, step),
     queryRangePrometheus(latencyQuery95, start, end, step),

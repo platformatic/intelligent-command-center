@@ -10,12 +10,14 @@
 // | mode    | workload | routing | meaning                                        |
 // | observe | noop     | apply   | you deploy workloads; ICC manages routing      |
 // | manage  | apply    | apply   | ICC owns the full deploy lifecycle             |
-// | advise  | plan     | plan    | ICC mutates nothing; it returns manifests/cmds |
+// | advise  | plan     | plan    | ICC mutates nothing; it returns structured plans |
 //
-// `apply` calls machinist; `plan` collects a manifest/command without mutating;
-// `noop` does nothing. The lifecycle layer reads only the resolved slot value
-// (apply/plan/noop) and never the provider behind it, so machinist stays
-// provider-dumb.
+// `apply` calls machinist; `plan` collects a manifest and, where useful, an
+// optional command hint without mutating; `noop` does nothing. ECS advice is
+// deliberately manifest-only so AWS reconciliation remains inside machinist.
+// The lifecycle layer reads only the resolved slot value (apply/plan/noop) and
+// never branches on the provider; Machinist encapsulates provider-specific
+// reconciliation.
 const PRESETS = {
   observe: { workload: 'noop', routing: 'apply' },
   manage: { workload: 'apply', routing: 'apply' },
@@ -28,8 +30,8 @@ function resolveActuation (mode) {
   return PRESETS[mode] || PRESETS.observe
 }
 
-// A single plan entry. `manifest` is the resource ICC would apply; `command` is
-// the equivalent the external actor can run in advise mode.
+// A single plan entry. `manifest` is the structured intent ICC would apply;
+// `command` is an optional convenience hint (currently used by Kubernetes).
 function planStep (kind, action, { manifest = null, command = null, description = null } = {}) {
   return { kind, action, manifest, command, description }
 }

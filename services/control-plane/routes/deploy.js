@@ -3,7 +3,7 @@
 'use strict'
 
 const errors = require('../plugins/errors')
-const { resourceName, APP_PORT } = require('../lib/deployment-builder')
+const { APP_PORT } = require('../lib/deployment-builder')
 const { deriveVersion } = require('../lib/version')
 
 /** @param {import('fastify').FastifyInstance} app */
@@ -102,8 +102,9 @@ module.exports = async function (app) {
       // reactive registration path derives the same '/' from the hostname label.
       pathPrefix: body.pathPrefix ?? '/',
       expirePolicy: body.expirePolicy ?? null,
-      // The app's HTTP port. ICC has no running pod to learn it from in advise
-      // mode, so it comes from the request; default to the Watt convention (3042).
+      // The app's HTTP port. ICC has no running instance to learn it from while
+      // planning, so it comes from the request; default to the Watt convention
+      // (3042).
       port: body.port ?? APP_PORT,
       isWorkflow: body.expirePolicy === 'workflow',
       minReplicas: body.minReplicas ?? null,
@@ -114,20 +115,22 @@ module.exports = async function (app) {
     }
   }
 
-  // Build the deploy plan for a not-yet-registered version: the workload
-  // (Deployment + Service) AND the routing (HTTPRoute that makes it the gateway
-  // default). Read-only -- it templates manifests and mutates nothing. The
-  // version is not registered yet (it registers reactively when the pod boots),
-  // so the route is planned against a prospective production version. Without the
-  // route step the version never becomes the default and pending-apply-checker
-  // never confirms it.
+  // Build the deploy plan for a not-yet-registered version: the provider's
+  // workload and the route that makes it the default backend. Read-only: it
+  // builds structured intent and mutates nothing. The version is not registered
+  // yet, so the route is planned against a prospective production version.
+  // Without the route step the version never becomes the default and the
+  // pending-apply checker never confirms it.
   async function buildDeployPlan (opts, applicationId, ctx) {
     const appLabel = opts.appName
     const plan = app.planWorkload(opts)
     if (app.planHTTPRoute && app.getDesiredRouting) {
       const prospective = {
         versionId: opts.version,
-        serviceName: resourceName(appLabel, opts.version, opts.image),
+        // The name the provider will give it. On ECS that is not the
+        // Kubernetes-shaped one -- dots are rejected there -- and a route
+        // plan's backend is resolved by looking the service up by name.
+        serviceName: app.workloadName(opts),
         port: opts.port
       }
       const desired = await app.getDesiredRouting(appLabel, opts.version, prospective)
@@ -137,6 +140,7 @@ module.exports = async function (app) {
           namespace: opts.namespace,
           pathPrefix: opts.pathPrefix,
           hostname: opts.hostname,
+          routingGeneration: desired.routingGeneration,
           productionVersion: desired.productionVersion,
           drainingVersions: desired.drainingVersions,
           stagedVersions: desired.stagedVersions,
@@ -176,11 +180,11 @@ module.exports = async function (app) {
     return { intent: 'deploy', mode, plan }
   }
 
-  // The deploy API is the deploy mechanism: it creates the workload (Deployment +
-  // Service, plus the image-pull Secret when credentials were sent). The booting
-  // pod then self-registers via /pods/:podId/instance and ICC learns the running
-  // state by observing it; the reactive path drives routing, so we do not apply
-  // the HTTPRoute here. Read-only manifests are available via /deploy/plan.
+  // The deploy API creates the provider-specific workload. A booting instance
+  // then registers through /pods/:podId/instance and ICC learns the running
+  // state by observing it. The reactive path drives provider-specific routing,
+  // so this endpoint does not apply the route. Read-only intent is available via
+  // /deploy/plan.
   async function deploy (req) {
     const { applicationId, application } = await resolveApplication(req)
     const logger = req.log.child({ applicationId })
@@ -245,11 +249,10 @@ module.exports = async function (app) {
     handler: planDeploy
   })
 
-  // CI (deploy token) or an admin asks ICC to create a versioned workload.
-  // manage mode -> ICC creates the Deployment + Service via machinist and the
-  // booting pod reconciles through the reactive registration path. advise mode
-  // -> ICC returns the manifests as a plan. observe mode -> rejected (you own
-  // workload creation).
+  // CI (deploy token) or an admin asks ICC to create a versioned workload. This
+  // explicit deploy endpoint applies the workload in every actuation mode; the
+  // mode governs subsequent lifecycle actions. Use /deploy/plan for a read-only
+  // workload and routing plan.
   app.post('/applications/:id/deploy', {
     logLevel: 'info',
     schema: { operationId: 'deployApplicationVersion', params: idParams, body: deployBodySchema, response: deployResponse },

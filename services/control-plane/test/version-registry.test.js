@@ -12,6 +12,38 @@ function buildApp (opts = {}) {
   const enabled = opts.enabled !== false
   const app = fastify({ logger: false })
   const store = []
+  const events = []
+  const emitted = []
+  // Models the two SQL statements version-registry issues: the routing snapshot
+  // (rows + counter, one statement) and the counter bump. Simulating the counter
+  // rather than deriving it from version rows is the point -- the ordering
+  // invariant is what these tests exist to protect, and a mock that always
+  // returned null would test nothing.
+  const generations = new Map()
+  const routingSnapshotQuery = async (query) => {
+    const text = (query?.strings ?? []).join(' ')
+    const values = query?.values ?? []
+    const appLabel = values[0]
+
+    if (text.includes('pg_advisory_xact_lock')) {
+      events.push('lock')
+      return []
+    }
+
+    if (text.includes('routing_generations') && text.includes('INSERT')) {
+      generations.set(appLabel, (generations.get(appLabel) ?? 0) + 1)
+      return []
+    }
+
+    // The snapshot: LEFT JOIN from the counter, so it yields one row with null
+    // version columns when nothing matches the requested statuses.
+    const statuses = values[values.length - 1]
+    const generation = generations.get(appLabel) ?? null
+    const rows = store
+      .filter(row => row.appLabel === appLabel && (statuses ?? []).includes(row.status))
+      .map(row => ({ ...row, routingGeneration: generation }))
+    return rows.length > 0 ? rows : [{ versionLabel: null, routingGeneration: generation }]
+  }
   const deploymentStore = []
   const policyStore = opts.policyStore || []
   let idCounter = 0
@@ -28,15 +60,23 @@ function buildApp (opts = {}) {
     })
   }, { name: 'env' }))
 
-  app.decorate('emitUpdate', async () => {})
+  app.decorate('emitUpdate', async (...args) => { emitted.push(args) })
 
   app.register(fp(async (app) => {
     app.decorate('platformatic', {
-      db: { tx: async (fn) => fn({ query: async () => {} }) },
-      sql: () => {},
+      db: {
+        tx: async (fn) => fn({ query: routingSnapshotQuery }),
+        // The routing snapshot is one SQL statement, so this has to answer from
+        // the same rows the entity API serves. Returning an empty result instead
+        // would make every routing read look like an application with no
+        // versions at all.
+        query: routingSnapshotQuery
+      },
+      sql: (strings, ...values) => ({ strings: [...strings], values }),
       entities: {
         versionRegistry: {
           find: async ({ where }) => {
+            events.push('version-read')
             return store.filter(row => {
               for (const [key, condition] of Object.entries(where)) {
                 if (condition.eq !== undefined && row[key] !== condition.eq) return false
@@ -73,6 +113,7 @@ function buildApp (opts = {}) {
         },
         skewProtectionPolicy: {
           find: async ({ where }) => {
+            events.push('policy-read')
             return policyStore.filter(row => {
               for (const [key, condition] of Object.entries(where)) {
                 if (condition.eq !== undefined && row[key] !== condition.eq) return false
@@ -101,7 +142,7 @@ function buildApp (opts = {}) {
   app.register(skewPolicyPlugin)
   app.register(versionRegistryPlugin)
 
-  return { app, store, deploymentStore }
+  return { app, store, deploymentStore, emitted, events }
 }
 
 const mockCtx = {
@@ -157,6 +198,20 @@ test('should register new version as active', async (t) => {
     queryCapable: false
   })
   assert.strictEqual(result.drainingVersions.length, 0)
+})
+
+test('registration resolves policy after taking the application lock', async (t) => {
+  const { app, events } = buildApp()
+  await app.ready()
+  t.after(() => app.close())
+
+  events.length = 0
+  await app.registerVersion(baseOpts, mockCtx)
+
+  const lock = events.indexOf('lock')
+  const policyRead = events.indexOf('policy-read')
+  assert.ok(lock >= 0)
+  assert.ok(policyRead > lock)
 })
 
 test('should mark previous active version as draining when new version registers', async (t) => {
@@ -281,7 +336,7 @@ test('should isolate versions by appLabel', async (t) => {
 })
 
 test('expireVersion should expire a draining version and stop its deployment', async (t) => {
-  const { app, store, deploymentStore } = buildApp()
+  const { app, store, deploymentStore, emitted } = buildApp()
   await app.ready()
   t.after(() => app.close())
 
@@ -297,6 +352,7 @@ test('expireVersion should expire a draining version and stop its deployment', a
     serviceName: 'my-app-v2-svc'
   }, mockCtx)
 
+  emitted.length = 0
   const result = await app.expireVersion('my-app', 'v1', mockCtx)
 
   assert.strictEqual(result.expired, true)
@@ -311,6 +367,7 @@ test('expireVersion should expire a draining version and stop its deployment', a
     port: 3042,
     queryCapable: false
   })
+  assert.strictEqual(emitted.length, 1, 'the committed expiry must notify the UI')
 })
 
 test('expireVersion should refuse to expire an active version', async (t) => {
@@ -801,19 +858,45 @@ test('approveVersion refuses a non-staged version', async (t) => {
 })
 
 test('rejectVersion expires a staged version and stops its deployment', async (t) => {
-  const { app, store, deploymentStore } = buildApp({ policyStore: approvalPolicyStore() })
+  const { app, store, deploymentStore, emitted } = buildApp({ policyStore: approvalPolicyStore() })
   await app.ready()
   t.after(() => app.close())
 
   deploymentStore.push({ id: 'dep-1', status: 'started' })
 
   await app.registerVersion(baseOpts, mockCtx) // staged
+  emitted.length = 0
   const result = await app.rejectVersion('my-app', 'v1', mockCtx)
 
   assert.strictEqual(result.rejected, true)
   assert.strictEqual(store[0].status, 'expired')
   assert.ok(store[0].expiredAt)
   assert.strictEqual(deploymentStore[0].status, 'stopped')
+  assert.strictEqual(emitted.length, 1, 'the committed rejection must notify the UI')
+})
+
+test('markPendingExpire reads and validates after taking the application lock', async (t) => {
+  const { app, store, emitted, events } = buildApp()
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.registerVersion(baseOpts, mockCtx)
+  await app.registerVersion({
+    ...baseOpts,
+    versionLabel: 'v2',
+    deploymentId: 'dep-2',
+    controllerName: 'my-app-v2',
+    serviceName: 'my-app-v2-svc'
+  }, mockCtx)
+
+  events.length = 0
+  emitted.length = 0
+  const result = await app.markPendingExpire('my-app', 'v1', mockCtx)
+
+  assert.strictEqual(result.pendingExpire, true)
+  assert.strictEqual(store[0].status, 'pending-expire')
+  assert.ok(events.indexOf('lock') < events.indexOf('version-read'))
+  assert.strictEqual(emitted.length, 1, 'the committed transition must notify the UI')
 })
 
 test('rejectVersion refuses a non-staged version', async (t) => {
@@ -1025,5 +1108,108 @@ test('skew enabled: a not-yet-ready pod still defers to pending-apply', async (t
   const result = await app.registerVersion({ ...baseOpts, ready: false }, mockCtx)
 
   assert.strictEqual(result.pendingApply, true)
+  assert.strictEqual(store[0].status, 'pending-apply')
+})
+
+test('getDesiredRouting names the given version production even when it is staged', async (t) => {
+  // Documented trap, not desirable behaviour: this is a prospective query --
+  // "what would the route be if THIS version served" -- so it does not filter on
+  // status. Callers must therefore never ask it about a staged version, because
+  // approval-gated versions are meant to be kept off client traffic. The
+  // registration path guards on `registered.staged` for exactly this reason.
+  const policyStore = approvalPolicyStore(true)
+  const { app, store } = buildApp({ policyStore })
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.registerVersion(baseOpts, mockCtx)
+  const staged = await app.registerVersion({
+    ...baseOpts,
+    versionLabel: 'v2',
+    deploymentId: 'dep-2',
+    controllerName: 'my-app-v2',
+    serviceName: 'my-app-v2-svc'
+  }, mockCtx)
+
+  assert.strictEqual(staged.staged, true)
+  assert.strictEqual(store.find(v => v.versionLabel === 'v2').status, 'staged')
+
+  const desired = await app.getDesiredRouting('my-app', 'v2')
+  assert.strictEqual(desired.productionVersion.versionId, 'v2',
+    'it does not filter on status -- which is why callers must check first')
+
+  // The version that should actually serve is still v1.
+  const forActive = await app.getDesiredRouting('my-app', 'v1')
+  assert.strictEqual(forActive.productionVersion.versionId, 'v1')
+})
+
+test('getCurrentRouting returns the actual active version and its metadata atomically', async (t) => {
+  const policyStore = approvalPolicyStore(false)
+  const { app } = buildApp({ policyStore })
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.registerVersion(baseOpts, mockCtx)
+  policyStore[0].requiresApproval = true
+  await app.registerVersion({
+    ...baseOpts,
+    versionLabel: 'v2',
+    deploymentId: 'dep-2',
+    controllerName: 'my-app-v2',
+    serviceName: 'my-app-v2-svc',
+    namespace: 'other',
+    pathPrefix: '/',
+    hostname: 'staged.example.com'
+  }, mockCtx)
+
+  const current = await app.getCurrentRouting('my-app')
+  assert.strictEqual(current.productionVersion.versionId, 'v1')
+  assert.strictEqual(current.namespace, 'platformatic')
+  assert.strictEqual(current.pathPrefix, '/my-app')
+  assert.strictEqual(current.hostname, null)
+  assert.strictEqual(current.stagedVersions[0].versionId, 'v2')
+  assert.ok(Number.isFinite(current.routingGeneration))
+})
+
+test('a staged registration reports the previously active version as production', async (t) => {
+  // What the registration path routes on when approval is required: the prior
+  // active keeps serving and the staged version appears only as staged.
+  // Approval is switched on only after v1 is live: with it on from the start,
+  // v1 would be staged too and nothing would ever be serving.
+  const policyStore = approvalPolicyStore(false)
+  const { app } = buildApp({ policyStore })
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.registerVersion(baseOpts, mockCtx)
+  policyStore[0].requiresApproval = true
+
+  const staged = await app.registerVersion({
+    ...baseOpts,
+    versionLabel: 'v2',
+    deploymentId: 'dep-2',
+    controllerName: 'my-app-v2',
+    serviceName: 'my-app-v2-svc'
+  }, mockCtx)
+
+  assert.strictEqual(staged.staged, true)
+  assert.strictEqual(staged.activeVersion.versionId, 'v1', 'v1 must keep serving')
+  assert.ok(staged.stagedVersions.some(v => v.versionId === 'v2'))
+})
+
+test('a redeployed expired version defers until its route is applied', async (t) => {
+  // The redeploy branch previously activated immediately regardless, so a later
+  // routing failure left it active with a stale route and nothing to retry.
+  const { app, store } = buildApp()
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.registerVersion(baseOpts, mockCtx)
+  await app.expireVersion('my-app', 'v1', { ...mockCtx, reason: 'test' }).catch(() => {})
+  store[0].status = 'expired'
+
+  const result = await app.registerVersion({ ...baseOpts, ready: true, deferUntilRouted: true }, mockCtx)
+
+  assert.strictEqual(result.pendingApply, true, 'a ready redeploy must still wait for its route')
   assert.strictEqual(store[0].status, 'pending-apply')
 })

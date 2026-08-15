@@ -16,13 +16,12 @@ const { deriveVersion, combineImageRef, isRoutableVersionLabel } = require('../l
 // cannot disagree -- deriving the tag on one path and the digest on another is
 // what produced the version churn.
 //
-// The content digest (status.imageID) is written by kubelet shortly after the
-// container starts, which can be AFTER the pod self-registers, so it is often
-// absent on the first read; `refetch` re-reads the machine while we wait (the
-// pod is already running, so kubelet fills it in within seconds, ~0.5s
-// observed). Retry counts are env-tunable, chiefly so tests -- whose static
-// mocks never populate a digest over time -- set PLT_DIGEST_RETRY_ATTEMPTS=0 to
-// skip the wait. Versioning by the tag alone is a logged last resort.
+// Providers expose the digest as imageDigest. On Kubernetes it comes from
+// status.imageID, which kubelet can write after the pod registers; ECS obtains it
+// from DescribeTasks. `refetch` re-reads the machine while waiting for a delayed
+// digest. Retry counts are env-tunable, chiefly so tests with static mocks can
+// set PLT_DIGEST_RETRY_ATTEMPTS=0. Versioning by the tag alone is a logged last
+// resort.
 async function resolveMachineVersion (machine, refetch, logger) {
   const attempts = Number(process.env.PLT_DIGEST_RETRY_ATTEMPTS ?? 10)
   const delayMs = Number(process.env.PLT_DIGEST_RETRY_DELAY_MS ?? 300)
@@ -42,16 +41,19 @@ async function resolveMachineVersion (machine, refetch, logger) {
   return deriveVersion(ref)
 }
 
-async function registerWorkflowApp (appName, namespace, { workflowUrl, log, machineId, deploymentVersion, serviceName, servicePort }) {
+async function registerWorkflowApp (appName, namespace, { workflowUrl, log, machineId, deploymentVersion, serviceName, servicePort, serviceHostname }) {
   if (!workflowUrl) return
 
+  // Authenticate when there is an identity to authenticate with, rather than
+  // giving up when there is not. A service account token is Kubernetes-only:
+  // ECS has none, and the workflow service runs unauthenticated there, as the
+  // rest of the internal control plane already does. Aborting here meant an ECS
+  // workflow app was never registered and never received a handler -- silently,
+  // since there is nothing obviously wrong with a missing token.
   const token = await getK8sTokenAsync()
-  if (!token) return
-
-  const authHeaders = await k8sAuthHeadersAsync()
   const headers = {
     'content-type': 'application/json',
-    ...authHeaders
+    ...(token ? await k8sAuthHeadersAsync() : {})
   }
 
   // Create the application (idempotent: 201 if new, 200 if exists)
@@ -67,29 +69,53 @@ async function registerWorkflowApp (appName, namespace, { workflowUrl, log, mach
     return
   }
 
-  // Create K8s binding (idempotent: upsert via ON CONFLICT)
-  const bindRes = await request(`${workflowUrl}/api/v1/apps/${encodeURIComponent(appName)}/k8s-binding`, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ namespace, serviceAccount: 'default' })
-  })
-  await bindRes.body.dump()
+  // The binding maps a Kubernetes service account to the application, which is
+  // what the workflow service verifies tokens against. Without a token there is
+  // nothing to bind, and posting one anyway would fail and -- as it returns
+  // early on failure -- take handler registration down with it.
+  if (token) {
+    const bindRes = await request(`${workflowUrl}/api/v1/apps/${encodeURIComponent(appName)}/k8s-binding`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ namespace, serviceAccount: 'default' })
+    })
+    await bindRes.body.dump()
 
-  if (bindRes.statusCode !== 201) {
-    log.warn({ appName, namespace, statusCode: bindRes.statusCode }, 'failed to create workflow k8s binding')
-    return
+    if (bindRes.statusCode !== 201) {
+      log.warn({ appName, namespace, statusCode: bindRes.statusCode }, 'failed to create workflow k8s binding')
+      return
+    }
   }
 
   // Register queue handler so the workflow service can dispatch messages to this machine.
-  // The base URL uses the K8s FQDN so cross-namespace dispatch works.
-  if (machineId && deploymentVersion && serviceName && servicePort) {
-    const baseUrl = `http://${serviceName}.${namespace}.svc.cluster.local:${servicePort}`
+  // The address comes from the provider when it has one -- Cloud Map on ECS --
+  // and falls back to the Kubernetes FQDN, which is a convention rather than
+  // something machinist reports. The URL addresses the version's Service, not
+  // an individual pod/task, so its registration identity must also be stable
+  // across machine replacements. Keying a Service address by machineId
+  // accumulates redundant handlers on every rollout. Namespace + deployment
+  // version identifies the routable Service without pinning execution to any
+  // replica, and keeps equal version labels in different namespaces distinct.
+  // Expiring versions remain registered: Workflow removes their handlers only
+  // when the version is explicitly expired.
+  if (machineId && deploymentVersion && (serviceHostname || serviceName) && servicePort) {
+    const host = serviceHostname || `${serviceName}.${namespace}.svc.cluster.local`
+    const baseUrl = `http://${host}:${servicePort}`
+    // What the handler is keyed by in the workflow service, as opposed to the
+    // machine that happened to trigger this registration. Both are logged: the
+    // handler id is what a `workflow_queue_handlers` row shows, and machineId is
+    // the only way back to the pod or task that registered it.
+    const handlerId = `${namespace}/${deploymentVersion}`
     const handlerRes = await request(`${workflowUrl}/api/v1/apps/${encodeURIComponent(appName)}/handlers`, {
       method: 'POST',
       headers,
       body: JSON.stringify({
-        machineId,
+        machineId: handlerId,
         deploymentVersion,
+        // This endpoint addresses the version's Service, not one replica. The
+        // workflow service can therefore consolidate obsolete machine-scoped
+        // rows without affecting handlers for other active/expiring versions.
+        serviceScoped: true,
         endpoints: {
           workflow: `${baseUrl}/.well-known/workflow/v1/flow`,
           step: `${baseUrl}/.well-known/workflow/v1/step`,
@@ -100,9 +126,9 @@ async function registerWorkflowApp (appName, namespace, { workflowUrl, log, mach
     await handlerRes.body.dump()
 
     if (handlerRes.statusCode !== 201) {
-      log.warn({ appName, machineId, statusCode: handlerRes.statusCode }, 'failed to register workflow queue handler')
+      log.warn({ appName, handlerId, machineId, statusCode: handlerRes.statusCode }, 'failed to register workflow queue handler')
     } else {
-      log.info({ appName, machineId, deploymentVersion, baseUrl }, 'registered workflow queue handler')
+      log.info({ appName, handlerId, machineId, deploymentVersion, baseUrl }, 'registered workflow queue handler')
     }
   }
 
@@ -199,10 +225,10 @@ module.exports = fp(async function (app) {
       )
       const { image: imageId } = machineDetails
 
-      // Detect version metadata from K8s labels. Skew-independent: the version
-      // record is kept whether or not skew protection (routing) is enabled; the
-      // HTTPRoute is applied separately below, only when the gateway actuator
-      // exists (skew on).
+      // Detect version metadata from the provider-normalized labels. Kubernetes
+      // reads pod labels; ECS reads task or parent-service tags into the same
+      // shape. The version record is skew-independent, while provider-specific
+      // routing is applied separately below only when its actuator exists.
       let versionMeta = null
       {
         const appLabel = machineDetails.labels?.['app.kubernetes.io/name']
@@ -254,6 +280,10 @@ module.exports = fp(async function (app) {
             const service = services[0]
             const serviceName = service?.name
             const servicePort = service?.ports?.[0]?.port
+            // Carried through with the rest of the version metadata: the
+            // workflow handler URL is built from it, and once name and port are
+            // known the fallback lookup that would have found it never runs.
+            const serviceHostname = service?.hostname
 
             if (serviceName && servicePort) {
               const pathPrefix = pathLabel || (hostnameLabel ? '/' : `/${appLabel}`)
@@ -264,6 +294,7 @@ module.exports = fp(async function (app) {
                 controllerName,
                 serviceName,
                 servicePort,
+                serviceHostname,
                 pathPrefix,
                 hostname: hostnameLabel || null,
                 expirePolicy: expirePolicyLabel || 'http-traffic'
@@ -357,6 +388,10 @@ module.exports = fp(async function (app) {
         // For versioned deploys use version metadata; for non-versioned look up service directly
         let svcName = versionMeta?.serviceName
         let svcPort = versionMeta?.servicePort
+        // Where the service actually answers, when the provider knows: Cloud Map
+        // on ECS. Kubernetes does not report one, since its cluster DNS name is
+        // derivable from the service name and namespace.
+        let svcHostname = versionMeta?.serviceHostname
         // Same version ICC returns to the pod (see deploymentVersion above), so the
         // workflow run and the pod's queue stamps share one value.
         const depVersion = deploymentVersion
@@ -375,6 +410,7 @@ module.exports = fp(async function (app) {
             const service = services[0]
             svcName = service?.name
             svcPort = service?.ports?.[0]?.port
+            svcHostname = service?.hostname
           }
         }
 
@@ -384,7 +420,8 @@ module.exports = fp(async function (app) {
           machineId,
           deploymentVersion: depVersion,
           serviceName: svcName,
-          servicePort: svcPort
+          servicePort: svcPort,
+          serviceHostname: svcHostname
         }).catch((err) => {
           ctx.logger.error({ err, applicationName }, 'Failed to register workflow app')
         })
@@ -423,7 +460,7 @@ module.exports = fp(async function (app) {
         ctx.logger.error({ err }, 'Failed to set machine labels')
       })
 
-      // Skew protection: persist version and apply HTTPRoute
+      // Skew protection: persist the version and apply provider-specific routing.
       if (versionMeta && app.registerVersion) {
         const { appLabel, versionLabel, controllerName, serviceName, servicePort, pathPrefix, hostname, expirePolicy } = versionMeta
 
@@ -538,7 +575,19 @@ module.exports = fp(async function (app) {
           }, 'version label is not URL-safe or exceeds 63 characters; this version cannot be pinned by query string')
         }
 
-        const { activeVersion, drainingVersions, stagedVersions } = await app.registerVersion({
+        // Resolved BEFORE registering, because it decides whether the version may
+        // be deferred at all. When ICC is not applying routing -- skew disabled,
+        // so the gateway actuator is not even decorated, or advise mode where an
+        // external actor owns the route -- there is nobody to route and confirm
+        // it, and deferring would strand it at pending-apply forever.
+        const policy = app.resolveSkewPolicy
+          ? await app.resolveSkewPolicy(result.application.id)
+          : null
+        const routingEnabled = Boolean(app.applyHTTPRoute) &&
+          policy?.enabled !== false &&
+          resolveActuation(policy?.mode).routing === 'apply'
+
+        const registered = await app.registerVersion({
           applicationId: result.application.id,
           deploymentId: result.deployment.id,
           appLabel,
@@ -551,32 +600,87 @@ module.exports = fp(async function (app) {
           hostname,
           expirePolicy,
           buildDeploymentId,
-          // Gate the route cutover on readiness: a pod registers before it is
-          // Ready, so activating now would 500 until its Service has endpoints.
-          ready: machineDetails.ready
+          // Gate the cutover on readiness: a pod registers before it is Ready, so
+          // activating now would flip the route to a Service with no endpoints.
+          //
+          // Only when ICC is actually routing, though. Readiness on its own also
+          // defers, and with routing off there is no actuator and no checker to
+          // pick the version back up -- it would sit at pending-apply forever.
+          ready: routingEnabled ? machineDetails.ready : true,
+          // Stop at pending-apply and do the cutover below: route first, then
+          // confirm. Activating here would make the version active before its
+          // route exists, and `active` has no funnel back, so a routing failure
+          // could never be retried. Only meaningful when ICC routes at all.
+          deferUntilRouted: routingEnabled
         }, ctx)
 
-        // Apply the route whenever there is an active version to anchor the
-        // default rule. A staged registration leaves the prior active serving
-        // and adds the new version as a preview-only (x-deployment-id) rule.
-        // In advise mode ICC actuates no routing, so the reactive apply is
-        // skipped; the route is managed externally.
-        const mode = app.resolveSkewPolicy
-          ? (await app.resolveSkewPolicy(result.application.id)).mode
-          : null
-        if (activeVersion && app.applyHTTPRoute && resolveActuation(mode).routing === 'apply') {
-          await app.applyHTTPRoute({
-            appName: appLabel,
-            namespace,
-            pathPrefix,
-            hostname,
-            productionVersion: activeVersion,
-            drainingVersions,
-            stagedVersions,
-            applicationId: result.application.id
-          }, ctx).catch(err => {
-            ctx.logger.error({ err }, 'Failed to apply HTTPRoute')
-          })
+        // Cutover, in the same order promote and approve use: apply the route the
+        // application should have once this version is active, then confirm it.
+        // The desired route is computed rather than taken from registerVersion's
+        // result, because the version is deliberately still pending-apply here --
+        // that result describes the state before the cutover, which for a first
+        // version has no active version at all.
+        //
+        // Only a version that is actually on its way to becoming active may pull
+        // the route over. Everything else -- a staged version awaiting approval,
+        // a second replica of one, a restarted draining pod -- must leave the
+        // live route alone, because getDesiredRouting names whatever label it is
+        // given as production regardless of that label's status.
+        const cutoverEligible = registered.targetStatus === 'pending-apply' &&
+          machineDetails.ready !== false
+
+        if (routingEnabled) {
+          if (cutoverEligible && app.getDesiredRouting) {
+            // Route first, confirm second: activating before the route exists
+            // would strand the version, since `active` is not polled for retry.
+            const desired = await app.getDesiredRouting(appLabel, versionLabel)
+            if (desired.productionVersion) {
+              try {
+                await app.applyHTTPRoute({
+                  appName: appLabel,
+                  namespace,
+                  pathPrefix,
+                  hostname,
+                  productionVersion: desired.productionVersion,
+                  drainingVersions: desired.drainingVersions,
+                  stagedVersions: desired.stagedVersions,
+                  routingGeneration: desired.routingGeneration,
+                  applicationId: result.application.id
+                }, ctx)
+
+                await app.confirmActivation(appLabel, versionLabel, ctx)
+              } catch (err) {
+                // Registration itself must not fail: the pod is up and has to be
+                // recorded. The version stays pending-apply, so the checker
+                // retries the whole cutover.
+                ctx.logger.error({
+                  err, appLabel, versionLabel, namespace
+                }, 'failed to apply HTTPRoute during registration; version left pending-apply to retry')
+              }
+            }
+          } else if (registered.activeVersion) {
+            // Not a cutover: refresh the live route around the version that is
+            // actually serving. Its routing metadata comes from the ACTIVE
+            // version, not from the pod that happens to be registering -- a
+            // staged version may carry a different hostname or path, and using
+            // it here would change the live route before anyone approved it.
+            const live = app.getActiveRouting ? await app.getActiveRouting(appLabel) : null
+            await app.applyHTTPRoute({
+              appName: appLabel,
+              namespace: live?.namespace ?? namespace,
+              pathPrefix: live?.pathPrefix ?? pathPrefix,
+              hostname: live?.hostname ?? null,
+              productionVersion: registered.activeVersion,
+              routingGeneration: registered.routingGeneration,
+              drainingVersions: registered.drainingVersions,
+              stagedVersions: registered.stagedVersions,
+              applicationId: result.application.id
+            }, ctx).catch(err => {
+              ctx.logger.error({
+                err, appLabel, versionLabel, namespace, targetStatus: registered.targetStatus
+              }, 'failed to refresh HTTPRoute on registration; the live route may be stale')
+            })
+          }
         }
       }
 
@@ -857,3 +961,8 @@ module.exports = fp(async function (app) {
   name: 'instances',
   dependencies: ['env', 'cache']
 })
+
+// Exposed for tests: the Kubernetes assumptions in here are the reason an ECS
+// workflow app was never registered, and that is worth pinning directly rather
+// than through the whole instance-registration route.
+module.exports.registerWorkflowApp = registerWorkflowApp

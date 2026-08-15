@@ -13,7 +13,8 @@ const {
   getPodLatencyMetrics
 } = require('../lib/pods-metrics')
 
-const { getEntrypoint, getVersionInstance } = require('../lib/control-plane')
+const { getEntrypoint } = require('../lib/control-plane')
+const { createVersionSelector } = require('../lib/version-selector')
 
 const { getServiceThreadMetrics, getThreadCountByPod } = require('../lib/services')
 
@@ -22,21 +23,24 @@ const timeWindow = '2m'
 
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = async function (app) {
-  const provider = app.env.PLT_MACHINIST_PROVIDER
+  // Container CPU comes from cAdvisor, which exists only on Kubernetes.
+  const isK8s = app.env.PLT_MACHINIST_PROVIDER !== 'ecs'
+
+  // Shared with the per-version RPS route, so the provider rule lives in exactly
+  // one place. See lib/version-selector.js for why choosing wrongly is worse
+  // than an empty panel.
+  const selectVersion = createVersionSelector({ provider: app.env.PLT_MACHINIST_PROVIDER, log: app.log })
+  const versionSelector = (req, appId, versionLabel) => selectVersion(req.controlPlane, appId, versionLabel)
 
   app.get('/apps/:appId/mem', {
     handler: async (req) => {
       const { appId } = req.params
       const { versionLabel } = req.query
-      // Resolve the version id to its workload instance (app.kubernetes.io/instance),
-      // the label metrics filter on; null -> whole-app.
-      const instance = await getVersionInstance(req.controlPlane, appId, versionLabel, app.log, provider)
-      app.log.info({ appId, versionLabel, instance }, 'Getting application memory metrics')
+      app.log.info({ appId, versionLabel }, 'Getting application memory metrics')
       return getMemMetrics({
         appId,
         timeWindow: applicationTimeWindow,
-        instance,
-        version: provider === 'ecs' ? versionLabel : null
+        ...(await versionSelector(req, appId, versionLabel))
       })
     }
   })
@@ -45,14 +49,15 @@ module.exports = async function (app) {
     handler: async (req) => {
       const { appId } = req.params
       const { versionLabel } = req.query
-      const instance = await getVersionInstance(req.controlPlane, appId, versionLabel, app.log, provider)
-      app.log.info({ appId, versionLabel, instance }, 'Getting application cpu metrics')
+      // CPU comes from cAdvisor and is Kubernetes-only; ELU is a Node.js metric
+      // and takes whichever selector this provider uses.
+      const selector = await versionSelector(req, appId, versionLabel)
+      app.log.info({ appId, versionLabel, ...selector }, 'Getting application cpu metrics')
       return getCpuEventMetrics({
         appId,
         timeWindow: applicationTimeWindow,
-        instance,
-        version: provider === 'ecs' ? versionLabel : null,
-        includeCPU: provider !== 'ecs'
+        ...selector,
+        includeCPU: isK8s
       })
     }
   })
@@ -62,15 +67,13 @@ module.exports = async function (app) {
       const { appId } = req.params
       const { versionLabel } = req.query
       const { controlPlane } = req
-      const instance = await getVersionInstance(controlPlane, appId, versionLabel, app.log, provider)
-      app.log.info({ appId, versionLabel, instance }, 'Getting application latency metrics')
+      app.log.info({ appId, versionLabel }, 'Getting application latency metrics')
       const entrypoint = await getEntrypoint(controlPlane, appId, app.log)
       return getLatencyMetrics({
         appId,
         entrypoint,
         timeWindow: applicationTimeWindow,
-        instance,
-        version: provider === 'ecs' ? versionLabel : null
+        ...(await versionSelector(req, appId, versionLabel))
       })
     }
   })

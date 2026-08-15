@@ -45,10 +45,11 @@ module.exports = fp(async function (app) {
 
   app.decorate('clusterSkewDefaults', clusterDefaults)
 
-  app.decorate('getSkewPolicyOverrides', async (applicationId) => {
+  app.decorate('getSkewPolicyOverrides', async (applicationId, tx) => {
     const { entities } = app.platformatic
     const rows = await entities.skewProtectionPolicy.find({
-      where: { applicationId: { eq: applicationId } }
+      where: { applicationId: { eq: applicationId } },
+      tx
     })
     return rows.length > 0 ? rows[0] : null
   })
@@ -73,10 +74,6 @@ module.exports = fp(async function (app) {
       }
     }
 
-    const existing = await entities.skewProtectionPolicy.find({
-      where: { applicationId: { eq: applicationId } }
-    })
-
     const input = {
       applicationId,
       httpGracePeriodMs: overrides.httpGracePeriodMs ?? null,
@@ -94,19 +91,57 @@ module.exports = fp(async function (app) {
       updatedAt: new Date().toISOString()
     }
 
-    if (existing.length > 0) {
-      input.id = existing[0].id
-    }
+    // The routing generation orders route plans, and routing mode, cookie name and
+    // cookie lifetime all change what a plan contains -- but they live here, not
+    // in version_registry, so changing one produced a different plan with an
+    // unchanged generation. Two distinct intents then compared equal and were free
+    // to apply out of order. Incrementing the application's counter directly is
+    // what makes it an ordering of desired ROUTING state rather than of version
+    // state alone.
+    //
+    // Both in one transaction. Apart, a reconciler could read the new policy with
+    // the old generation, and a failed bump would leave the policy committed
+    // without one -- permanently, since nothing revisits it.
+    const { db, sql } = app.platformatic
+    return db.tx(async (tx) => {
+      // Lock the application's label first, so this increment interleaves with a
+      // version transition the same way two transitions do. The policy is keyed
+      // by application id and the generation by app label, so both come from the
+      // registry.
+      await tx.query(sql`
+        SELECT pg_advisory_xact_lock(lock_key)
+        FROM (
+          SELECT DISTINCT hashtext(app_label) AS lock_key
+          FROM version_registry
+          WHERE application_id = ${input.applicationId}
+          ORDER BY lock_key
+        ) labels
+      `)
 
-    return entities.skewProtectionPolicy.save({ input })
+      const existing = await entities.skewProtectionPolicy.find({
+        where: { applicationId: { eq: applicationId } },
+        tx
+      })
+      if (existing.length > 0) input.id = existing[0].id
+
+      const saved = await entities.skewProtectionPolicy.save({ input, tx })
+      await tx.query(sql`
+        INSERT INTO routing_generations (app_label, generation)
+        SELECT DISTINCT app_label, 1 FROM version_registry
+        WHERE application_id = ${input.applicationId}
+        ON CONFLICT (app_label)
+        DO UPDATE SET generation = routing_generations.generation + 1
+      `)
+      return saved
+    })
   })
 
-  app.decorate('resolveSkewPolicy', async (applicationId) => {
-    const overrides = await app.getSkewPolicyOverrides(applicationId)
+  app.decorate('resolveSkewPolicy', async (applicationId, tx) => {
+    const overrides = await app.getSkewPolicyOverrides(applicationId, tx)
 
     // Mode is a skew-independent application setting; resolve it from the single
     // source of truth so the skew and non-skew paths never diverge.
-    const { mode } = await app.resolveActuationMode(applicationId)
+    const { mode } = await app.resolveActuationMode(applicationId, tx)
     // Approval is a manage/observe gate: ICC holds the version `staged` and flips
     // the route only on approval. In advise ICC never controls the route, so it
     // cannot enforce approval -- force it off at the single resolution point so

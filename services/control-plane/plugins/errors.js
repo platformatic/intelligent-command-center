@@ -227,6 +227,42 @@ module.exports = {
     `${ERROR_PREFIX}_FAILED_TO_APPLY_SECRET`,
     'Failed to apply Secret: %s'
   ),
+  // Applied routing could not find the Gateway (or ALB listener) it needs. A
+  // failure rather than a no-op: callers tear down backends and confirm
+  // activations on the strength of routing having been applied, and an empty
+  // discovery result is indistinguishable from a transient read failure.
+  NoGatewayAvailable: createError(
+    `${ERROR_PREFIX}_NO_GATEWAY_AVAILABLE`,
+    'No gateway available in namespace "%s" to route application "%s"',
+    503
+  ),
+  FailedToApplyRoutePlan: createError(
+    `${ERROR_PREFIX}_FAILED_TO_APPLY_ROUTE_PLAN`,
+    'Failed to apply route plan: %s'
+  ),
+  // Distinct from the generic apply failure so the 409 the provider returns is
+  // not flattened into a 500. Callers only need "this did not apply", but a stale
+  // plan is a conflict with a newer one rather than a fault, and reads very
+  // differently in logs and in an advise consumer's output.
+  StaleRoutePlan: createError(
+    `${ERROR_PREFIX}_STALE_ROUTE_PLAN`,
+    'The listener already carries a newer route plan: %s',
+    409
+  ),
+  RoutingGenerationChanged: createError(
+    `${ERROR_PREFIX}_ROUTING_GENERATION_CHANGED`,
+    'Routing generation for application "%s" changed from %s to %s before apply',
+    409
+  ),
+  // An ALB has no path-rewrite action, so a path-routed application would
+  // receive its external prefix unstripped and 404. Kubernetes strips it with a
+  // URLRewrite filter that has no AWS equivalent. Refused rather than emitting
+  // rules that cannot work.
+  PathRoutingNotSupportedByProvider: createError(
+    `${ERROR_PREFIX}_PATH_ROUTING_NOT_SUPPORTED_BY_PROVIDER`,
+    'Application "%s" is path-routed, which the "%s" provider cannot serve (its load balancer cannot rewrite the request path); give the application a hostname',
+    400
+  ),
   DeployTokenScopeRequired: createError(
     `${ERROR_PREFIX}_DEPLOY_TOKEN_SCOPE_REQUIRED`,
     'This route resolves the application from a deploy token; call it with a deploy token',

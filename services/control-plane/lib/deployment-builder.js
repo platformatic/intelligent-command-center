@@ -91,12 +91,87 @@ function resolveResources (override) {
   }
 }
 
-function buildDeployment ({
+// The provider-neutral deploy intent, computed once. Kubernetes renders it into
+// a Deployment/Service/Secret here; ECS renders it into a task definition and
+// service inside machinist, which holds the AWS context ICC does not (execution
+// role, subnets, log configuration). See ECS-SUPPORT.md D1.
+//
+// Provider-specific representations stay out: the spec carries semantic labels,
+// ports and health-check intent, but not Kubernetes annotations, probe tuning,
+// port objects or imagePullSecrets.
+function buildWorkloadSpec ({
   appName, image, version, hostname = null, port = APP_PORT,
   envVars = {}, isWorkflow = false, minReplicas = null, maxReplicas = null,
-  pullSecret = null, resources = null
+  pullSecret = null, resources = null, workflowUrl = null
 }) {
+  // Resolved the same way ICC records versions: explicit version, else the image
+  // tag. Exposed to every instance so the app can self-identify its deployment
+  // version (skew-aware routing, telemetry). PLT_WORLD_DEPLOYMENT_VERSION stays
+  // for Platformatic World, which also reads PLT_DEPLOYMENT_VERSION now.
+  const deploymentVersion = version || deriveVersion(image)
+
   const name = resourceName(appName, version, image)
+
+  return {
+    name,
+    appName,
+    version,
+    deploymentVersion,
+    image,
+    hostname,
+    isWorkflow,
+    minReplicas,
+    maxReplicas,
+    pullSecret,
+    ports: { app: port, metrics: METRICS_PORT },
+    resources: resolveResources(resources),
+    // ICC's own identity labels, which are not platform-specific however they
+    // are carried: version detection, hostname routing, the workflow expire
+    // policy and the scaler bounds all read them. Kubernetes splits them across
+    // the Deployment and its pods; a provider with one flat set (ECS tags) gets
+    // the union here, which is the pod-level set. Without them an ECS service is
+    // untagged and ICC cannot tell what it is looking at.
+    labels: {
+      ...buildLabels({ appName, instance: name, version, isWorkflow, minReplicas, maxReplicas }),
+      ...(hostname ? { 'plt.dev/hostname': hostname } : {})
+    },
+    // Intent only. Kubernetes tunes its three probes and ECS its single
+    // healthCheck plus target-group check from the same two paths.
+    healthCheck: { readyPath: '/ready', livePath: '/status', port: 'metrics' },
+    // Caller-supplied environment, minus anything ICC injects itself.
+    env: Object.entries(envVars)
+      .filter(([name]) => !RESERVED_ENV_VARS.has(name))
+      .map(([name, value]) => ({ name, value: String(value) })),
+    // Injected by ICC and identical on every provider. PLT_INSTANCE_ID is not
+    // here: it needs the Kubernetes downward API, and no Platformatic component
+    // reads it (watt-extra derives instance identity itself), so ECS omits it.
+    platformEnv: [
+      { name: 'PLT_DEPLOYMENT_VERSION', value: deploymentVersion },
+      ...(isWorkflow
+        ? [
+            { name: 'PLT_WORLD_APP_ID', value: appName },
+            { name: 'PLT_WORLD_DEPLOYMENT_VERSION', value: deploymentVersion },
+            // World throws on startup without this, so a workflow app that ICC
+            // deployed has to receive it from ICC. Skipped when the caller set
+            // it themselves: an explicit value is an override, and injecting a
+            // second entry of the same name is resolved differently per
+            // provider.
+            ...(workflowUrl && !('PLT_WORLD_SERVICE_URL' in envVars)
+              ? [{ name: 'PLT_WORLD_SERVICE_URL', value: workflowUrl }]
+              : [])
+          ]
+        : [])
+    ]
+  }
+}
+
+function buildDeployment (opts) {
+  const spec = buildWorkloadSpec(opts)
+  const { appName, image, version, hostname, isWorkflow, minReplicas, maxReplicas, pullSecret } = spec
+  const name = spec.name
+  // Recomputed rather than taken from spec.labels: Kubernetes splits these
+  // across the Deployment and its pods, and only the pods carry the hostname.
+  // spec.labels is the flattened union, for providers that have one set.
   const labels = buildLabels({ appName, instance: name, version, isWorkflow, minReplicas, maxReplicas })
 
   // Pod labels drive ICC's reactive registration when the pod boots and calls
@@ -106,23 +181,12 @@ function buildDeployment ({
   const podLabels = { ...labels, 'platformatic.dev/monitor': 'prometheus' }
   if (hostname) podLabels['plt.dev/hostname'] = hostname
 
-  // Resolved the same way ICC records versions: explicit version, else the image
-  // tag. Exposed to every pod so the app can self-identify its deployment version
-  // (skew-aware routing, telemetry). PLT_WORLD_DEPLOYMENT_VERSION stays for
-  // Platformatic World, which also reads PLT_DEPLOYMENT_VERSION now.
-  const deploymentVersion = version || deriveVersion(image)
+  // PLT_INSTANCE_ID sits between the caller's variables and ICC's own, which is
+  // where it has always been; only Kubernetes can source it from the pod name.
   const env = [
-    ...Object.entries(envVars)
-      .filter(([name]) => !RESERVED_ENV_VARS.has(name))
-      .map(([name, value]) => ({ name, value: String(value) })),
+    ...spec.env,
     { name: 'PLT_INSTANCE_ID', valueFrom: { fieldRef: { fieldPath: 'metadata.name' } } },
-    { name: 'PLT_DEPLOYMENT_VERSION', value: deploymentVersion },
-    ...(isWorkflow
-      ? [
-          { name: 'PLT_WORLD_APP_ID', value: appName },
-          { name: 'PLT_WORLD_DEPLOYMENT_VERSION', value: deploymentVersion }
-        ]
-      : [])
+    ...spec.platformEnv
   ]
 
   return {
@@ -140,7 +204,7 @@ function buildDeployment ({
           labels: podLabels,
           annotations: {
             'prometheus.io/scrape': 'true',
-            'prometheus.io/port': String(METRICS_PORT)
+            'prometheus.io/port': String(spec.ports.metrics)
           }
         },
         spec: {
@@ -151,30 +215,32 @@ function buildDeployment ({
               image,
               imagePullPolicy: 'Always',
               ports: [
-                { name: 'app', containerPort: port, protocol: 'TCP' },
-                { name: 'metrics', containerPort: METRICS_PORT, protocol: 'TCP' }
+                { name: 'app', containerPort: spec.ports.app, protocol: 'TCP' },
+                { name: 'metrics', containerPort: spec.ports.metrics, protocol: 'TCP' }
               ],
+              // Probe tuning is Kubernetes-specific; the spec supplies only the
+              // paths and the port they answer on.
               readinessProbe: {
-                httpGet: { path: '/ready', port: 'metrics', scheme: 'HTTP' },
+                httpGet: { path: spec.healthCheck.readyPath, port: spec.healthCheck.port, scheme: 'HTTP' },
                 periodSeconds: 15,
                 failureThreshold: 5
               },
               livenessProbe: {
-                httpGet: { path: '/status', port: 'metrics', scheme: 'HTTP' },
+                httpGet: { path: spec.healthCheck.livePath, port: spec.healthCheck.port, scheme: 'HTTP' },
                 periodSeconds: 2,
                 successThreshold: 1,
                 timeoutSeconds: 1,
                 failureThreshold: 5
               },
               startupProbe: {
-                httpGet: { path: '/ready', port: 'metrics', scheme: 'HTTP' },
+                httpGet: { path: spec.healthCheck.readyPath, port: spec.healthCheck.port, scheme: 'HTTP' },
                 initialDelaySeconds: 5,
                 periodSeconds: 3,
                 successThreshold: 1,
                 failureThreshold: 15
               },
               env,
-              resources: resolveResources(resources)
+              resources: spec.resources
             }
           ]
         }
@@ -203,4 +269,4 @@ function buildService ({ appName, version, image, port = APP_PORT, isWorkflow = 
   }
 }
 
-module.exports = { buildDeployment, buildService, buildPullSecret, pullSecretName, resourceName, resourceVersion, DEFAULT_RESOURCES, APP_PORT }
+module.exports = { buildWorkloadSpec, buildDeployment, buildService, buildPullSecret, pullSecretName, resourceName, resourceVersion, DEFAULT_RESOURCES, APP_PORT }

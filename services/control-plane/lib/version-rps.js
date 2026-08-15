@@ -12,19 +12,18 @@ function msToPromWindow (ms) {
 
 // Build a per-version RPS reader against the metrics service. Returns null when
 // the metric is unavailable so callers degrade gracefully instead of throwing.
-// `instance` is the version's workload name (app.kubernetes.io/instance = the
-// version registry's controllerName). RPS is keyed on that label, not on the
-// version id: plt.dev/version is not exposed by kube-state-metrics and is absent
-// on image-derived deploys, so keying on it returned 0 for every version and the
-// draining checker expired live versions.
+// The metrics service resolves the version label per provider: Kubernetes joins
+// the workload through kube-state-metrics, while ECS filters Watt-Extra's
+// deploymentVersion metric label.
 function createVersionRPS ({ metricsUrl, trafficWindowMs, log }) {
-  return async function getVersionRPS (instance) {
+  return async function getVersionRPS ({ applicationId, versionLabel }) {
     const window = msToPromWindow(trafficWindowMs)
-    const url = `${metricsUrl}/kubernetes/instances/${encodeURIComponent(instance)}/rps?window=${window}`
+    const query = new URLSearchParams({ window, applicationId })
+    const url = `${metricsUrl}/versions/${encodeURIComponent(versionLabel)}/rps?${query}`
     const { statusCode, body } = await request(url)
     if (statusCode !== 200) {
       const error = await body.text()
-      log?.warn({ instance, statusCode, error }, 'failed to query version RPS')
+      log?.warn({ applicationId, versionLabel, statusCode, error }, 'failed to query version RPS')
       return null
     }
     const data = await body.json()

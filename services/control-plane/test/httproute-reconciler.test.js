@@ -4,6 +4,7 @@ const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const fastify = require('fastify')
 const fp = require('fastify-plugin')
+const { toVersionRef } = require('../lib/version-ref')
 const reconcilerPlugin = require('../plugins/httproute-reconciler')
 
 function buildApp (opts = {}) {
@@ -25,14 +26,26 @@ function buildApp (opts = {}) {
   }, { name: 'leader', dependencies: ['env'] }))
 
   app.register(fp(async (app) => {
+    const rows = () => opts.versions || []
+
     app.decorate('platformatic', {
+      // The reconciler now asks SQL for the distinct application labels, then
+      // re-reads each application's active version immediately before planning
+      // it -- so the mock has to answer both, from the same fixture.
+      db: {
+        query: async () => {
+          const activeRows = rows().filter(v => !opts.archivedApplicationIds?.includes(v.applicationId))
+          return [...new Set(activeRows.map(v => v.appLabel))].map(appLabel => ({ appLabel }))
+        }
+      },
+      sql: (strings, ...values) => ({ strings: [...strings], values }),
       entities: {
         versionRegistry: {
           find: async ({ where }) => {
-            return (opts.versions || []).filter(v => {
-              if (where.status && where.status.in) {
-                return where.status.in.includes(v.status)
-              }
+            return rows().filter(v => {
+              if (where.appLabel && where.appLabel.eq !== v.appLabel) return false
+              if (where.status && where.status.eq) return where.status.eq === v.status
+              if (where.status && where.status.in) return where.status.in.includes(v.status)
               return true
             })
           }
@@ -40,6 +53,28 @@ function buildApp (opts = {}) {
       }
     })
   }, { name: 'version-registry', dependencies: ['env'] }))
+
+  // The reconciler consumes one atomic current-routing snapshot. Deriving the
+  // complete result here means the test cannot accidentally preserve the old
+  // split active-label/desired-state contract.
+  app.register(fp(async (app) => {
+    const rows = () => opts.versions || []
+    app.decorate('getCurrentRouting', async (appLabel) => {
+      const forApp = rows().filter(v => v.appLabel === appLabel)
+      const ref = toVersionRef
+      const active = forApp.find(v => v.status === 'active') ?? null
+      return {
+        productionVersion: active ? ref(active) : null,
+        drainingVersions: forApp.filter(v => v.status === 'draining').map(ref),
+        stagedVersions: forApp.filter(v => v.status === 'staged').map(ref),
+        routingGeneration: opts.routingGeneration ?? 7,
+        applicationId: active?.applicationId ?? null,
+        namespace: active?.namespace ?? null,
+        pathPrefix: active?.pathPrefix ?? null,
+        hostname: active?.hostname ?? null
+      }
+    })
+  }, { name: 'desired-routing', dependencies: ['env'] }))
 
   app.register(fp(async (app) => {
     app.decorate('applyHTTPRoute', async (routeOpts, ctx) => {
@@ -141,6 +176,18 @@ test('single app with active + draining - calls applyHTTPRoute once', async (t) 
   })
   assert.strictEqual(calls[0].drainingVersions.length, 1)
   assert.strictEqual(calls[0].drainingVersions[0].versionId, 'v1')
+})
+
+test('archived app is not reconciled', async (t) => {
+  const { app, triggerLeader, applyHTTPRouteCalls } = buildApp({
+    versions: makeVersions(),
+    archivedApplicationIds: ['app-1']
+  })
+  await app.ready()
+  t.after(() => app.close())
+
+  await triggerLeader()
+  assert.strictEqual(applyHTTPRouteCalls().length, 0)
 })
 
 test('route uses the ACTIVE version routing, not appVersions[0] (mixed path/hostname)', async (t) => {

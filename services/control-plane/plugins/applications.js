@@ -9,49 +9,67 @@ const { versionByWorkload } = require('../lib/version')
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = fp(async function (app) {
   app.decorate('getApplicationById', async (applicationId, ctx) => {
-    const applications = await app.platformatic.entities.application.find({
-      where: { id: { eq: applicationId }, deleted: { eq: false } },
-      tx: ctx?.tx
-    })
+    const { db, sql } = app.platformatic
+    const executor = ctx?.tx ?? db
+    const applications = await executor.query(sql`
+      SELECT id, name, created_at AS "createdAt", deleted, deleted_at AS "deletedAt"
+      FROM applications
+      WHERE id = ${applicationId} AND deleted IS NOT TRUE
+    `)
     return applications.length === 1 ? applications[0] : null
   })
 
   app.decorate('getApplicationByIdIncludeDeleted', async (applicationId, ctx) => {
-    const applications = await app.platformatic.entities.application.find({
-      where: { id: { eq: applicationId } },
-      tx: ctx?.tx
-    })
+    const { db, sql } = app.platformatic
+    const executor = ctx?.tx ?? db
+    const applications = await executor.query(sql`
+      SELECT id, name, created_at AS "createdAt", deleted, deleted_at AS "deletedAt"
+      FROM applications
+      WHERE id = ${applicationId}
+    `)
     return applications.length === 1 ? applications[0] : null
   })
 
   app.decorate('getApplicationByName', async (name, ctx) => {
-    const applications = await app.platformatic.entities.application.find({
-      where: { name: { eq: name }, deleted: { eq: false } },
-      tx: ctx?.tx
-    })
+    const { db, sql } = app.platformatic
+    const executor = ctx?.tx ?? db
+    const applications = await executor.query(sql`
+      SELECT id, name, created_at AS "createdAt", deleted, deleted_at AS "deletedAt"
+      FROM applications
+      WHERE name = ${name} AND deleted IS NOT TRUE
+    `)
     return applications.length === 1 ? applications[0] : null
   })
 
   app.decorate('getApplicationByNameIncludeDeleted', async (name, ctx) => {
-    const applications = await app.platformatic.entities.application.find({
-      where: { name: { eq: name } },
-      tx: ctx?.tx
-    })
+    const { db, sql } = app.platformatic
+    const executor = ctx?.tx ?? db
+    const applications = await executor.query(sql`
+      SELECT id, name, created_at AS "createdAt", deleted, deleted_at AS "deletedAt"
+      FROM applications
+      WHERE name = ${name}
+    `)
     return applications.length === 1 ? applications[0] : null
   })
 
   app.decorate('deleteApplication', async (applicationId, ctx) => {
-    await app.platformatic.entities.application.save({
-      input: { id: applicationId, deleted: true, deletedAt: new Date().toISOString() },
-      tx: ctx?.tx
-    })
+    const { db, sql } = app.platformatic
+    const executor = ctx?.tx ?? db
+    await executor.query(sql`
+      UPDATE applications
+      SET deleted = true, deleted_at = CURRENT_TIMESTAMP
+      WHERE id = ${applicationId}
+    `)
   })
 
   app.decorate('restoreApplication', async (applicationId, ctx) => {
-    await app.platformatic.entities.application.save({
-      input: { id: applicationId, deleted: false, deletedAt: null },
-      tx: ctx?.tx
-    })
+    const { db, sql } = app.platformatic
+    const executor = ctx?.tx ?? db
+    await executor.query(sql`
+      UPDATE applications
+      SET deleted = false, deleted_at = NULL
+      WHERE id = ${applicationId}
+    `)
   })
 
   app.decorate('saveApplication', async (name, ctx) => {
@@ -140,4 +158,6 @@ module.exports = fp(async function (app) {
 
     return { pods }
   })
+}, {
+  name: 'applications'
 })

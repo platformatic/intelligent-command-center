@@ -17,9 +17,10 @@ const STATES = {
 
 // Legal transitions of the version state machine. `pending-apply` is the single
 // funnel into `active`; `pending-expire` is its mirror, the single funnel into
-// `expired`. Both are transient in observe/manage (ICC actuates synchronously)
-// and only linger visibly in advise, where ICC records intent and waits to
-// observe the external actor apply the plan.
+// `expired`. ICC normally completes both synchronously in observe/manage, but
+// leaves them pending when readiness, routing or teardown must be retried. In
+// advise they remain pending while ICC observes the external actor apply the
+// plan.
 const TRANSITIONS = {
   staged: ['pending-apply', 'pending-expire', 'expired'], // approve / mark latest, abandon, reject
   'pending-apply': ['active', 'pending-expire'], // confirmed live, or abandoned
@@ -78,18 +79,25 @@ module.exports = fp(async function (app) {
     // via confirmActivation). The version lingers in pending-apply and the
     // current active keeps serving. observe/manage actuate synchronously, so
     // pending-apply is transient and we confirm active immediately.
-    const policy = app.resolveSkewPolicy ? await app.resolveSkewPolicy(version.applicationId) : null
+    const policy = app.resolveSkewPolicy ? await app.resolveSkewPolicy(version.applicationId, tx) : null
     const { routing } = resolveActuation(policy?.mode)
     // Stop at pending-apply when the route must not flip yet: advise mode (nothing
     // actuated) or observe/manage with the new pods not Ready (flipping would 500
     // until the Service has endpoints). opts.confirm (the checker) forces through.
+    // `deferUntilRouted` is the third reason to stop here: the caller intends to
+    // apply the route itself and confirm afterwards. Reaching `active` before the
+    // route exists leaves the version serving nothing, and `active` has no funnel
+    // back -- only `pending-apply` is polled -- so nothing would ever retry it.
     //
-    // Only while skew protection is on. Disabled, ICC owns no route to flip (the
-    // gateway and httproute-reconciler plugins both bail on the flag) and the
-    // deployer configures routing instead, so there is no cutover to defer. It
-    // would also never resolve: pending-apply-checker is gated off as well.
-    const deferred = enabled && !opts.confirm && (routing !== 'apply' || opts.ready === false)
-    const deferReason = routing !== 'apply' ? 'advise-plan' : 'awaiting-readiness'
+    // All three only while skew protection is on. Disabled, ICC owns no route to
+    // flip and no caller applies one (the gateway and httproute-reconciler plugins
+    // both bail on the flag), so there is no cutover to defer. It would also never
+    // resolve: pending-apply-checker is gated off as well.
+    const deferred = enabled && !opts.confirm &&
+      (routing !== 'apply' || opts.ready === false || opts.deferUntilRouted === true)
+    const deferReason = routing !== 'apply'
+      ? 'advise-plan'
+      : (opts.ready === false ? 'awaiting-readiness' : 'awaiting-route')
 
     // staged|draining|expired -> pending-apply (record intent). A row inserted
     // straight as pending-apply skips this write.
@@ -120,8 +128,7 @@ module.exports = fp(async function (app) {
         }, ctx, tx)
       }
       if (app.sendVersionRegistryActivity && ctx.req?.activities) {
-        await app.sendVersionRegistryActivity(version.applicationId, version.versionLabel, 'pending-apply', ctx)
-          .catch((err) => ctx.logger.error({ err }, 'Failed to send version registry activity'))
+        defer(ctx, () => app.sendVersionRegistryActivity(version.applicationId, version.versionLabel, 'pending-apply', ctx))
       }
       ctx.logger.info({
         appLabel: version.appLabel,
@@ -129,12 +136,14 @@ module.exports = fp(async function (app) {
         reason: deferReason
       }, deferReason === 'awaiting-readiness'
         ? 'version is pending-apply — awaiting pod readiness before route cutover'
-        : 'version is pending-apply — advise mode, awaiting external apply')
-      await app.emitUpdate('icc', {
+        : deferReason === 'awaiting-route'
+          ? 'version is pending-apply — awaiting its route before activation'
+          : 'version is pending-apply — advise mode, awaiting external apply')
+      defer(ctx, () => app.emitUpdate('icc', {
         topic: 'ui-updates/deployments',
         type: 'version-status-changed',
         data: { applicationId: version.applicationId }
-      }).catch((err) => ctx.logger.error({ err }, 'Failed to send version status update'))
+      }))
       return { activated: false }
     }
 
@@ -146,8 +155,7 @@ module.exports = fp(async function (app) {
     })
 
     if (app.sendVersionRegistryActivity && ctx.req?.activities) {
-      await app.sendVersionRegistryActivity(version.applicationId, version.versionLabel, 'active', ctx)
-        .catch((err) => ctx.logger.error({ err }, 'Failed to send version registry activity'))
+      defer(ctx, () => app.sendVersionRegistryActivity(version.applicationId, version.versionLabel, 'active', ctx))
     }
 
     ctx.logger.info({
@@ -183,8 +191,7 @@ module.exports = fp(async function (app) {
         tx
       })
       if (app.sendVersionRegistryActivity && ctx.req?.activities) {
-        await app.sendVersionRegistryActivity(v.applicationId, v.versionLabel, 'draining', ctx)
-          .catch((err) => ctx.logger.error({ err }, 'Failed to send version registry activity'))
+        defer(ctx, () => app.sendVersionRegistryActivity(v.applicationId, v.versionLabel, 'draining', ctx))
       }
       await audit({
         applicationId: v.applicationId,
@@ -200,11 +207,11 @@ module.exports = fp(async function (app) {
       }, 'marked version as draining')
     }
 
-    await app.emitUpdate('icc', {
+    defer(ctx, () => app.emitUpdate('icc', {
       topic: 'ui-updates/deployments',
       type: 'version-status-changed',
       data: { applicationId: version.applicationId }
-    }).catch((err) => ctx.logger.error({ err }, 'Failed to send version status update'))
+    }))
 
     // Enforce maxVersions: auto-expire oldest draining versions over the limit.
     if (policy && policy.maxVersions !== null) {
@@ -314,20 +321,25 @@ module.exports = fp(async function (app) {
   app.decorate('registerVersion', async (opts, ctx) => {
     const { entities, db, sql } = app.platformatic
 
-    const policy = app.resolveSkewPolicy ? await app.resolveSkewPolicy(opts.applicationId) : null
-    // Without skew there is no gateway to route through, so there is nothing to
-    // drain: treat it like versioning-disabled and collapse superseded versions
-    // straight to expired (a records-only history, no HTTPRoute).
-    const versioningEnabled = enabled ? (policy?.enabled ?? true) : false
-    // Approval is only meaningful while versioning is enabled for the app.
-    const requiresApproval = versioningEnabled && (policy?.requiresApproval ?? false)
-
-    return db.tx(async (tx) => {
+    const result = await db.tx(async (tx) => {
       // Acquire a per-app advisory lock so concurrent registrations for the
       // same app are serialized. Different apps use different lock keys and
       // do not block each other. The lock is released when the transaction
       // commits, so there is no deadlock risk (we never hold two locks).
       await tx.query(sql`SELECT pg_advisory_xact_lock(hashtext(${opts.appLabel}))`)
+
+      // Policy changes use the same lock. Resolve only after acquiring it so a
+      // registration cannot commit after a newer policy while still applying the
+      // old approval/versioning decision.
+      const policy = app.resolveSkewPolicy
+        ? await app.resolveSkewPolicy(opts.applicationId, tx)
+        : null
+      // Without skew there is no gateway to route through, so there is nothing
+      // to drain: keep only records history for superseded versions.
+      const versioningEnabled = enabled ? (policy?.enabled ?? true) : false
+      const requiresApproval = versioningEnabled && (policy?.requiresApproval ?? false)
+
+      await bumpRoutingGeneration(opts.appLabel, tx)
 
       const existing = await entities.versionRegistry.find({
         where: {
@@ -364,6 +376,7 @@ module.exports = fp(async function (app) {
         return {
           isNew: false,
           pendingApply: !activated,
+          targetStatus: activated ? STATES.ACTIVE : STATES.PENDING_APPLY,
           ...(await getVersionState(opts.appLabel, tx))
         }
       }
@@ -386,8 +399,13 @@ module.exports = fp(async function (app) {
           status: prevLive.status
         }, 'version already registered')
 
+        // A pod of a version that already exists: a second replica, or one that
+        // restarted. The status is reported so the caller does not mistake it
+        // for a cutover candidate -- a second replica of a `staged` version, or
+        // a restarted `draining` pod, must not pull production traffic over.
         return {
           isNew: false,
+          targetStatus: prevLive.status,
           ...(await getVersionState(opts.appLabel, tx))
         }
       }
@@ -399,7 +417,8 @@ module.exports = fp(async function (app) {
           controllerName: opts.controllerName,
           serviceName: opts.serviceName,
           servicePort: opts.servicePort
-        }, { event: 'registered', fromState: STATES.EXPIRED, reason: 'redeploy' }, { ready: opts.ready })
+        }, { event: 'registered', fromState: STATES.EXPIRED, reason: 'redeploy' },
+        { ready: opts.ready, deferUntilRouted: opts.deferUntilRouted })
 
         if (!versioningEnabled) await collapseToSingleActive(opts.appLabel, ctx, tx)
 
@@ -411,6 +430,7 @@ module.exports = fp(async function (app) {
         return {
           isNew: false,
           pendingApply: !activated,
+          targetStatus: activated ? STATES.ACTIVE : STATES.PENDING_APPLY,
           ...(await getVersionState(opts.appLabel, tx))
         }
       }
@@ -440,8 +460,7 @@ module.exports = fp(async function (app) {
         })
 
         if (app.sendVersionRegistryActivity && ctx.req?.activities) {
-          await app.sendVersionRegistryActivity(opts.applicationId, opts.versionLabel, 'staged', ctx)
-            .catch((err) => ctx.logger.error({ err }, 'Failed to send version registry activity'))
+          defer(ctx, () => app.sendVersionRegistryActivity(opts.applicationId, opts.versionLabel, 'staged', ctx))
         }
 
         await audit({
@@ -458,15 +477,16 @@ module.exports = fp(async function (app) {
           versionLabel: opts.versionLabel
         }, 'registered new version as staged — awaiting approval')
 
-        await app.emitUpdate('icc', {
+        defer(ctx, () => app.emitUpdate('icc', {
           topic: 'ui-updates/deployments',
           type: 'version-status-changed',
           data: { applicationId: opts.applicationId }
-        }).catch((err) => ctx.logger.error({ err }, 'Failed to send version status update'))
+        }))
 
         return {
           isNew: true,
           staged: true,
+          targetStatus: STATES.STAGED,
           ...(await getVersionState(opts.appLabel, tx))
         }
       }
@@ -478,7 +498,10 @@ module.exports = fp(async function (app) {
         tx
       })
 
-      const { activated } = await funnelToActive(inserted, ctx, tx, {}, { event: 'registered', fromState: null }, { ready: opts.ready })
+      const { activated } = await funnelToActive(
+        inserted, ctx, tx, {}, { event: 'registered', fromState: null },
+        { ready: opts.ready, deferUntilRouted: opts.deferUntilRouted }
+      )
 
       if (!versioningEnabled) await collapseToSingleActive(opts.appLabel, ctx, tx)
 
@@ -491,9 +514,12 @@ module.exports = fp(async function (app) {
       return {
         isNew: true,
         pendingApply: !activated,
+        targetStatus: activated ? STATES.ACTIVE : STATES.PENDING_APPLY,
         ...(await getVersionState(opts.appLabel, tx))
       }
     })
+    await flushDeferred(ctx)
+    return result
   })
 
   // Record (or refresh) an advise-mode version at deploy time, before any
@@ -502,8 +528,9 @@ module.exports = fp(async function (app) {
   // off) or the pending-apply-checker confirms it (skew on). Skew-independent.
   app.decorate('recordAdviseVersion', async (opts, ctx) => {
     const { entities, db, sql } = app.platformatic
-    return db.tx(async (tx) => {
+    const result = await db.tx(async (tx) => {
       await tx.query(sql`SELECT pg_advisory_xact_lock(hashtext(${opts.appLabel}))`)
+      await bumpRoutingGeneration(opts.appLabel, tx)
 
       // Upsert onto any live (non-expired) row for this label; the partial unique
       // index allows at most one, so a repeated advise deploy refreshes its plan.
@@ -536,14 +563,16 @@ module.exports = fp(async function (app) {
 
       const saved = await entities.versionRegistry.save({ input, tx })
 
-      await app.emitUpdate('icc', {
+      defer(ctx, () => app.emitUpdate('icc', {
         topic: 'ui-updates/deployments',
         type: 'version-status-changed',
         data: { applicationId: opts.applicationId }
-      }).catch((err) => ctx.logger.error({ err }, 'Failed to send version status update'))
+      }))
 
       return saved
     })
+    await flushDeferred(ctx)
+    return result
   })
 
   /**
@@ -556,13 +585,14 @@ module.exports = fp(async function (app) {
    * @param {object} ctx
    * @returns {{ approved: boolean, version: object|null, activeVersion: object|null, drainingVersions: Array }}
    */
-  app.decorate('approveVersion', async (appLabel, versionLabel, ctx) => {
+  app.decorate('approveVersion', async (appLabel, versionLabel, ctx, opts = {}) => {
     if (!enabled) throw new errors.SkewProtectionDisabled()
 
     const { entities, db, sql } = app.platformatic
 
-    return db.tx(async (tx) => {
+    const result = await db.tx(async (tx) => {
       await tx.query(sql`SELECT pg_advisory_xact_lock(hashtext(${appLabel}))`)
+      await bumpRoutingGeneration(appLabel, tx)
 
       const rows = await entities.versionRegistry.find({
         where: { appLabel: { eq: appLabel }, versionLabel: { eq: versionLabel } },
@@ -578,11 +608,13 @@ module.exports = fp(async function (app) {
         throw new errors.VersionNotStaged(versionLabel, version.status)
       }
 
-      const { activated } = await funnelToActive(version, ctx, tx, {}, { event: 'approved', fromState: STATES.STAGED })
+      const { activated } = await funnelToActive(version, ctx, tx, {}, { event: 'approved', fromState: STATES.STAGED }, opts)
       ctx.logger.info({ appLabel, versionLabel, activated }, 'approved staged version')
 
       return { approved: true, pendingApply: !activated, version, ...(await getVersionState(appLabel, tx)) }
     })
+    await flushDeferred(ctx)
+    return result
   })
 
   /**
@@ -596,13 +628,14 @@ module.exports = fp(async function (app) {
    * @param {object} ctx
    * @returns {{ promoted: boolean, version: object|null, activeVersion: object|null, drainingVersions: Array }}
    */
-  app.decorate('promoteVersion', async (appLabel, versionLabel, ctx) => {
+  app.decorate('promoteVersion', async (appLabel, versionLabel, ctx, opts = {}) => {
     if (!enabled) throw new errors.SkewProtectionDisabled()
 
     const { entities, db, sql } = app.platformatic
 
-    return db.tx(async (tx) => {
+    const result = await db.tx(async (tx) => {
       await tx.query(sql`SELECT pg_advisory_xact_lock(hashtext(${appLabel}))`)
+      await bumpRoutingGeneration(appLabel, tx)
 
       const rows = await entities.versionRegistry.find({
         where: { appLabel: { eq: appLabel }, versionLabel: { eq: versionLabel } },
@@ -631,11 +664,13 @@ module.exports = fp(async function (app) {
       }
 
       // staged or draining
-      const { activated } = await funnelToActive(version, ctx, tx, {}, { event: 'promoted', fromState: version.status })
+      const { activated } = await funnelToActive(version, ctx, tx, {}, { event: 'promoted', fromState: version.status }, opts)
       ctx.logger.info({ appLabel, versionLabel, activated }, 'promoted version toward active')
 
       return { promoted: true, pendingApply: !activated, version, ...(await getVersionState(appLabel, tx)) }
     })
+    await flushDeferred(ctx)
+    return result
   })
 
   /**
@@ -650,28 +685,47 @@ module.exports = fp(async function (app) {
   app.decorate('rejectVersion', async (appLabel, versionLabel, ctx) => {
     if (!enabled) throw new errors.SkewProtectionDisabled()
 
-    const { entities } = app.platformatic
+    const { entities, db, sql } = app.platformatic
 
-    const rows = await entities.versionRegistry.find({
-      where: { appLabel: { eq: appLabel }, versionLabel: { eq: versionLabel } }
+    // Read, validate, bump and write all inside the locked transaction. Validating
+    // first and locking afterwards is not enough: reject could read `staged`, wait
+    // while approve makes the version active, then take the lock and write
+    // `expired`, walking straight past the state machine it just checked.
+    const version = await db.tx(async (tx) => {
+      await tx.query(sql`SELECT pg_advisory_xact_lock(hashtext(${appLabel}))`)
+
+      const rows = await entities.versionRegistry.find({
+        where: { appLabel: { eq: appLabel }, versionLabel: { eq: versionLabel } },
+        tx
+      })
+      if (rows.length === 0) return null
+
+      const current = rows[0]
+      // `pending-expire` is accepted as well as `staged` because rejection is a
+      // two-phase operation: the intent is recorded first so that a failure to
+      // remove the version's route leaves it retryable rather than stranded in
+      // `expired`. See rejectAndCleanup.
+      if (current.status !== STATES.STAGED && current.status !== STATES.PENDING_EXPIRE) {
+        throw new errors.VersionNotStaged(versionLabel, current.status)
+      }
+      assertTransition(current.status, STATES.EXPIRED)
+
+      await bumpRoutingGeneration(appLabel, tx)
+      await entities.versionRegistry.save({
+        input: { id: current.id, status: STATES.EXPIRED, expiredAt: new Date().toISOString() },
+        tx
+      })
+      await entities.deployment.save({
+        input: { id: current.deploymentId, status: 'stopped' },
+        tx
+      })
+      return current
     })
 
-    if (rows.length === 0) {
+    if (!version) {
       return { rejected: false, version: null, ...(await getVersionState(appLabel)) }
     }
-
-    const version = rows[0]
-    if (version.status !== STATES.STAGED) {
-      throw new errors.VersionNotStaged(versionLabel, version.status)
-    }
-
-    assertTransition(STATES.STAGED, STATES.EXPIRED)
-    await entities.versionRegistry.save({
-      input: { id: version.id, status: STATES.EXPIRED, expiredAt: new Date().toISOString() }
-    })
-    await entities.deployment.save({
-      input: { id: version.deploymentId, status: 'stopped' }
-    })
+    const fromStatus = version.status
 
     if (app.sendVersionRegistryActivity && ctx.req?.activities) {
       await app.sendVersionRegistryActivity(version.applicationId, versionLabel, 'expired', ctx)
@@ -682,7 +736,7 @@ module.exports = fp(async function (app) {
       applicationId: version.applicationId,
       versionLabel,
       event: 'rejected',
-      fromState: STATES.STAGED,
+      fromState: fromStatus,
       toState: STATES.EXPIRED,
       reason: 'manual'
     }, ctx)
@@ -693,7 +747,7 @@ module.exports = fp(async function (app) {
       topic: 'ui-updates/deployments',
       type: 'version-status-changed',
       data: { applicationId: version.applicationId }
-    }).catch((err) => ctx.logger.error({ err }, 'Failed to send version status update'))
+    }).catch((err) => ctx.logger.error({ err }, 'Failed to send notification to ui'))
 
     return { rejected: true, version, ...(await getVersionState(appLabel)) }
   })
@@ -709,38 +763,50 @@ module.exports = fp(async function (app) {
   app.decorate('expireVersion', async (appLabel, versionLabel, ctx) => {
     if (!enabled) throw new errors.SkewProtectionDisabled()
 
-    const { entities } = app.platformatic
+    const { entities, db, sql } = app.platformatic
 
-    const versions = await entities.versionRegistry.find({
-      where: {
-        appLabel: { eq: appLabel },
-        versionLabel: { eq: versionLabel }
+    // Read, validate, bump and write under one lock. See rejectVersion for why
+    // validating outside it is not enough.
+    const version = await db.tx(async (tx) => {
+      await tx.query(sql`SELECT pg_advisory_xact_lock(hashtext(${appLabel}))`)
+
+      const versions = await entities.versionRegistry.find({
+        where: {
+          appLabel: { eq: appLabel },
+          versionLabel: { eq: versionLabel }
+        },
+        tx
+      })
+      if (versions.length === 0) {
+        ctx.logger.warn({ appLabel, versionLabel }, 'version not found')
+        return null
       }
+
+      const current = versions[0]
+
+      // A version reaches `expired` from `draining` (manage/observe actuate the
+      // teardown directly) or from `pending-expire` (advise, once ICC observes the
+      // external actor tore the workload down).
+      if (current.status !== STATES.DRAINING && current.status !== STATES.PENDING_EXPIRE) {
+        ctx.logger.warn({
+          appLabel, versionLabel, status: current.status
+        }, 'only draining or pending-expire versions can be expired')
+        return null
+      }
+
+      assertTransition(current.status, STATES.EXPIRED)
+      await bumpRoutingGeneration(appLabel, tx)
+      await entities.versionRegistry.save({
+        input: { id: current.id, status: STATES.EXPIRED, expiredAt: new Date().toISOString() },
+        tx
+      })
+      return current
     })
 
-    if (versions.length === 0) {
-      ctx.logger.warn({ appLabel, versionLabel }, 'version not found')
+    if (!version) {
       return { expired: false, ...(await getVersionState(appLabel)) }
     }
-
-    const version = versions[0]
-
-    // A version reaches `expired` from `draining` (manage/observe actuate the
-    // teardown directly) or from `pending-expire` (advise, once ICC observes the
-    // external actor tore the workload down).
-    if (version.status !== STATES.DRAINING && version.status !== STATES.PENDING_EXPIRE) {
-      ctx.logger.warn({
-        appLabel, versionLabel, status: version.status
-      }, 'only draining or pending-expire versions can be expired')
-      return { expired: false, ...(await getVersionState(appLabel)) }
-    }
-
-    assertTransition(version.status, STATES.EXPIRED)
     const fromState = version.status
-    await entities.versionRegistry.save({
-      input: { id: version.id, status: STATES.EXPIRED, expiredAt: new Date().toISOString() }
-    })
-
     await entities.deployment.save({
       input: { id: version.deploymentId, status: 'stopped' }
     })
@@ -767,7 +833,7 @@ module.exports = fp(async function (app) {
       topic: 'ui-updates/deployments',
       type: 'version-status-changed',
       data: { applicationId: version.applicationId }
-    }).catch((err) => ctx.logger.error({ err }, 'Failed to send version status update'))
+    }).catch((err) => ctx.logger.error({ err }, 'Failed to send notification to ui'))
 
     return { expired: true, ...(await getVersionState(appLabel)) }
   })
@@ -783,25 +849,40 @@ module.exports = fp(async function (app) {
   app.decorate('markPendingExpire', async (appLabel, versionLabel, ctx) => {
     if (!enabled) throw new errors.SkewProtectionDisabled()
 
-    const { entities } = app.platformatic
-    const versions = await entities.versionRegistry.find({
-      where: { appLabel: { eq: appLabel }, versionLabel: { eq: versionLabel } }
+    const { entities, db, sql } = app.platformatic
+    const outcome = await db.tx(async (tx) => {
+      await tx.query(sql`SELECT pg_advisory_xact_lock(hashtext(${appLabel}))`)
+
+      const versions = await entities.versionRegistry.find({
+        where: { appLabel: { eq: appLabel }, versionLabel: { eq: versionLabel } },
+        tx
+      })
+      if (versions.length === 0) return { kind: 'missing' }
+
+      const version = versions[0]
+      if (version.status === STATES.PENDING_EXPIRE) {
+        return { kind: 'unchanged', version }
+      }
+
+      assertTransition(version.status, STATES.PENDING_EXPIRE)
+      await bumpRoutingGeneration(appLabel, tx)
+      const saved = await entities.versionRegistry.save({
+        input: { id: version.id, status: STATES.PENDING_EXPIRE, drainedAt: version.drainedAt ?? new Date().toISOString() },
+        tx
+      })
+      return { kind: 'changed', version, saved }
     })
-    if (versions.length === 0) {
+
+    if (outcome.kind === 'missing') {
       ctx.logger.warn({ appLabel, versionLabel }, 'version not found')
       return { pendingExpire: false, ...(await getVersionState(appLabel)) }
     }
-
-    const version = versions[0]
-    if (version.status === STATES.PENDING_EXPIRE) {
-      return { pendingExpire: true, version, ...(await getVersionState(appLabel)) }
+    if (outcome.kind === 'unchanged') {
+      return { pendingExpire: true, version: outcome.version, ...(await getVersionState(appLabel)) }
     }
 
-    assertTransition(version.status, STATES.PENDING_EXPIRE)
+    const { version, saved } = outcome
     const fromState = version.status
-    const saved = await entities.versionRegistry.save({
-      input: { id: version.id, status: STATES.PENDING_EXPIRE, drainedAt: version.drainedAt ?? new Date().toISOString() }
-    })
 
     if (app.sendVersionRegistryActivity && ctx.req?.activities) {
       await app.sendVersionRegistryActivity(version.applicationId, versionLabel, 'pending-expire', ctx)
@@ -823,7 +904,7 @@ module.exports = fp(async function (app) {
       topic: 'ui-updates/deployments',
       type: 'version-status-changed',
       data: { applicationId: version.applicationId }
-    }).catch((err) => ctx.logger.error({ err }, 'Failed to send version status update'))
+    }).catch((err) => ctx.logger.error({ err }, 'Failed to send notification to ui'))
 
     return { pendingExpire: true, version: saved, ...(await getVersionState(appLabel)) }
   })
@@ -877,8 +958,9 @@ module.exports = fp(async function (app) {
 
     const { entities, db, sql } = app.platformatic
 
-    return db.tx(async (tx) => {
+    const result = await db.tx(async (tx) => {
       await tx.query(sql`SELECT pg_advisory_xact_lock(hashtext(${appLabel}))`)
+      await bumpRoutingGeneration(appLabel, tx)
 
       const rows = await entities.versionRegistry.find({
         where: { appLabel: { eq: appLabel }, versionLabel: { eq: versionLabel } },
@@ -899,6 +981,8 @@ module.exports = fp(async function (app) {
 
       return { confirmed: true, version, ...(await getVersionState(appLabel, tx)) }
     })
+    await flushDeferred(ctx)
+    return result
   })
 
   /**
@@ -923,6 +1007,42 @@ module.exports = fp(async function (app) {
    * `httproute-reconciler.js` has always resolved this from the active version;
    * the cleanup paths did not.
    */
+  // The route that is actually desired now, including the active version's
+  // routing metadata and the generation ordering that state. Leader recovery
+  // must use this instead of reading an active label and then asking the
+  // prospective-plan API to promote that label in a second snapshot.
+  app.decorate('getCurrentRouting', async (appLabel) => {
+    if (!enabled) return { productionVersion: null, drainingVersions: [], stagedVersions: [], routingGeneration: null }
+
+    const snapshot = await readRoutingSnapshot(appLabel, [
+      STATES.ACTIVE, STATES.DRAINING, STATES.STAGED, STATES.PENDING_APPLY
+    ])
+
+    let active = null
+    const drainingVersions = []
+    const stagedVersions = []
+    for (const version of snapshot.rows) {
+      if (version.status === STATES.ACTIVE) {
+        active = version
+      } else if (version.status === STATES.DRAINING) {
+        drainingVersions.push(toVersionRef(version))
+      } else if (version.status === STATES.STAGED) {
+        stagedVersions.push(toVersionRef(version))
+      }
+    }
+
+    return {
+      productionVersion: active ? toVersionRef(active) : null,
+      drainingVersions,
+      stagedVersions,
+      routingGeneration: snapshot.routingGeneration,
+      applicationId: active?.applicationId ?? null,
+      namespace: active?.namespace ?? null,
+      pathPrefix: active?.pathPrefix ?? null,
+      hostname: active?.hostname ?? null
+    }
+  })
+
   app.decorate('getActiveRouting', async (appLabel) => {
     const { entities } = app.platformatic
     const rows = await entities.versionRegistry.find({
@@ -938,15 +1058,16 @@ module.exports = fp(async function (app) {
   })
 
   app.decorate('getDesiredRouting', async (appLabel, versionLabel, prospective = null) => {
-    if (!enabled) return { productionVersion: null, drainingVersions: [], stagedVersions: [] }
+    if (!enabled) return { productionVersion: null, drainingVersions: [], stagedVersions: [], routingGeneration: null }
 
-    const { entities } = app.platformatic
-    const rows = await entities.versionRegistry.find({
-      where: {
-        appLabel: { eq: appLabel },
-        status: { in: [STATES.ACTIVE, STATES.DRAINING, STATES.STAGED, STATES.PENDING_APPLY] }
-      }
-    })
+    // One statement for both, so the generation and the state it stamps come from
+    // the same snapshot. See readRoutingSnapshot for why two reads cannot work in
+    // either order.
+    const snapshot = await readRoutingSnapshot(appLabel, [
+      STATES.ACTIVE, STATES.DRAINING, STATES.STAGED, STATES.PENDING_APPLY
+    ])
+    const rows = snapshot.rows
+    const routingGeneration = snapshot.routingGeneration
 
     const ref = toVersionRef
     let productionVersion = null
@@ -967,8 +1088,26 @@ module.exports = fp(async function (app) {
     // one already exists (re-deploy of the same label).
     if (!productionVersion && prospective) {
       productionVersion = prospective
+
+      // A prospective version is not in the registry, so it raises no generation
+      // of its own and carries the snapshot's. That orders it against the
+      // registry but NOT against another prospective plan for the same
+      // application: two candidates read the same snapshot, so their plans
+      // compare equal and the later apply wins.
+      //
+      // Reserving a value would fix that and was tried, then removed. It is wrong
+      // twice over: the reservation happens after the snapshot read, so a
+      // transition landing in between hands a stale plan the higher generation --
+      // the exact inversion the generation exists to prevent -- and it writes to
+      // the database from `/deploy/plan`, which is documented as read-only. No
+      // value is reserved here; the plan carries the snapshot's counter.
+      //
+      // Ordering a plan for state that does not exist yet needs a reservation,
+      // and a reservation is a mutation. Advise consumers apply plans by hand, so
+      // the residual risk is two plans for one application being applied out of
+      // order by a human.
     }
-    return { productionVersion, drainingVersions, stagedVersions }
+    return { productionVersion, drainingVersions, stagedVersions, routingGeneration }
   })
 
   /**
@@ -1030,16 +1169,108 @@ module.exports = fp(async function (app) {
     return { steps }
   })
 
-  async function getVersionState (appLabel, tx) {
-    const { entities } = app.platformatic
+  // Notifications are queued here and sent after the transaction commits, never
+  // inside it. Two reasons, and the second is the one that bites: emitting from
+  // inside means the UI can be told about a state that then rolls back, and both
+  // calls are HTTP to another service -- `emitUpdate` even retries -- so a slow or
+  // unreachable peer holds the version's advisory lock and its database
+  // transaction open for the duration, queueing every other transition for that
+  // application behind it.
+  function defer (ctx, fn) {
+    if (!ctx.__afterCommit) ctx.__afterCommit = []
+    ctx.__afterCommit.push(fn)
+  }
 
-    const versions = await entities.versionRegistry.find({
-      where: {
-        appLabel: { eq: appLabel },
-        status: { in: [STATES.ACTIVE, STATES.DRAINING, STATES.STAGED] }
-      },
+  async function flushDeferred (ctx) {
+    const queued = ctx.__afterCommit ?? []
+    ctx.__afterCommit = []
+    for (const fn of queued) {
+      await fn().catch((err) => ctx.logger?.error?.({ err }, 'deferred notification failed'))
+    }
+  }
+
+  // Raise the application's routing generation. Must be called inside the
+  // transition's own transaction, after its per-application advisory lock: the
+  // lock is what makes the increment follow commit order, which a sequence cannot
+  // (it assigns at statement time, so a late commit can carry an early number).
+  async function bumpRoutingGeneration (appLabel, tx) {
+    const { sql } = app.platformatic
+    await tx.query(sql`
+      INSERT INTO routing_generations (app_label, generation)
+      VALUES (${appLabel}, 1)
+      ON CONFLICT (app_label)
+      DO UPDATE SET generation = routing_generations.generation + 1
+    `)
+  }
+
+  // The routable versions AND the application's highest routing generation, in ONE
+  // statement.
+  //
+  // One statement is the whole point. Two reads see two snapshots, and either
+  // order is wrong: read the generation last and it can describe a change this
+  // plan does not contain; read it first and the plan under-stamps, which is not
+  // harmless either, because the provider lets an equal generation through -- so a
+  // delayed plan carrying that same value could revert the newer state. A single
+  // statement has one snapshot and neither race exists.
+  //
+  // The generation is a per-application counter (migration 009), read here in the
+  // same statement as the rows so it cannot describe a different moment than the
+  // state it stamps. It is bumped by bumpRoutingGeneration under the same
+  // advisory lock that serializes the transition, so it follows commit order.
+  async function readRoutingSnapshot (appLabel, statuses, tx) {
+    const { db, sql } = app.platformatic
+    const query = sql`
+      SELECT
+        vr.application_id AS "applicationId",
+        vr.version_label AS "versionLabel",
+        vr.service_name AS "serviceName",
+        vr.service_port AS "servicePort",
+        vr.build_deployment_id AS "buildDeploymentId",
+        vr.namespace AS "namespace",
+        vr.path_prefix AS "pathPrefix",
+        vr.hostname AS "hostname",
+        vr.status AS "status",
+        g.generation AS "routingGeneration"
+      FROM (
+        SELECT generation FROM routing_generations WHERE app_label = ${appLabel}
+        UNION ALL SELECT NULL WHERE NOT EXISTS (
+          SELECT 1 FROM routing_generations WHERE app_label = ${appLabel}
+        )
+      ) g
+      LEFT JOIN version_registry vr
+        ON vr.app_label = ${appLabel}
+        AND vr.status = ANY(${statuses})
+    `
+    const rows = tx ? await tx.query(query) : await db.query(query)
+
+    // LEFT JOIN from the counter, not from the versions: the generation must
+    // survive an application with no routable rows. Otherwise every version going
+    // pending-expire or expired drops the generation to null, and a prospective
+    // plan built afterwards is refused against generation-stamped rules.
+    //
+    // The counter repeats on every row; with no matching versions there is exactly
+    // one row whose version columns are all null.
+    // Null must stay null. Number(null) is 0, and 0 is a legitimate-looking
+    // generation that compares below every real one -- so an application with no
+    // counter would claim an ordering it does not have, and be refused, instead of
+    // reading as "nothing claimed here yet".
+    const raw = rows?.[0]?.routingGeneration
+    const generation = raw === null || raw === undefined ? null : Number(raw)
+    return {
+      rows: (rows ?? []).filter(row => row.versionLabel !== null),
+      routingGeneration: Number.isFinite(generation) ? generation : null
+    }
+  }
+
+  async function getVersionState (appLabel, tx) {
+    // One statement, same reasoning as getDesiredRouting.
+    const snapshot = await readRoutingSnapshot(
+      appLabel,
+      [STATES.ACTIVE, STATES.DRAINING, STATES.STAGED],
       tx
-    })
+    )
+    const versions = snapshot.rows
+    const routingGeneration = snapshot.routingGeneration
 
     let activeVersion = null
     const drainingVersions = []
@@ -1056,7 +1287,7 @@ module.exports = fp(async function (app) {
       }
     }
 
-    return { activeVersion, drainingVersions, stagedVersions }
+    return { activeVersion, drainingVersions, stagedVersions, routingGeneration }
   }
 }, {
   name: 'version-registry',

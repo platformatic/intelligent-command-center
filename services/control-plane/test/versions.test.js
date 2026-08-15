@@ -83,8 +83,8 @@ function buildApp (opts = {}) {
     }
 
     if (opts.rpsByInstance) {
-      app.decorate('getVersionRPS', async (instance) => {
-        return opts.rpsByInstance[instance] ?? null
+      app.decorate('getVersionRPS', async ({ controllerName }) => {
+        return opts.rpsByInstance[controllerName] ?? null
       })
     }
 
@@ -785,6 +785,7 @@ function buildManagerApp (opts = {}) {
 
     app.decorate('rejectAndCleanup', async (appLabel, versionLabel) => {
       calls.reject.push({ appLabel, versionLabel })
+      if (opts.rejectResult) return opts.rejectResult
       return { rejected: true, activeVersion: null, drainingVersions: [] }
     })
 
@@ -963,6 +964,69 @@ test('POST /versions/:versionLabel/reject rejects a staged version', async (t) =
   const result = JSON.parse(body)
   assert.strictEqual(result.rejected, true)
   assert.strictEqual(calls.reject[0].versionLabel, 'v2')
+})
+
+test('POST /versions/:versionLabel/reject serialises an advise-mode deferral', async (t) => {
+  const versions = makeVersions()
+  versions[1].status = 'staged'
+  const { app } = buildManagerApp({
+    applications: { [APP_ID]: { id: APP_ID, name: 'my-app' } },
+    versions,
+    // What rejectAndCleanup returns in advise mode: the intent is recorded and a
+    // plan handed back, so the version is pending-expire rather than rejected.
+    // `rejected` is a required response field, so omitting it fails
+    // serialisation with a 500 -- which is the regression this pins.
+    rejectResult: {
+      rejected: false,
+      pendingExpire: true,
+      plan: [{ kind: 'HTTPRoute', action: 'apply', manifest: null, command: 'kubectl apply -f -', description: 'drop preview rule' }],
+      activeVersion: null,
+      drainingVersions: []
+    }
+  })
+  await app.ready()
+  t.after(() => app.close())
+
+  const { statusCode, body } = await app.inject({
+    method: 'POST',
+    url: `/applications/${APP_ID}/versions/v2/reject`
+  })
+
+  assert.strictEqual(statusCode, 200)
+  const result = JSON.parse(body)
+  assert.strictEqual(result.rejected, false)
+  assert.strictEqual(result.pendingExpire, true, 'clients must be able to see the deferral')
+  assert.strictEqual(result.plan.length, 1)
+})
+
+test('POST /versions/:versionLabel/reject surfaces a stranded pending-expire', async (t) => {
+  const versions = makeVersions()
+  versions[1].status = 'staged'
+  const { app } = buildManagerApp({
+    applications: { [APP_ID]: { id: APP_ID, name: 'my-app' } },
+    versions,
+    // The applied path when the route could not be rebuilt.
+    rejectResult: {
+      rejected: false,
+      pendingExpire: true,
+      teardownSkipped: true,
+      routingError: 'transient AWS error',
+      activeVersion: null,
+      drainingVersions: []
+    }
+  })
+  await app.ready()
+  t.after(() => app.close())
+
+  const { statusCode, body } = await app.inject({
+    method: 'POST',
+    url: `/applications/${APP_ID}/versions/v2/reject`
+  })
+
+  assert.strictEqual(statusCode, 200)
+  const result = JSON.parse(body)
+  assert.strictEqual(result.rejected, false)
+  assert.strictEqual(result.pendingExpire, true)
 })
 
 test('POST /versions/expire bulk-expires draining versions', async (t) => {

@@ -11,6 +11,7 @@ class Machinist {
 
   constructor (machinistUrl, provider) {
     this.url = machinistUrl
+    this.provider = provider
     this.#prefix = `/${provider}`
 
     this.#dispatcher = new Agent()
@@ -118,6 +119,37 @@ class Machinist {
     return body.json()
   }
 
+  // Providers that cannot consume a rendered HTTPRoute take the neutral route
+  // plan instead and render it themselves -- ALB listener rules need the
+  // listener ARN and target-group ARNs, which ICC does not hold. See
+  // ecs-skew-protection-plan.md D3.
+  async applyRoutePlan (namespace, plan, ctx) {
+    ctx.logger.info('Applying route plan')
+
+    const url = this.url + this.#prefix + `/gateway/routeplans/${namespace}`
+    const { statusCode, body } = await request(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(plan),
+      dispatcher: this.#dispatcher
+    })
+
+    if (statusCode !== 200) {
+      const error = await body.text()
+      // A 409 means the listener already carries a newer plan: a conflict rather
+      // than a fault. Callers treat both as "did not apply", but flattening it
+      // into a 500 loses that distinction everywhere it is read back.
+      if (statusCode === 409 && error.includes('STALE_ROUTE_PLAN')) {
+        ctx.logger.warn({ error, namespace }, 'route plan superseded by a newer one')
+        throw new errors.StaleRoutePlan(error)
+      }
+      ctx.logger.error({ error, namespace }, 'Failed to apply route plan')
+      throw new errors.FailedToApplyRoutePlan(error)
+    }
+
+    return body.json()
+  }
+
   async applyDeployment (namespace, deployment, ctx) {
     ctx.logger.info('Applying Deployment')
 
@@ -153,6 +185,28 @@ class Machinist {
       const error = await body.text()
       ctx.logger.error({ error, namespace }, 'Failed to apply Service')
       throw new errors.FailedToApplyService(error)
+    }
+
+    return body.json()
+  }
+
+  // Providers that cannot consume rendered Kubernetes objects take the neutral
+  // workload spec instead and render it themselves (ECS-SUPPORT.md D1, D4).
+  async applyWorkload (namespace, spec, ctx) {
+    ctx.logger.info('Applying workload spec')
+
+    const url = this.url + this.#prefix + `/workloads/${namespace}`
+    const { statusCode, body } = await request(url, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(spec),
+      dispatcher: this.#dispatcher
+    })
+
+    if (statusCode !== 200) {
+      const error = await body.text()
+      ctx.logger.error({ error, namespace }, 'Failed to apply workload')
+      throw new errors.FailedToApplyDeployment(error)
     }
 
     return body.json()

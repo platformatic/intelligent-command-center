@@ -2610,7 +2610,7 @@ test('plt.dev/workflow label triggers workflow app and handler registration', as
   // Handler registered with correct FQDN URLs
   assert.strictEqual(calls.handlers.length, 1)
   assert.strictEqual(calls.handlers[0].appId, appLabel)
-  assert.strictEqual(calls.handlers[0].machineId, machineId)
+  assert.strictEqual(calls.handlers[0].machineId, `platformatic/${versionLabel}`)
   assert.strictEqual(calls.handlers[0].deploymentVersion, versionLabel)
   assert.ok(calls.handlers[0].endpoints.workflow.includes(`${appLabel}-${versionLabel}.platformatic.svc.cluster.local:3042`))
   assert.ok(calls.handlers[0].endpoints.step.includes('.well-known/workflow/v1/step'))
@@ -2903,4 +2903,177 @@ test('an explicit version label still wins over the baked deployment id', async 
   })
   assert.strictEqual(version.versionLabel, versionLabel)
   assert.strictEqual(version.buildDeploymentId, 'something-else')
+})
+
+test('a restarted draining pod must not pull production traffic back', async (t) => {
+  // registerVersion returns early for a version that already exists. Without the
+  // resulting status, a restarted draining pod looked exactly like a cutover
+  // candidate, and getDesiredRouting names whatever label it is given as
+  // production regardless of status -- so the route flipped back to the old
+  // version while the registry still said `draining`.
+  const applicationName = 'test-app-draining-restart'
+  const appLabel = 'draining-restart-app'
+
+  await startActivities(t)
+  await startCompliance(t)
+  await startMetrics(t)
+  await startScaler(t)
+  await startMainService(t)
+
+  let currentVersion = 'v1.0.0'
+  const appliedHTTPRoutes = []
+  await startMachinist(t, {
+    getMachineDetails: () => ({
+      image: randomUUID(),
+      labels: { 'app.kubernetes.io/name': appLabel, 'plt.dev/version': currentVersion },
+      controller: { name: `${appLabel}-${currentVersion}` }
+    }),
+    listGateways: () => [{
+      metadata: { name: 'platform-gateway', namespace: 'platformatic' },
+      spec: { gatewayClassName: 'eg', listeners: [{ name: 'http', protocol: 'HTTP', port: 80 }] }
+    }],
+    getServicesByLabels: () => [{ name: `${appLabel}-${currentVersion}`, labels: {}, ports: [{ port: 3042 }] }],
+    applyHTTPRoute: (namespace, httpRoute) => {
+      appliedHTTPRoutes.push({ namespace, httpRoute })
+      return httpRoute
+    }
+  })
+
+  const controlPlane = await startControlPlane(t, {}, {
+    PLT_FEATURE_SKEW_PROTECTION: 'true',
+    PLT_SKEW_DEFAULT_ROUTING_MODE: 'cookie'
+  })
+
+  async function register () {
+    const machineId = randomUUID()
+    const res = await controlPlane.inject({
+      method: 'POST',
+      url: `/pods/${machineId}/instance`,
+      headers: { 'content-type': 'application/json', ...generateMachineHeaders(machineId) },
+      body: { applicationName }
+    })
+    assert.strictEqual(res.statusCode, 200, res.body)
+  }
+
+  await register() // v1 active
+  currentVersion = 'v2.0.0'
+  await register() // v2 active, v1 draining
+
+  const { entities } = controlPlane.platformatic
+  const afterCutover = await entities.versionRegistry.find({ where: { appLabel: { eq: appLabel } } })
+  assert.strictEqual(afterCutover.find(v => v.versionLabel === 'v2.0.0').status, 'active')
+  assert.strictEqual(afterCutover.find(v => v.versionLabel === 'v1.0.0').status, 'draining')
+
+  // A v1 pod restarts and re-registers.
+  currentVersion = 'v1.0.0'
+  await register()
+
+  const after = await entities.versionRegistry.find({ where: { appLabel: { eq: appLabel } } })
+  assert.strictEqual(after.find(v => v.versionLabel === 'v1.0.0').status, 'draining',
+    'the restarted pod must not reactivate its version')
+  assert.strictEqual(after.find(v => v.versionLabel === 'v2.0.0').status, 'active')
+
+  // And the live route must still send default traffic to v2.
+  const last = appliedHTTPRoutes.at(-1).httpRoute
+  const defaultRule = last.spec.rules.find(r => !r.matches[0].headers && !r.matches[0].queryParams)
+  assert.strictEqual(defaultRule.backendRefs[0].name, `${appLabel}-v2.0.0`,
+    'production traffic must stay on the active version')
+})
+
+test('with skew protection disabled a registered version still becomes active', async (t) => {
+  // Registration asks to be deferred until its route exists, but with skew off
+  // the gateway actuator is not decorated and the pending-apply checker does not
+  // run -- so nobody would ever route or confirm it. The version must therefore
+  // not be deferred at all. The existing disabled-skew test cannot show this: its
+  // service lookup returns [], so no registry row is created.
+  const applicationName = 'test-app-skew-off'
+  const appLabel = 'skew-off-app'
+
+  await startActivities(t)
+  await startCompliance(t)
+  await startMetrics(t)
+  await startScaler(t)
+  await startMainService(t)
+
+  await startMachinist(t, {
+    getMachineDetails: () => ({
+      image: randomUUID(),
+      labels: { 'app.kubernetes.io/name': appLabel, 'plt.dev/version': 'v1.0.0' },
+      controller: { name: `${appLabel}-v1.0.0` },
+      // Explicitly NOT ready: readiness alone also causes deferral, so a
+      // pre-Ready pod is the case that strands with no checker to recover it.
+      ready: false
+    }),
+    getServicesByLabels: () => [{ name: `${appLabel}-v1.0.0`, labels: {}, ports: [{ port: 3042 }] }]
+  })
+
+  const controlPlane = await startControlPlane(t, {}, {
+    PLT_FEATURE_SKEW_PROTECTION: 'false'
+  })
+
+  const machineId = randomUUID()
+  const res = await controlPlane.inject({
+    method: 'POST',
+    url: `/pods/${machineId}/instance`,
+    headers: { 'content-type': 'application/json', ...generateMachineHeaders(machineId) },
+    body: { applicationName }
+  })
+  assert.strictEqual(res.statusCode, 200, res.body)
+
+  const { entities } = controlPlane.platformatic
+  const versions = await entities.versionRegistry.find({ where: { appLabel: { eq: appLabel } } })
+  // Asserted, not tolerated: a conditional check passes vacuously if the row is
+  // never created, which is exactly how this case stayed hidden before.
+  assert.strictEqual(versions.length, 1, 'the version must be registered')
+  assert.notStrictEqual(versions[0].status, 'pending-apply',
+    'nothing would ever confirm it, so it must not be left in the funnel')
+})
+
+test('a version is not confirmed active when no gateway exists to route it', async (t) => {
+  // applyHTTPRoute resolves to null when discovery finds no Gateway. Treating
+  // that as success would activate a version with no route at all.
+  const applicationName = 'test-app-no-gateway'
+  const appLabel = 'no-gateway-app'
+
+  await startActivities(t)
+  await startCompliance(t)
+  await startMetrics(t)
+  await startScaler(t)
+  await startMainService(t)
+
+  const appliedHTTPRoutes = []
+  await startMachinist(t, {
+    getMachineDetails: () => ({
+      image: randomUUID(),
+      labels: { 'app.kubernetes.io/name': appLabel, 'plt.dev/version': 'v1.0.0' },
+      controller: { name: `${appLabel}-v1.0.0` }
+    }),
+    listGateways: () => [], // no Gateway in the namespace
+    getServicesByLabels: () => [{ name: `${appLabel}-v1.0.0`, labels: {}, ports: [{ port: 3042 }] }],
+    applyHTTPRoute: (namespace, httpRoute) => {
+      appliedHTTPRoutes.push({ namespace, httpRoute })
+      return httpRoute
+    }
+  })
+
+  const controlPlane = await startControlPlane(t, {}, {
+    PLT_FEATURE_SKEW_PROTECTION: 'true'
+  })
+
+  const machineId = randomUUID()
+  const res = await controlPlane.inject({
+    method: 'POST',
+    url: `/pods/${machineId}/instance`,
+    headers: { 'content-type': 'application/json', ...generateMachineHeaders(machineId) },
+    body: { applicationName }
+  })
+  assert.strictEqual(res.statusCode, 200, res.body)
+
+  assert.strictEqual(appliedHTTPRoutes.length, 0, 'there was no gateway to apply to')
+
+  const { entities } = controlPlane.platformatic
+  const versions = await entities.versionRegistry.find({ where: { appLabel: { eq: appLabel } } })
+  assert.strictEqual(versions.length, 1)
+  assert.strictEqual(versions[0].status, 'pending-apply',
+    'it must not be active with no route; the checker retries once a Gateway exists')
 })

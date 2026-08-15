@@ -14,6 +14,33 @@ const versionCleanupPlugin = require('../plugins/version-cleanup')
 function buildApp (opts = {}) {
   const app = fastify({ logger: false })
   const store = []
+  // Models the two SQL statements version-registry issues: the routing snapshot
+  // (rows + counter, one statement) and the counter bump. Simulating the counter
+  // rather than deriving it from version rows is the point -- the ordering
+  // invariant is what these tests exist to protect, and a mock that always
+  // returned null would test nothing.
+  const generations = new Map()
+  const routingSnapshotQuery = async (query) => {
+    const text = (query?.strings ?? []).join(' ')
+    const values = query?.values ?? []
+    const appLabel = values[0]
+
+    if (text.includes('pg_advisory_xact_lock')) return []
+
+    if (text.includes('routing_generations') && text.includes('INSERT')) {
+      generations.set(appLabel, (generations.get(appLabel) ?? 0) + 1)
+      return []
+    }
+
+    // The snapshot: LEFT JOIN from the counter, so it yields one row with null
+    // version columns when nothing matches the requested statuses.
+    const statuses = values[values.length - 1]
+    const generation = generations.get(appLabel) ?? null
+    const rows = store
+      .filter(row => row.appLabel === appLabel && (statuses ?? []).includes(row.status))
+      .map(row => ({ ...row, routingGeneration: generation }))
+    return rows.length > 0 ? rows : [{ versionLabel: null, routingGeneration: generation }]
+  }
   const deploymentStore = []
   const policyStore = opts.policyStore || []
   let idCounter = 0
@@ -36,7 +63,13 @@ function buildApp (opts = {}) {
       PLT_SKEW_WORKFLOW_GRACE_PERIOD_MS: 3600000,
       PLT_SKEW_WORKFLOW_MAX_ALIVE_MS: 259200000,
       PLT_SCALER_URL: 'http://localhost:0',
-      PLT_WORKFLOW_URL: opts.workflowUrl
+      PLT_WORKFLOW_URL: opts.workflowUrl,
+      ...(opts.provider
+        ? {
+            PLT_MACHINIST_PROVIDER: opts.provider,
+            PLT_SKEW_DEFAULT_ROUTING_MODE: opts.provider === 'ecs' ? 'query' : 'cookie'
+          }
+        : {})
     })
   }, { name: 'env' }))
 
@@ -44,8 +77,13 @@ function buildApp (opts = {}) {
 
   app.register(fp(async (app) => {
     app.decorate('platformatic', {
-      db: { tx: async (fn) => fn({ query: async () => {} }) },
-      sql: () => {},
+      db: {
+        tx: async (fn) => fn({ query: routingSnapshotQuery }),
+        // The routing snapshot is one SQL statement, so this has to answer from
+        // the same rows the entity API serves.
+        query: routingSnapshotQuery
+      },
+      sql: (strings, ...values) => ({ strings: [...strings], values }),
       entities: {
         versionRegistry: {
           find: async ({ where }) => {
@@ -249,6 +287,33 @@ test('planVersionActuation returns an expire plan (route + teardown) for a drain
   assert.match(scaleStep.command, /scale deployment\/my-app-v2 --replicas=0/)
 })
 
+test('ECS advise teardown is structured and contains no shell commands', async (t) => {
+  const policyStore = [advisePolicy('app-1')]
+  const { app, store } = buildApp({ policyStore, provider: 'ecs', autoCleanup: true })
+  await app.ready()
+  t.after(() => app.close())
+
+  store.push(
+    { id: '1', applicationId: 'app-1', appLabel: 'my-app', versionLabel: 'v1', status: 'active', serviceName: 'my-app-v1', servicePort: 3042, namespace: 'my-cluster', pathPrefix: '/', hostname: 'my-app.example.com', controllerName: 'my-app-v1', queryCapable: true },
+    { id: '2', applicationId: 'app-1', appLabel: 'my-app', versionLabel: 'v2', status: 'draining', serviceName: 'my-app-v2', servicePort: 3042, namespace: 'my-cluster', pathPrefix: '/', hostname: 'my-app.example.com', controllerName: 'my-app-v2', queryCapable: true }
+  )
+
+  const plan = await app.planVersionActuation('app-1', 'v2', mockCtx)
+  const route = plan.steps.find(step => step.kind === 'RoutePlan')
+  const scale = plan.steps.find(step => step.kind === 'Service' && step.action === 'scale')
+  const remove = plan.steps.find(step => step.kind === 'Service' && step.action === 'delete')
+
+  assert.ok(route)
+  assert.strictEqual(route.command, null)
+  assert.ok(route.manifest)
+
+  assert.deepStrictEqual(scale.manifest, { namespace: 'my-cluster', name: 'my-app-v2', replicas: 0 })
+  assert.strictEqual(scale.command, null)
+
+  assert.deepStrictEqual(remove.manifest, { namespace: 'my-cluster', name: 'my-app-v2' })
+  assert.strictEqual(remove.command, null)
+})
+
 test('planVersionActuation returns an activate plan for a pending-apply version', async (t) => {
   const { app, store } = buildApp()
   await app.ready()
@@ -332,7 +397,16 @@ test('expireAndCleanup should skip cleanup when version is not draining', async 
   assert.strictEqual(calls.updateController.length, 0)
 })
 
-test('expireAndCleanup should still scale to 0 when HTTPRoute update fails', async (t) => {
+// Behaviour change: this previously asserted that the scale-down proceeded
+// anyway. It must not. Removing the backend while a routing rule still points at
+// it breaks pinned traffic -- on Kubernetes the Service loses its endpoints, and
+// on ECS the ALB has no fall-through and returns 503 for every pinned request.
+//
+// The version stays in `pending-expire` rather than reaching `expired`, which is
+// what makes the failure retryable: the draining checker polls that state and
+// runs the teardown again. `expired -> pending-expire` is not a legal
+// transition, so recording the intent before expiring is what buys the retry.
+test('expireAndCleanup must NOT scale to 0 when the route update fails', async (t) => {
   const { app, store, calls } = buildApp({ applyHTTPRouteFails: true })
   await app.ready()
   t.after(() => app.close())
@@ -349,12 +423,14 @@ test('expireAndCleanup should still scale to 0 when HTTPRoute update fails', asy
   const version = store[0]
   const result = await app.expireAndCleanup(version, mockCtx)
 
-  assert.strictEqual(result.expired, true)
-  // HTTPRoute call was made but failed — caught internally
+  // NOT expired: it stays in pending-expire so the draining checker retries it.
+  assert.strictEqual(result.expired, false)
+  assert.strictEqual(result.pendingExpire, true)
+  // The route rebuild was attempted and failed.
   assert.strictEqual(calls.applyHTTPRoute.length, 1)
-  // Scale to 0 still happened
-  assert.strictEqual(calls.updateController.length, 1)
-  assert.strictEqual(calls.updateController[0].replicas, 0)
+  // The teardown is abandoned, and says so.
+  assert.strictEqual(result.teardownSkipped, true)
+  assert.strictEqual(calls.updateController.length, 0)
 })
 
 test('expireAndCleanup should still scale to 0 when disableScaling fails', async (t) => {

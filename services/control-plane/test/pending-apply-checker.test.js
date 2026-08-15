@@ -39,7 +39,13 @@ function buildApp (opts = {}) {
 
   app.register(fp(async (app) => {
     app.decorate('platformatic', {
-      db: { tx: async (fn) => fn({ query: async () => {} }) },
+      db: {
+        tx: async (fn) => fn({ query: async () => [] }),
+        // The routing generation is read with SQL, so this has to answer.
+        // Empty means "no generation recorded", which is what a fresh
+        // application looks like.
+        query: async () => []
+      },
       sql: () => {},
       entities: {
         versionRegistry: {
@@ -74,6 +80,12 @@ function buildApp (opts = {}) {
       }
     })
   }, { name: 'platformatic-db' }))
+
+  app.register(fp(async (app) => {
+    app.decorate('getApplicationById', async (applicationId) => {
+      return opts.archivedApplicationIds?.includes(applicationId) ? null : { id: applicationId }
+    })
+  }, { name: 'applications', dependencies: ['platformatic-db'] }))
 
   app.register(fp(async (app) => {
     app.decorate('machinist', {
@@ -218,4 +230,28 @@ test('does nothing when there are no pending-apply versions', async (t) => {
 
   assert.strictEqual(store[0].status, 'active')
   assert.strictEqual(calls.getHTTPRoute, 0) // never bothered the gateway
+})
+
+test('does not confirm a pending-apply version for an archived application', async (t) => {
+  const store = [
+    version({ id: '1', versionLabel: 'v1', status: 'active' }),
+    version({ id: '2', versionLabel: 'v2', controllerName: 'my-app-v2', serviceName: 'my-app-v2-svc', status: 'pending-apply' })
+  ]
+  const { app, calls, triggerLeader } = buildApp({
+    store,
+    archivedApplicationIds: ['app-1'],
+    policyStore: [advisePolicy('app-1')],
+    machines: [{ id: 'm1' }],
+    liveRoute: acceptedRoute('my-app-v2-svc')
+  })
+  await app.ready()
+  t.after(() => app.close())
+
+  await triggerLeader()
+  await setTimeout(120)
+
+  assert.strictEqual(store[1].status, 'pending-apply')
+  assert.strictEqual(store[0].status, 'active')
+  assert.strictEqual(calls.getMachines, 0)
+  assert.strictEqual(calls.getHTTPRoute, 0)
 })

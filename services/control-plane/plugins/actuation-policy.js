@@ -3,13 +3,16 @@
 const fp = require('fastify-plugin')
 const errors = require('./errors')
 
-// The actuation mode governs how ICC handles version *routing* (the gateway
-// HTTPRoute), independently of PLT_FEATURE_SKEW_PROTECTION. The deploy API always
-// creates the workload; the mode does not gate it -- after a deploy the pod
-// registers and ICC observes it, then routes per the mode:
+// The actuation mode governs workload and routing ownership for version
+// lifecycle actions, independently of PLT_FEATURE_SKEW_PROTECTION:
 //
-//   - observe (default): ICC applies the route itself once a version is live.
-//   - advise           : ICC returns the route as a plan; the customer applies it.
+//   - observe (default): the customer owns workloads; ICC applies routes.
+//   - manage           : ICC applies workloads and routes.
+//   - advise           : ICC returns workload and routing plans.
+//
+// POST /deploy is deliberately the deployment mechanism in every mode and
+// always creates the requested workload. The mode governs subsequent lifecycle
+// actions; POST /deploy/plan is the read-only planning endpoint.
 //
 // The mode is stored in `skew_protection_policies.mode`, but that table (and its
 // row) exist independently of the skew feature flag -- only the skew *plugins*
@@ -20,17 +23,18 @@ const DEFAULT_MODE = 'observe'
 
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = fp(async function (app) {
-  async function findPolicyRow (applicationId) {
+  async function findPolicyRow (applicationId, tx) {
     const rows = await app.platformatic.entities.skewProtectionPolicy.find({
-      where: { applicationId: { eq: applicationId } }
+      where: { applicationId: { eq: applicationId } },
+      tx
     })
     return rows.length > 0 ? rows[0] : null
   }
 
   // Resolve the per-app actuation mode, defaulting to observe. Skew-independent:
   // callable whether or not skew protection is enabled.
-  app.decorate('resolveActuationMode', async (applicationId) => {
-    const row = await findPolicyRow(applicationId)
+  app.decorate('resolveActuationMode', async (applicationId, tx) => {
+    const row = await findPolicyRow(applicationId, tx)
     return { mode: row?.mode ?? DEFAULT_MODE }
   })
 
