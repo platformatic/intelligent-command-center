@@ -10,6 +10,14 @@ const { versionByWorkload } = require('../lib/version')
 module.exports = fp(async function (app) {
   app.decorate('getApplicationById', async (applicationId, ctx) => {
     const applications = await app.platformatic.entities.application.find({
+      where: { id: { eq: applicationId }, deleted: { eq: false } },
+      tx: ctx?.tx
+    })
+    return applications.length === 1 ? applications[0] : null
+  })
+
+  app.decorate('getApplicationByIdIncludeDeleted', async (applicationId, ctx) => {
+    const applications = await app.platformatic.entities.application.find({
       where: { id: { eq: applicationId } },
       tx: ctx?.tx
     })
@@ -18,10 +26,32 @@ module.exports = fp(async function (app) {
 
   app.decorate('getApplicationByName', async (name, ctx) => {
     const applications = await app.platformatic.entities.application.find({
+      where: { name: { eq: name }, deleted: { eq: false } },
+      tx: ctx?.tx
+    })
+    return applications.length === 1 ? applications[0] : null
+  })
+
+  app.decorate('getApplicationByNameIncludeDeleted', async (name, ctx) => {
+    const applications = await app.platformatic.entities.application.find({
       where: { name: { eq: name } },
       tx: ctx?.tx
     })
     return applications.length === 1 ? applications[0] : null
+  })
+
+  app.decorate('deleteApplication', async (applicationId, ctx) => {
+    await app.platformatic.entities.application.save({
+      input: { id: applicationId, deleted: true, deletedAt: new Date().toISOString() },
+      tx: ctx?.tx
+    })
+  })
+
+  app.decorate('restoreApplication', async (applicationId, ctx) => {
+    await app.platformatic.entities.application.save({
+      input: { id: applicationId, deleted: false, deletedAt: null },
+      tx: ctx?.tx
+    })
   })
 
   app.decorate('saveApplication', async (name, ctx) => {

@@ -1,8 +1,8 @@
 import React from 'react'
 import commonStyles from '~/styles/CommonStyles.module.css'
 import typographyStyles from '~/styles/Typography.module.css'
-import { MEDIUM, OPACITY_100, OPACITY_15, BLACK_RUSSIAN, SMALL, WHITE, TRANSPARENT, OPACITY_30, WARNING_YELLOW } from '@platformatic/ui-components/src/components/constants'
-import { BorderedBox, Icons, PlatformaticIcon, VerticalSeparator } from '@platformatic/ui-components'
+import { MEDIUM, OPACITY_100, OPACITY_15, BLACK_RUSSIAN, SMALL, WHITE, TRANSPARENT, WARNING_YELLOW } from '@platformatic/ui-components/src/components/constants'
+import { BorderedBox, Icons, PlatformaticIcon } from '@platformatic/ui-components'
 import styles from './WattCard.module.css'
 import { useNavigate } from 'react-router-dom'
 import { getFormattedDate } from '~/utilities/dates'
@@ -14,7 +14,8 @@ export default function WattCard ({
   url = null,
   state = {},
   latestChange = '-',
-  isDeployed = true
+  isDeployed = true,
+  onRemove = () => {}
 }) {
   const navigate = useNavigate()
 
@@ -24,17 +25,17 @@ export default function WattCard ({
   }
 
   function handleWattClick () {
-    // A not-yet-deployed Watt is openable (Settings only); a deployed one is
-    // openable once its state has loaded, otherwise it is still starting up.
-    if (!isDeployed || hasValidState()) {
+    if (hasValidState()) {
       navigate(`/watts/${id}`)
     } else {
       window.alert(`Application ${name} is loading...`)
     }
   }
+
   function hasValidState () {
     return state?.services?.length > 0
   }
+
   return (
     <BorderedBox
       color={TRANSPARENT}
@@ -69,10 +70,6 @@ export default function WattCard ({
           <div className={`${commonStyles.smallFlexRow} ${commonStyles.itemsCenter} ${commonStyles.fullWidth} ${styles.smallLeftPadding}`}>
             <p>
               <span className={`${typographyStyles.desktopBodySmallest} ${typographyStyles.textWhite}  ${typographyStyles.opacity70}`}>Latest change: </span><span className={`${typographyStyles.desktopBodySmallest} ${typographyStyles.textWhite}`}>{getFormattedDate(latestChange)}</span>
-            </p>
-            <VerticalSeparator color={WHITE} backgroundColorOpacity={OPACITY_30} />
-            <p>
-              <span className={`${typographyStyles.desktopBodySmallest} ${typographyStyles.textWhite}  ${typographyStyles.opacity70}`}>Applications: </span><span className={`${typographyStyles.desktopBodySmallest} ${typographyStyles.textWhite}`}>{state?.services?.length ?? '-'}</span>
             </p>
           </div>
         )}

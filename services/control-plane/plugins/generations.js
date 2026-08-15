@@ -115,8 +115,11 @@ module.exports = fp(async function (app) {
     await tx.query(sql`
       INSERT INTO generations_deployments (generation_id, deployment_id)
       SELECT ${generationId}, last_deployments.id FROM (
-        SELECT DISTINCT ON (application_id) id FROM deployments
-        ORDER BY application_id, created_at DESC
+        SELECT DISTINCT ON (d.application_id) d.id
+        FROM deployments d
+        JOIN applications a ON a.id = d.application_id
+        WHERE a.deleted = false
+        ORDER BY d.application_id, d.created_at DESC
       ) as last_deployments
     `)
   }
@@ -127,8 +130,11 @@ module.exports = fp(async function (app) {
     await tx.query(sql`
       INSERT INTO generations_applications_configs (generation_id, config_id)
       SELECT ${generationId}, latest_configs.id FROM (
-        SELECT DISTINCT ON (application_id) id FROM applications_configs
-        ORDER BY application_id, created_at DESC
+        SELECT DISTINCT ON (ac.application_id) ac.id
+        FROM applications_configs ac
+        JOIN applications a ON a.id = ac.application_id
+        WHERE a.deleted = false
+        ORDER BY ac.application_id, ac.created_at DESC
       ) as latest_configs
     `)
   }

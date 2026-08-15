@@ -11,6 +11,7 @@ import AutoscalerConfigration from './AutoscalerConfigration'
 import SkewProtectionConfiguration from './SkewProtectionConfiguration'
 import ActuationModeConfiguration from './ActuationModeConfiguration'
 import DeployTokensConfiguration from './DeployTokensConfiguration'
+import RemoveApplication from './RemoveApplication'
 import { useRouteLoaderData } from 'react-router-dom'
 import useICCStore from '~/useICCStore'
 
@@ -36,6 +37,7 @@ export default function Settings () {
   }
   // Deploy Tokens are a general "deploy to ICC" capability, independent of skew.
   sections.push({ label: 'Deploy Tokens', component: <DeployTokensConfiguration applicationId={application.id} />, icon: Icons.KeyIcon })
+  sections.push({ label: 'Danger Zone', component: <RemoveApplication applicationId={application.id} />, icon: Icons.TrashIcon })
 
   const [currentSection, setCurrentSection] = useState(isDeployed ? 'Autoscaler Configuration' : 'Deploy Tokens')
   return (

@@ -22,6 +22,7 @@ module.exports = fp(async function (app) {
       LEFT JOIN generations_deployments gd ON
         gd.deployment_id = d.id
       WHERE gd.generation_id = ${generation.id}
+        AND a.deleted = false
     `)
 
     const applications = []

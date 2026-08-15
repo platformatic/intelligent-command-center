@@ -159,6 +159,10 @@ module.exports = fp(async function (app) {
         app.getDeploymentById(instance.deploymentId)
       ]))
 
+      if (application === null) {
+        throw new errors.ApplicationNotFound(instance.applicationId)
+      }
+
       // If applicationName was provided in request, validate it matches DB
       if (applicationName && applicationName !== application.name) {
         throw new errors.MachineAssignedToDifferentApplication(
@@ -317,6 +321,27 @@ module.exports = fp(async function (app) {
         await app.emitUpdate('icc', {
           topic: 'ui-updates/applications',
           type: 'application-created',
+          data: {
+            applicationId: result.application.id,
+            applicationName: result.application.name
+          }
+        }).catch((err) => {
+          ctx.logger.error({ err }, 'Failed to send notification to ui')
+        })
+      }
+
+      if (result.isRestoredApplication) {
+        await app.sendSuccessfulApplicationRestoreActivity(
+          result.application.id,
+          result.application.name,
+          ctx
+        ).catch((err) => {
+          ctx.logger.error({ err }, 'Failed to send activity')
+        })
+
+        await app.emitUpdate('icc', {
+          topic: 'ui-updates/applications',
+          type: 'application-restored',
           data: {
             applicationId: result.application.id,
             applicationName: result.application.name
@@ -604,11 +629,18 @@ module.exports = fp(async function (app) {
 
       let isNewApplication = false
       let isNewDeployment = false
+      let isRestoredApplication = false
 
       let [application, generation] = await Promise.all([
-        app.getApplicationByName(applicationName, ctx),
+        app.getApplicationByNameIncludeDeleted(applicationName, ctx),
         app.getLatestGeneration(ctx)
       ])
+
+      if (application !== null && application.deleted) {
+        await app.restoreApplication(application.id, ctx)
+        application = { ...application, deleted: false, deletedAt: null }
+        isRestoredApplication = true
+      }
 
       let deployment = null
 
@@ -668,6 +700,7 @@ module.exports = fp(async function (app) {
       return {
         isNewApplication,
         isNewDeployment,
+        isRestoredApplication,
         application,
         generation,
         deployment,

@@ -71,6 +71,14 @@ export const getUser = async () => {
 }
 
 /* APPLICATIONS */
+export const archiveApplication = async (applicationId) => {
+  const url = `${baseUrl}/control-plane/applications/${applicationId}/archive`
+  return fetch(url, {
+    method: 'POST',
+    credentials: 'include'
+  })
+}
+
 export const getApplicationsRaw = async () => {
   const { body: applications } = await getApplications({
     'where.deleted.eq': 'false'
@@ -88,7 +96,9 @@ export const getLastStartedGeneration = async () => {
 }
 
 export const getApplicationsWithMetadata = async () => {
-  const { body: applications } = await getApplications({})
+  const { body: applications } = await getApplications({
+    'where.deleted.eq': 'false'
+  })
   if (applications.length === 0) return []
   // One bulk fetch to know which apps have at least one deployment; apps created
   // without a deployment render the "not deployed yet" card. Newest first so the

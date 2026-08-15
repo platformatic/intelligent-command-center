@@ -2,6 +2,8 @@
 
 const { beforeEach, afterEach } = require('node:test')
 const { join } = require('path')
+const http = require('node:http')
+const { once } = require('node:events')
 const { setGlobalDispatcher, Agent } = require('undici')
 const platformaticDb = require('@platformatic/db')
 const createConnectionPool = require('@databases/pg')
@@ -48,7 +50,44 @@ function setUpEnvironment (env = {}) {
   Object.assign(process.env, { PLT_CRON_ICC_JOBS: '', PLT_FEATURE_SCALER_TRENDS_LEARNING: false }, env)
 }
 
+/**
+ * Stand in for control-plane's `GET /applications/` entity endpoint, which the
+ * application guard queries to decide whether an application is still active.
+ *
+ * @param {object} t node:test context
+ * @param {object} [opts]
+ * @param {string[]|null} [opts.archived] Application ids to report as archived.
+ *   Every other id is reported as active.
+ */
+async function startControlPlaneMock (t, opts = {}) {
+  const archived = new Set(opts.archived ?? [])
+
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://control-plane.plt.local')
+    const applicationId = url.searchParams.get('where.id.eq')
+
+    const applications = applicationId === null || archived.has(applicationId)
+      ? []
+      : [{ id: applicationId, name: `app-${applicationId}` }]
+
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify(applications))
+  })
+
+  server.listen(0)
+  await once(server, 'listening')
+  t.after(() => new Promise((resolve) => server.close(resolve)))
+
+  return `http://127.0.0.1:${server.address().port}`
+}
+
 async function buildServer (t, env = {}) {
+  // The guard resolves control-plane's URL at plugin registration time, so the
+  // mock has to be up before the server boots.
+  if (!env.PLT_CONTROL_PLANE_URL) {
+    env = { ...env, PLT_CONTROL_PLANE_URL: await startControlPlaneMock(t) }
+  }
+
   setUpEnvironment(env)
   const { config } = await getConfig()
   // v3 promotes the prom-client registry to a process-global, which
@@ -124,3 +163,4 @@ module.exports.cleandb = cleandb
 module.exports.getJobMessages = getJobMessages
 module.exports.getJob = getJob
 module.exports.getJobFromName = getJobFromName
+module.exports.startControlPlaneMock = startControlPlaneMock

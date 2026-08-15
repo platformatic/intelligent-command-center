@@ -106,7 +106,9 @@ test('POST /applications trims the name', async (t) => {
 })
 
 test('POST /applications rejects a duplicate name with 409', async (t) => {
-  const { app } = buildApp({ applications: [{ id: 'a1', name: 'taken' }] })
+  // `deleted` must be seeded explicitly: getApplicationByName filters on
+  // `deleted: { eq: false }`, and the stub matches on strict equality.
+  const { app } = buildApp({ applications: [{ id: 'a1', name: 'taken', deleted: false }] })
   await app.ready()
   t.after(() => app.close())
 

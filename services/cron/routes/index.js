@@ -1,5 +1,7 @@
 'use strict'
 
+const errors = require('../lib/errors')
+
 module.exports = async function (app) {
   app.get('/icc-jobs/:name', {
     handler: async (request) => {
@@ -177,6 +179,13 @@ module.exports = async function (app) {
     },
     handler: async (request) => {
       const { applicationId, jobs } = request.body
+
+      // Never (re)create jobs for an application that has been archived:
+      // scheduling is the one thing that would keep running on its own.
+      if (!await app.isApplicationActive(applicationId)) {
+        throw new errors.ApplicationNotActiveError(applicationId)
+      }
+
       return app.wattJobAPIs.syncWattJobs({ applicationId, jobs })
     }
   })

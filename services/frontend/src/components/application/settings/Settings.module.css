@@ -10,7 +10,7 @@
 /* min-w-0 so long content in the panel wraps within it instead of stealing
    width from the nav column (which would wrap the nav labels). */
 .rightPane {
-  @apply grow rounded-lg min-w-0;
+  @apply grow rounded-lg min-w-0 p-4;
 }
 
 .sections {

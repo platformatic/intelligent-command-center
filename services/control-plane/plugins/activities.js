@@ -91,6 +91,32 @@ module.exports = fp(async function (app) {
     }, err, ctx)
   })
 
+  app.decorate('sendSuccessfulApplicationDeleteActivity', async (
+    applicationId,
+    applicationName,
+    ctx
+  ) => {
+    await sendSuccessActivity({
+      type: 'APPLICATION_DELETE',
+      applicationId,
+      data: { applicationName },
+      targetId: applicationId
+    }, ctx)
+  })
+
+  app.decorate('sendSuccessfulApplicationRestoreActivity', async (
+    applicationId,
+    applicationName,
+    ctx
+  ) => {
+    await sendSuccessActivity({
+      type: 'APPLICATION_RESTORE',
+      applicationId,
+      data: { applicationName },
+      targetId: applicationId
+    }, ctx)
+  })
+
   app.decorate('sendVersionRegistryActivity', async (
     applicationId,
     versionLabel,

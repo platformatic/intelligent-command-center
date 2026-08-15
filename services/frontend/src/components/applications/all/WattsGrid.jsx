@@ -25,6 +25,8 @@ export default function WattsGrid () {
         case 'application-created':
         case 'application-state-created':
         case 'deployment-created':
+        case 'application-deleted':
+        case 'application-restored':
           loadApplications()
           break
         default:

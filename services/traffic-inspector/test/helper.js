@@ -2,6 +2,8 @@
 
 const { join } = require('node:path')
 const { randomUUID } = require('node:crypto')
+const http = require('node:http')
+const { once } = require('node:events')
 const platformaticDb = require('@platformatic/db')
 const { flushall } = require('../../../lib/redis-utils')
 
@@ -13,6 +15,47 @@ const defaultEnv = {
 
 function setUpEnvironment (env = {}) {
   Object.assign(process.env, defaultEnv, env)
+}
+
+/**
+ * Stand in for control-plane's `GET /applications/` entity endpoint, which the
+ * application guard queries to decide whether an application is still active.
+ *
+ * @param {object} t node:test context
+ * @param {object} [opts]
+ * @param {string[]} [opts.archived] Application ids to report as archived.
+ *   Every other id is reported as active.
+ */
+async function startControlPlaneMock (t, opts = {}) {
+  const archived = new Set(opts.archived ?? [])
+
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://control-plane.plt.local')
+    res.setHeader('content-type', 'application/json')
+
+    if (!url.pathname.startsWith('/applications')) {
+      res.end('[]')
+      return
+    }
+
+    // Only the guard's "is this one application active?" lookup is answered
+    // here. Unfiltered listings stay empty so this mock cannot invent
+    // applications for the other control-plane calls traffic-inspector makes.
+    const applicationId = url.searchParams.get('where.id.eq')
+    const applications = applicationId === null || archived.has(applicationId)
+      ? []
+      : [{ id: applicationId, name: `app-${applicationId}` }]
+
+    res.end(JSON.stringify(applications))
+  })
+
+  server.listen(0)
+  await once(server, 'listening')
+  if (t !== null) {
+    t.after(() => new Promise((resolve) => server.close(resolve)))
+  }
+
+  return `http://127.0.0.1:${server.address().port}`
 }
 
 async function startTrafficInspector (t, entities = {}, env = {}) {
@@ -235,6 +278,7 @@ function generateRecommendationRoute (route) {
 module.exports = {
   defaultEnv,
   startTrafficInspector,
+  startControlPlaneMock,
   generateRequests,
   sortRoutes,
   sortRules,
