@@ -106,7 +106,7 @@ importers:
         version: 3.59.0(supports-color@7.2.0)
       '@platformatic/service':
         specifier: ^3.54.0
-        version: 3.63.0(supports-color@7.2.0)
+        version: 3.67.0(supports-color@7.2.0)
       borp:
         specifier: ^1.0.0
         version: 1.0.0
@@ -508,7 +508,7 @@ importers:
         version: 8.0.2
       '@platformatic/service':
         specifier: ^3.54.0
-        version: 3.63.0(supports-color@7.2.0)
+        version: 3.67.0(supports-color@7.2.0)
       dayjs:
         specifier: ^1.11.13
         version: 1.11.21
@@ -609,7 +609,7 @@ importers:
         version: 7.2.0(supports-color@7.2.0)
       '@platformatic/service':
         specifier: ^3.54.0
-        version: 3.63.0(supports-color@7.2.0)
+        version: 3.67.0(supports-color@7.2.0)
       '@platformatic/sql-inspector':
         specifier: ^0.2.0
         version: 0.2.0
@@ -1223,20 +1223,23 @@ packages:
   '@fastify/accept-negotiator@2.0.1':
     resolution: {integrity: sha512-/c/TW2bO/v9JeEgoD/g1G5GxGeCF1Hafdf79WPmUlgYiBXummY0oX3VVq4yFkKKVBKDNlaDUYoab7g38RpPqCQ==}
 
+  '@fastify/accept-negotiator@2.1.0':
+    resolution: {integrity: sha512-F3EVbzWt+xcnVaOHmWyIlpuFtbxOln7HDZQsh09MtMmMm/CipMayNt8hnIL8VQi54u2ZociDbf+iluGYkf7B1A==}
+
   '@fastify/accepts@5.0.4':
     resolution: {integrity: sha512-XKtvD77ZLQ/4G5r1WhPua5+rTctt16DF4XUMBQuP8KM/Ic431GhfqjJoYvwS4aDaUhoRTiU9DGFaMZ3TRM6ctg==}
 
   '@fastify/ajv-compiler@4.0.5':
     resolution: {integrity: sha512-KoWKW+MhvfTRWL4qrhUwAAZoaChluo0m0vbiJlGMt2GXvL4LVPQEjt8kSpHI3IBq5Rez8fg+XeH3cneztq+C7A==}
 
+  '@fastify/ajv-compiler@4.0.6':
+    resolution: {integrity: sha512-NtuzM0SfaMJbGlnjr9LWQUN5LzgSrbB8tf/wRZNas+4E1O/Nmzl53e7ruT61HDZyRCJGC6FxIogmNZO1c5ETBA==}
+
   '@fastify/auth@5.0.4':
     resolution: {integrity: sha512-nyTM9YTHGoDYVwEmkYnHbzoTjSu+eQHn7u9B5vUNtJOqLr3R9c4J0zENnga73e/Op7xebNZ0Px35qTHEMxDW+g==}
 
   '@fastify/autoload@6.3.1':
     resolution: {integrity: sha512-0fsG+lO3m5yEZVjXKpltCe+2eHhM6rfAPQhvlGUgLUFTw/N2wA9WqPTObMtrF3oUCUrxbSDv60HlUIoh+aFM1A==}
-
-  '@fastify/autoload@6.4.0':
-    resolution: {integrity: sha512-aUuu8Owoye+cypaveiOrizbKgQEx125kbLgHtPdiOMpJdhNVGG0hkytj0eDvlqp0MKx8dkIAqNqzOi8oSj22jw==}
 
   '@fastify/autoload@6.5.0':
     resolution: {integrity: sha512-JkjNcIia6PW1EhHLhAbI4vR6sO++8dW7hBwkcZ/p3ewBTQzrjyPXvQ0ChaUpkd+3/wNqg7W6GLsc0Az+KpW0Qw==}
@@ -1314,8 +1317,8 @@ packages:
   '@fastify/send@4.1.0':
     resolution: {integrity: sha512-TMYeQLCBSy2TOFmV95hQWkiTYgC/SEx7vMdV+wnZVX4tt8VBLKzmH8vV9OzJehV0+XBfg+WxPMt5wp+JBUKsVw==}
 
-  '@fastify/static@10.1.2':
-    resolution: {integrity: sha512-G/g18cG9tLutT/OVyN1AIsHIl9L1UwmJ+S3dkyhVpplIx0nEMicd7RGQ+uJLyhKKF4a3tTcQydccn3Mop1fX+Q==}
+  '@fastify/send@4.1.1':
+    resolution: {integrity: sha512-BYo+EiaKwlxH+WetGk6hAs1d39iP0y1gqB8lGF/qwkJ9ZZ/cBY1vx5NvExb9Sc3yRMFjD5X4Eyh4e4+TzRkzdw==}
 
   '@fastify/static@10.1.3':
     resolution: {integrity: sha512-W6jqajYS974XjPjB5hQWoxPM8NKM4+p8YmQT6G5IbCa4uhdWSVadZUv75siy1wEA/3ty8RYdpBydfWeu9AqAqQ==}
@@ -2147,20 +2150,12 @@ packages:
     resolution: {integrity: sha512-bUXsfHQrkLm8wieOz+rHNkz2QnSqx99q1q16Zc1ieGwGU7ORdACOyoNu1Zn9kCN+0KmZS87Guq6OxiblfsVXvg==}
     engines: {node: '>=22.19.0'}
 
-  '@platformatic/scalar-theme@3.63.0':
-    resolution: {integrity: sha512-1+36I288jY0svRfmIDo2c2etIunyUTYNfs5UGOmyAr7pwRwsosSd/nP232Rf2NkGCblgvRalU91V9KqFdV2sRA==}
-    engines: {node: '>=22.19.0'}
-
   '@platformatic/scalar-theme@3.67.0':
     resolution: {integrity: sha512-zgocFWGAqJc6kAd3jhO0z/+QxHiTQWTSBvPtPTtBSrNGfnjv8p43ClzVa/+X3KOcZI4Z/ez6Dettb7cj2cZMMg==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/service@3.59.0':
     resolution: {integrity: sha512-VcoLVYYEqugboigJLPUYUcPslibCE6kzbXqPlPi2qDAIRpWYIc4l+IFDKbKMB81gEA6HpEMeXaZ4Y+gzGKDvww==}
-    engines: {node: '>=22.19.0'}
-
-  '@platformatic/service@3.63.0':
-    resolution: {integrity: sha512-uxruEGIj54OVF8WT9y1mL+uYfGMuz3DTE+4Usq9MDcJxuyJRJ1gxdpJftf7rtRCp1o1W6aEM2Mb0nKA/P0STqw==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/service@3.67.0':
@@ -4120,9 +4115,6 @@ packages:
   fast-uri@3.1.3:
     resolution: {integrity: sha512-i70LwGWUduXqzicKXWshooq+sWL1K3WUU5rKZNG/0i3a1OSoX3HqhH5WbWwTmqWfor4urUakGPiRQcleRZTwOg==}
 
-  fast-uri@4.1.1:
-    resolution: {integrity: sha512-YPOs1zD5TG2+EZt+r88LwF6mclA7TPkpwMP7ZN3TO2HiHS8TXvq7QA/17iJsV9dubcLo/f8eEYqMBruyQV21hQ==}
-
   fast-uri@4.1.2:
     resolution: {integrity: sha512-TyGmBcbDTZXcb2cj5MV89DrF42DKvb3y5DDUNh95iO+IMeAzMkVSxK1PZRrRIpc9yg8U2GhGdbofNa0LS/a4Bw==}
 
@@ -4164,6 +4156,9 @@ packages:
 
   fastify@5.11.2:
     resolution: {integrity: sha512-i/eJG7nXR9OkbFgoX4jFiPOHoRq0rXqDACVAXELh5Fdg6BFBErIVZ8MyibGCwup9Go1pYrxZJ0ogIub8vVdEcQ==}
+
+  fastify@5.12.0:
+    resolution: {integrity: sha512-A3RNEaDIHWaxFW8n8rNJaW1wQ+XAXuoU71llfUQJjuh5WaYLmKfRhhanaJBOx8m2EBPQkR6sDBovYdHNe9F6rA==}
 
   fastify@5.9.0:
     resolution: {integrity: sha512-VMS5lE0zj+MZlJpQa3Qv5iGjfun0H2N7VRgoBwpcTNQ2bdIQpv7fDpb+HGteGbicBsGkzGS+X+hdx9mmrfWuHQ==}
@@ -4215,6 +4210,10 @@ packages:
 
   find-my-way@9.7.0:
     resolution: {integrity: sha512-f2JHn75x2JlwUwLenZypgczR7YWMb/uO9BvUXtus+JMgkbIkLADd38cI4EiV+OQqrGo1Zlq6V8wnqMJ8e62wUQ==}
+    engines: {node: '>=20'}
+
+  find-my-way@9.8.0:
+    resolution: {integrity: sha512-JtyUgATO7qxRp2zKhrmWof74Mqxc1ikbwpwMY97p8ipuTj2QtreA4gK2JNAF6SOqqHnYYkwMUvsgQVi2AJxIyw==}
     engines: {node: '>=20'}
 
   find-up@3.0.0:
@@ -7310,6 +7309,8 @@ snapshots:
 
   '@fastify/accept-negotiator@2.0.1': {}
 
+  '@fastify/accept-negotiator@2.1.0': {}
+
   '@fastify/accepts@5.0.4':
     dependencies:
       accepts: 1.3.8
@@ -7321,14 +7322,18 @@ snapshots:
       ajv-formats: 3.0.1(ajv@8.20.0)
       fast-uri: 3.1.3
 
+  '@fastify/ajv-compiler@4.0.6':
+    dependencies:
+      ajv: 8.20.0
+      ajv-formats: 3.0.1(ajv@8.20.0)
+      fast-uri: 4.1.2
+
   '@fastify/auth@5.0.4':
     dependencies:
       fastify-plugin: 5.1.0
       reusify: 1.1.0
 
   '@fastify/autoload@6.3.1': {}
-
-  '@fastify/autoload@6.4.0': {}
 
   '@fastify/autoload@6.5.0': {}
 
@@ -7470,21 +7475,19 @@ snapshots:
       http-errors: 2.0.1
       mime: 3.0.0
 
-  '@fastify/static@10.1.2':
+  '@fastify/send@4.1.1':
     dependencies:
-      '@fastify/accept-negotiator': 2.0.1
-      '@fastify/error': 4.2.0
-      '@fastify/send': 4.1.0
-      content-disposition: 2.0.1
-      fastify-plugin: 6.0.0
-      fastq: 1.20.1
-      glob: 13.0.6
+      '@lukeed/ms': 2.0.2
+      escape-html: 1.0.3
+      fast-decode-uri-component: 1.0.1
+      http-errors: 2.0.1
+      mime: 3.0.0
 
   '@fastify/static@10.1.3':
     dependencies:
-      '@fastify/accept-negotiator': 2.0.1
+      '@fastify/accept-negotiator': 2.1.0
       '@fastify/error': 4.2.0
-      '@fastify/send': 4.1.0
+      '@fastify/send': 4.1.1
       content-disposition: 2.0.1
       fastify-plugin: 6.0.0
       fastq: 1.20.1
@@ -8521,7 +8524,7 @@ snapshots:
       '@platformatic/foundation': 3.63.0(supports-color@7.2.0)
       change-case-all: 2.1.0
       execa: 9.6.1
-      fastify: 5.10.0
+      fastify: 5.11.2
       pino: 9.14.0
       undici: 7.29.0
     transitivePeerDependencies:
@@ -8533,7 +8536,7 @@ snapshots:
       '@platformatic/foundation': 3.67.0(supports-color@7.2.0)
       change-case-all: 2.1.0
       execa: 9.6.1
-      fastify: 5.11.2
+      fastify: 5.12.0
       pino: 9.14.0
       undici: 7.29.0
     transitivePeerDependencies:
@@ -8732,8 +8735,6 @@ snapshots:
 
   '@platformatic/scalar-theme@3.59.0': {}
 
-  '@platformatic/scalar-theme@3.63.0': {}
-
   '@platformatic/scalar-theme@3.67.0': {}
 
   '@platformatic/service@3.59.0(supports-color@7.2.0)(typescript@5.9.3)':
@@ -8784,53 +8785,6 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@platformatic/service@3.63.0(supports-color@7.2.0)':
-    dependencies:
-      '@fastify/accepts': 5.0.4
-      '@fastify/autoload': 6.4.0
-      '@fastify/cors': 11.3.0
-      '@fastify/deepmerge': 3.2.1
-      '@fastify/error': 4.2.0
-      '@fastify/static': 9.3.0
-      '@fastify/swagger': 9.8.1(supports-color@7.2.0)
-      '@fastify/under-pressure': 9.1.0
-      '@platformatic/basic': 3.63.0(supports-color@7.2.0)
-      '@platformatic/foundation': 3.63.0(supports-color@7.2.0)
-      '@platformatic/generators': 3.63.0(supports-color@7.2.0)
-      '@platformatic/globals': 3.63.0
-      '@platformatic/metrics': 3.63.0
-      '@platformatic/scalar-theme': 3.63.0
-      '@platformatic/telemetry': 3.63.0(supports-color@7.2.0)
-      '@scalar/fastify-api-reference': 1.62.5
-      '@types/node': 22.20.1
-      '@types/ws': 8.18.1
-      ajv: 8.20.0
-      cli-progress: 3.12.0
-      close-with-grace: 2.5.0
-      code-block-writer: 13.0.3
-      colorette: 2.0.20
-      console-table-printer: 2.16.1
-      env-schema: 7.0.0
-      execa: 9.6.1
-      fast-json-patch: 3.1.1
-      fastify: 5.10.0
-      fastify-plugin: 6.0.0
-      graphql: 16.14.2
-      help-me: 5.0.0
-      mercurius: 16.10.0(graphql@16.14.2)
-      minimist: 1.2.8
-      my-ua-parser: 2.0.4
-      ora: 6.3.1
-      pino: 9.14.0
-      pino-pretty: 13.1.3
-      rfdc: 1.4.1
-      semgrator: 0.3.0
-      undici: 7.29.0
-    transitivePeerDependencies:
-      - bufferutil
-      - supports-color
-      - utf-8-validate
-
   '@platformatic/service@3.67.0(supports-color@7.2.0)':
     dependencies:
       '@fastify/accepts': 5.0.4
@@ -8860,7 +8814,7 @@ snapshots:
       env-schema: 7.0.0
       execa: 9.6.1
       fast-json-patch: 3.1.1
-      fastify: 5.11.2
+      fastify: 5.12.0
       fastify-plugin: 6.0.0
       graphql: 16.14.2
       help-me: 5.0.0
@@ -8992,7 +8946,7 @@ snapshots:
       '@opentelemetry/semantic-conventions': 1.41.1
       '@platformatic/foundation': 3.63.0(supports-color@7.2.0)
       '@platformatic/globals': 3.63.0
-      fast-uri: 4.1.1
+      fast-uri: 4.1.2
       fastify-plugin: 5.1.0
     transitivePeerDependencies:
       - supports-color
@@ -11323,7 +11277,7 @@ snapshots:
       '@fastify/merge-json-schemas': 0.2.1
       ajv: 8.20.0
       ajv-formats: 3.0.1(ajv@8.20.0)
-      fast-uri: 4.1.1
+      fast-uri: 4.1.2
       json-schema-ref-resolver: 3.0.0
       rfdc: 1.4.1
 
@@ -11364,8 +11318,6 @@ snapshots:
 
   fast-uri@3.1.3: {}
 
-  fast-uri@4.1.1: {}
-
   fast-uri@4.1.2: {}
 
   fast-write-atomic@0.4.0:
@@ -11400,7 +11352,7 @@ snapshots:
     dependencies:
       '@fastify/error': 4.2.0
       '@fastify/jwt': 9.1.0
-      fastify: 5.10.0
+      fastify: 5.11.2
       fastify-plugin: 5.1.0
       get-jwks: 11.0.3
 
@@ -11432,6 +11384,24 @@ snapshots:
       avvio: 9.3.0
       fast-json-stringify: 7.0.1
       find-my-way: 9.7.0
+      light-my-request: 6.6.0
+      pino: 10.3.1
+      process-warning: 5.1.0
+      rfdc: 1.4.1
+      secure-json-parse: 4.1.0
+      semver: 7.8.5
+      toad-cache: 3.7.4
+
+  fastify@5.12.0:
+    dependencies:
+      '@fastify/ajv-compiler': 4.0.6
+      '@fastify/error': 4.2.0
+      '@fastify/fast-json-stringify-compiler': 5.1.0
+      '@fastify/proxy-addr': 5.1.0
+      abstract-logging: 2.0.1
+      avvio: 9.3.0
+      fast-json-stringify: 7.0.1
+      find-my-way: 9.8.0
       light-my-request: 6.6.0
       pino: 10.3.1
       process-warning: 5.1.0
@@ -11505,6 +11475,12 @@ snapshots:
       safe-regex2: 5.1.1
 
   find-my-way@9.7.0:
+    dependencies:
+      fast-deep-equal: 3.1.3
+      fast-querystring: 1.1.2
+      safe-regex2: 5.1.1
+
+  find-my-way@9.8.0:
     dependencies:
       fast-deep-equal: 3.1.3
       fast-querystring: 1.1.2
@@ -12320,7 +12296,7 @@ snapshots:
   mercurius@16.10.0(graphql@16.14.2):
     dependencies:
       '@fastify/error': 4.2.0
-      '@fastify/static': 10.1.2
+      '@fastify/static': 10.1.3
       '@fastify/websocket': 11.3.0
       fastify-plugin: 6.0.0
       graphql: 16.14.2
@@ -12333,7 +12309,7 @@ snapshots:
       secure-json-parse: 4.1.0
       single-user-cache: 2.1.0
       tiny-lru: 11.4.7
-      ws: 8.21.1
+      ws: 8.21.3
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
