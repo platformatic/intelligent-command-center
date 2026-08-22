@@ -357,7 +357,7 @@ importers:
         version: 7.9.0
       dayjs:
         specifier: ^1.11.13
-        version: 1.11.21
+        version: 1.11.23
       dotenv:
         specifier: ^17.0.0
         version: 17.4.2
@@ -511,7 +511,7 @@ importers:
         version: 3.67.0(supports-color@7.2.0)
       dayjs:
         specifier: ^1.11.13
-        version: 1.11.21
+        version: 1.11.23
       fastify-plugin:
         specifier: ^5.0.1
         version: 5.1.0
@@ -3622,8 +3622,8 @@ packages:
   dateformat@4.6.3:
     resolution: {integrity: sha512-2P0p0pFGzHS5EMnhdxQi7aJN+iMheud0UhG4dlE1DLAlvL8JHjJJTX/CSm4JXwV0Ka5nGk3zC5mcb5bUQUxxMA==}
 
-  dayjs@1.11.21:
-    resolution: {integrity: sha512-98IT+HOahAisibz/yjKbzuOBwYcjJ7BCLPzARyHiyEBmRz4fatF+KPJszEHXsGYjUG234aH/cOjW1wwTbKUZlA==}
+  dayjs@1.11.23:
+    resolution: {integrity: sha512-QDTCU0M0MxR3hQfnlDJfwekQiaanm1ubOD231u73WBckQ/fsamwRLiE2GBz6D3a/xF1NgfiDLJjXBa1hYOYTtQ==}
 
   debounce@2.2.0:
     resolution: {integrity: sha512-Xks6RUDLZFdz8LIdR6q0MTH44k7FikOmnh5xkSjMig6ch45afc8sjTjRQf3P6ax8dMgcQrYO/AR2RGWURrruqw==}
@@ -10562,7 +10562,7 @@ snapshots:
 
   dateformat@4.6.3: {}
 
-  dayjs@1.11.21: {}
+  dayjs@1.11.23: {}
 
   debounce@2.2.0: {}
 
@@ -12313,7 +12313,7 @@ snapshots:
       d3: 7.9.0
       d3-sankey: 0.12.3
       dagre-d3-es: 7.0.14
-      dayjs: 1.11.21
+      dayjs: 1.11.23
       dompurify: 3.4.13
       es-toolkit: 1.50.0
       katex: 0.16.47
