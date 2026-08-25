@@ -2,6 +2,7 @@
 
 const test = require('node:test')
 const assert = require('node:assert')
+const { randomUUID } = require('node:crypto')
 const { getServer } = require('../helper')
 
 function mockConnection (messages = [], options = {}) {
@@ -213,4 +214,71 @@ test('registerClientHandler replaces a machine application mapping', async (t) =
   const result = await server.executeApplicationCommand('app-2', 'run-scheduled-job', { name: 'job' })
   assert.strictEqual(result.machineId, 'pod-1')
   assert.strictEqual(messages.length, 1)
+})
+
+test('executePodCommand sends the command directly when the pod is connected locally', async (t) => {
+  const server = await getServer(t)
+  const podId = `pod-${randomUUID()}`
+
+  const messages = []
+  const { connection } = mockConnection(messages)
+  server.registerClientHandler(connection, podId, 'app-1')
+
+  const result = await server.executePodCommand(podId, 'stop-profiling', { types: ['cpu'] })
+
+  assert.deepStrictEqual(result, { triggered: true })
+  assert.deepStrictEqual(messages, [{ command: 'stop-profiling', params: { types: ['cpu'] } }])
+})
+
+test('executePodCommand dispatches to a pod connected to another main instance', async (t) => {
+  const origin = await getServer(t, { PLT_APPLICATION_COMMAND_TIMEOUT: 1000 })
+  const remote = await getServer(t, { PLT_APPLICATION_COMMAND_TIMEOUT: 1000 })
+  const podId = `pod-${randomUUID()}`
+
+  const messages = []
+  remote.registerClientHandler(mockConnection(messages).connection, podId, 'app-1')
+
+  const result = await origin.executePodCommand(podId, 'start-profiling', { types: ['cpu', 'heap'] })
+
+  assert.strictEqual(result.machineId, podId)
+  assert.strictEqual(result.triggered, true)
+  assert.deepStrictEqual(messages, [{
+    command: 'start-profiling',
+    params: { types: ['cpu', 'heap'] }
+  }])
+})
+
+test('executePodCommand does not fall back to another pod of the same application', async (t) => {
+  const origin = await getServer(t, { PLT_APPLICATION_COMMAND_TIMEOUT: 200 })
+  const remote = await getServer(t, { PLT_APPLICATION_COMMAND_TIMEOUT: 200 })
+  const connectedPodId = `pod-${randomUUID()}`
+  const missingPodId = `pod-${randomUUID()}`
+
+  const messages = []
+  remote.registerClientHandler(mockConnection(messages).connection, connectedPodId, 'app-1')
+
+  await assert.rejects(
+    origin.executePodCommand(missingPodId, 'stop-profiling'),
+    (err) => {
+      assert.match(err.message, new RegExp(`No active connection for machine ${missingPodId}`))
+      assert.strictEqual(err.statusCode, 503)
+      assert.strictEqual(err.code, 'PLT_MAIN_NO_ACTIVE_MACHINE_CONNECTION')
+      return true
+    }
+  )
+
+  assert.strictEqual(messages.length, 0)
+})
+
+test('executePodCommand rejects unknown commands', async (t) => {
+  const server = await getServer(t)
+  const podId = `pod-${randomUUID()}`
+
+  const { connection } = mockConnection()
+  server.registerClientHandler(connection, podId, 'app-1')
+
+  await assert.rejects(
+    server.executePodCommand(podId, 'unknown-command'),
+    /Unknown command: unknown-command/
+  )
 })

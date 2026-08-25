@@ -78,6 +78,35 @@ The HTTP entry point and response match `trigger-flamegraph`, with
 `command: "trigger-heapprofile"`. As with CPU profiling, any `params` are
 forwarded by main but are not currently used by Watt-extra.
 
+### `start-profiling` / `stop-profiling`
+
+| Direction | Input frame | Watt-extra action | Wire output |
+| --- | --- | --- | --- |
+| ICC -> Watt-extra | `{ "command": "start-profiling", "params": { "types": ["cpu", "heap"] } }` | Starts continuous profiling for the given types on every worker of the pod. | None. This is fire-and-forget. |
+| ICC -> Watt-extra | `{ "command": "stop-profiling", "params": { "types": ["cpu", "heap"] } }` | Stops continuous profiling for the given types on every worker of the pod. | None. This is fire-and-forget. |
+
+`types` defaults to `["cpu", "heap"]` when omitted. The commands are
+idempotent: starting an already profiling worker or stopping an idle one is
+treated as success. `PLT_DISABLE_FLAMEGRAPHS` only sets the boot default to
+off: `start-profiling` still activates profiling on such a pod for the
+lifetime of the pod.
+
+The outcome is not reported through a command reply. Watt-extra reports the
+real profiling state of its workers to the scaler
+(`POST /scaler/flamegraphs/states`) periodically and immediately after every
+toggle; the UI reads that channel. A Watt-extra that predates these commands
+ignores them, never reports state, and the UI presents the pod's profiling
+state as unknown.
+
+The toggle only affects the running pod. A restarted or newly scaled pod
+boots with the default profiling configuration.
+
+Main accepts both commands through `POST /api/pods/:podId/command`. The
+dispatch is coordinated across ICC replicas: any replica accepts the HTTP
+request and the one holding the pod's WebSocket delivers it. There is no
+fallback to another pod; if no replica holds a connection for the pod, main
+returns `503` with `No active connection for machine {podId}`.
+
 ### `run-scheduled-job`
 
 This command is sent only through the application WebSocket. ICC dispatches it

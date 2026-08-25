@@ -69,10 +69,49 @@ async function plugin (app) {
     await valkey.set(key, value, 'EX', expiresInSeconds)
   })
 
+  // Desired per-pod profiling state, set when the UI toggles profiling on a
+  // pod. It marks the toggle as pending until the pod reports a matching
+  // state; the TTL bounds how long a pod which never reports (e.g. an older
+  // watt-extra) can be shown as pending.
+  const DESIRED_STATE_TTL_SECONDS = 300
+
+  app.decorate('saveDesiredProfilingState', async (applicationId, podId, desired) => {
+    const key = generateDesiredStateKey(applicationId, podId)
+    const value = JSON.stringify({
+      podId,
+      ...desired,
+      updatedAt: new Date().toISOString()
+    })
+    await valkey.set(key, value, 'EX', DESIRED_STATE_TTL_SECONDS)
+  })
+
+  app.decorate('getDesiredProfilingStates', async (applicationId) => {
+    const pattern = `flamegraphs:desired:{${applicationId}}:*`
+    const keys = await scanKeys(valkey, pattern)
+
+    if (keys.length === 0) {
+      return []
+    }
+
+    const values = await valkey.mget(keys)
+
+    const desired = []
+    for (const value of values) {
+      if (value) {
+        desired.push(JSON.parse(value))
+      }
+    }
+    return desired
+  })
+
   function generateProfilingStateKey (applicationId, podId) {
     // Hash tags {applicationId} ensure all pods for same app are on same Redis slot
     // This allows MGET to work in cluster mode (AWS ElastiCache)
     return `flamegraphs:state:{${applicationId}}:${podId}`
+  }
+
+  function generateDesiredStateKey (applicationId, podId) {
+    return `flamegraphs:desired:{${applicationId}}:${podId}`
   }
 }
 

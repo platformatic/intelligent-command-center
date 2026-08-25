@@ -122,11 +122,12 @@ test('execute command with params on pod', async (t) => {
 })
 
 test('execute command on non-connected pod returns error', async (t) => {
-  const server = await getServer(t)
+  const server = await getServer(t, { PLT_APPLICATION_COMMAND_TIMEOUT: 200 })
+  const podId = `pod-${randomUUID()}`
 
   const response = await server.inject({
     method: 'POST',
-    url: '/api/pods/non-existent-pod/command',
+    url: `/api/pods/${podId}/command`,
     headers: {
       'x-plt-icc-session-secret': 'test-secret'
     },
@@ -135,9 +136,10 @@ test('execute command on non-connected pod returns error', async (t) => {
     }
   })
 
-  assert.strictEqual(response.statusCode, 500)
+  // No replica holds the pod connection: the distributed dispatch times out
+  assert.strictEqual(response.statusCode, 503)
   const result = JSON.parse(response.body)
-  assert.ok(result.message.includes('No active connection'))
+  assert.ok(result.message.includes(`No active connection for machine ${podId}`))
 })
 
 test('execute unknown command returns error', async (t) => {
@@ -341,4 +343,51 @@ test('execute trigger-heapprofile command with params on pod', async (t) => {
   assert.deepStrictEqual(receivedCommand, { command: 'trigger-heapprofile', params: { sampleSize: 512 } })
 
   socket.close()
+})
+
+test('execute start-profiling and stop-profiling commands on pod', async (t) => {
+  const server = await getServer(t)
+  const podId = `pod-${randomUUID()}`
+
+  const sent = []
+  server.registerClientHandler({
+    send: (message) => sent.push(JSON.parse(message)),
+    on: () => {}
+  }, podId, 'app-1')
+
+  const stopResponse = await server.inject({
+    method: 'POST',
+    url: `/api/pods/${podId}/command`,
+    headers: {
+      'x-plt-icc-session-secret': 'test-secret'
+    },
+    payload: {
+      command: 'stop-profiling',
+      params: { types: ['cpu', 'heap'] }
+    }
+  })
+
+  assert.strictEqual(stopResponse.statusCode, 200)
+  const stopResult = JSON.parse(stopResponse.body)
+  assert.strictEqual(stopResult.success, true)
+  assert.deepStrictEqual(stopResult.data, { triggered: true })
+
+  const startResponse = await server.inject({
+    method: 'POST',
+    url: `/api/pods/${podId}/command`,
+    headers: {
+      'x-plt-icc-session-secret': 'test-secret'
+    },
+    payload: {
+      command: 'start-profiling',
+      params: { types: ['cpu'] }
+    }
+  })
+
+  assert.strictEqual(startResponse.statusCode, 200)
+
+  assert.deepStrictEqual(sent, [
+    { command: 'stop-profiling', params: { types: ['cpu', 'heap'] } },
+    { command: 'start-profiling', params: { types: ['cpu'] } }
+  ])
 })

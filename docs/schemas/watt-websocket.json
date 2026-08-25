@@ -20,6 +20,28 @@
       "required": ["command", "params"],
       "additionalProperties": false
     },
+    "profilingToggleCommand": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "enum": ["start-profiling", "stop-profiling"]
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "types": {
+              "type": "array",
+              "items": {
+                "enum": ["cpu", "heap"]
+              }
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "required": ["command", "params"],
+      "additionalProperties": false
+    },
     "scheduledJobCommand": {
       "type": "object",
       "properties": {
@@ -62,6 +84,9 @@
       "oneOf": [
         {
           "$ref": "#/definitions/profileCommand"
+        },
+        {
+          "$ref": "#/definitions/profilingToggleCommand"
         },
         {
           "$ref": "#/definitions/scheduledJobCommand"

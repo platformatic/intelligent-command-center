@@ -38,6 +38,9 @@ const errors = {
   ),
   NoActiveApplicationConnectionError: createError(
     `${ERROR_PREFIX}_NO_ACTIVE_APPLICATION_CONNECTION`, 'No active connection for application %s', 503
+  ),
+  NoActiveMachineConnectionError: createError(
+    `${ERROR_PREFIX}_NO_ACTIVE_MACHINE_CONNECTION`, 'No active connection for machine %s', 503
   )
 }
 

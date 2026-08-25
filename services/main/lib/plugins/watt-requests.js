@@ -10,7 +10,13 @@ module.exports = fp(async function (fastify) {
   const machineConnections = new Map()
   const applicationMachines = new Map()
   const machineApplications = new Map()
-  const supportedCommands = new Set(['trigger-flamegraph', 'trigger-heapprofile', 'run-scheduled-job'])
+  const supportedCommands = new Set([
+    'trigger-flamegraph',
+    'trigger-heapprofile',
+    'start-profiling',
+    'stop-profiling',
+    'run-scheduled-job'
+  ])
   // Commands whose frame carries a requestId, because the pod answers with the
   // result of the execution once it is done. Sending a requestId for anything
   // else would register a correlation which is never settled.
@@ -249,16 +255,46 @@ module.exports = fp(async function (fastify) {
   }
 
   fastify.registerApplicationCommandHandler({
-    canHandle ({ applicationId, command }) {
+    canHandle ({ applicationId, machineId, command }) {
+      if (!supportedCommands.has(command)) {
+        return false
+      }
+
+      // A machine-targeted command is only claimed by the replica holding
+      // that machine's connection: it must not fall back to another pod.
+      if (machineId) {
+        return isConnectionOpen(machineConnections.get(machineId))
+      }
+
       return hasLocalApplicationConnection(applicationId, command)
     },
-    async execute ({ applicationId, command, params, metadata }) {
+    async execute ({ applicationId, machineId, command, params, metadata }) {
+      if (machineId) {
+        const result = await fastify.executeMachineCommand(machineId, command, params, { metadata })
+        return { machineId, ...result }
+      }
+
       const result = await executeLocalApplicationCommand(applicationId, command, params, metadata)
       if (!result) {
         throw new NoActiveApplicationConnectionError(applicationId)
       }
       return result
     }
+  })
+
+  // Dispatches a command to one specific pod, on whichever ICC replica holds
+  // its connection: directly when it is local, through the distributed
+  // coordination otherwise.
+  fastify.decorate('executePodCommand', async (machineId, command, params = {}) => {
+    if (!supportedCommands.has(command)) {
+      throw new Error(`Unknown command: ${command}`)
+    }
+
+    if (isConnectionOpen(machineConnections.get(machineId))) {
+      return fastify.executeMachineCommand(machineId, command, params)
+    }
+
+    return fastify.executeDistributedMachineCommand(machineId, command, params)
   })
 
   fastify.decorate('executeApplicationCommand', async (applicationId, command, params = {}, metadata = {}) => {

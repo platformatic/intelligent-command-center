@@ -3,7 +3,7 @@
 const { randomUUID } = require('node:crypto')
 const fp = require('fastify-plugin')
 const Valkey = require('iovalkey')
-const { NoActiveApplicationConnectionError } = require('../errors')
+const { NoActiveApplicationConnectionError, NoActiveMachineConnectionError } = require('../errors')
 
 const RENEW_CLAIM_SCRIPT = `
   if redis.call('GET', KEYS[1]) == ARGV[1] then
@@ -255,60 +255,76 @@ module.exports = fp(async function (fastify) {
     handler = commandHandler
   })
 
-  fastify.decorate(
-    'executeDistributedApplicationCommand',
-    async (applicationId, command, params = {}, metadata = {}) => {
-      const requestId = randomUUID()
-      const responseChannel = replyChannel(requestId)
-      const expiresAt = Date.now() + commandTtl
-      const message = { requestId, expiresAt, applicationId, command, params, metadata }
+  // A command targets either any pod of an application ({ applicationId }) or
+  // one specific pod ({ machineId }): the target keys are carried verbatim in
+  // the coordination message, and the registered handler matches on them.
+  async function executeDistributedCommand (target, command, params, metadata) {
+    const requestId = randomUUID()
+    const responseChannel = replyChannel(requestId)
+    const expiresAt = Date.now() + commandTtl
+    const message = { requestId, expiresAt, ...target, command, params, metadata }
 
-      await client.multi()
-        .set(requestKey(requestId), JSON.stringify(message), 'PX', commandTtl)
-        .zadd(pendingKey, expiresAt, requestId)
-        .exec()
+    await client.multi()
+      .set(requestKey(requestId), JSON.stringify(message), 'PX', commandTtl)
+      .zadd(pendingKey, expiresAt, requestId)
+      .exec()
 
-      return new Promise((resolve, reject) => {
-        const pending = {
-          settled: false,
-          timeout: null,
-          completionPoll: null,
-          finish (err, result) {
-            if (pending.settled) {
-              return
-            }
+    return new Promise((resolve, reject) => {
+      const pending = {
+        settled: false,
+        timeout: null,
+        completionPoll: null,
+        finish (err, result) {
+          if (pending.settled) {
+            return
+          }
 
-            pending.settled = true
-            clearTimeout(pending.timeout)
-            clearInterval(pending.completionPoll)
-            pendingReplies.delete(responseChannel)
-            subscriber.unsubscribe(responseChannel).catch(logError)
-            if (err) {
-              reject(err)
-            } else {
-              resolve(result)
-            }
+          pending.settled = true
+          clearTimeout(pending.timeout)
+          clearInterval(pending.completionPoll)
+          pendingReplies.delete(responseChannel)
+          subscriber.unsubscribe(responseChannel).catch(logError)
+          if (err) {
+            reject(err)
+          } else {
+            resolve(result)
           }
         }
+      }
 
-        pendingReplies.set(responseChannel, pending)
-        pending.timeout = setTimeout(() => {
-          pending.finish(new NoActiveApplicationConnectionError(applicationId))
-        }, commandTimeout)
-        pending.completionPoll = setInterval(async () => {
-          try {
-            const value = await client.get(completionKey(requestId))
-            if (value) {
-              settleReply(pending, JSON.parse(value))
-            }
-          } catch (err) {
-            logError(err)
+      pendingReplies.set(responseChannel, pending)
+      pending.timeout = setTimeout(() => {
+        pending.finish(target.machineId
+          ? new NoActiveMachineConnectionError(target.machineId)
+          : new NoActiveApplicationConnectionError(target.applicationId))
+      }, commandTimeout)
+      pending.completionPoll = setInterval(async () => {
+        try {
+          const value = await client.get(completionKey(requestId))
+          if (value) {
+            settleReply(pending, JSON.parse(value))
           }
-        }, pollInterval)
+        } catch (err) {
+          logError(err)
+        }
+      }, pollInterval)
 
-        subscriber.subscribe(responseChannel).catch(logError)
-        client.publish(wakeupChannel, requestId).catch(logError)
-      })
+      subscriber.subscribe(responseChannel).catch(logError)
+      client.publish(wakeupChannel, requestId).catch(logError)
+    })
+  }
+
+  fastify.decorate(
+    'executeDistributedApplicationCommand',
+    (applicationId, command, params = {}, metadata = {}) => {
+      return executeDistributedCommand({ applicationId }, command, params, metadata)
+    }
+  )
+
+  fastify.decorate(
+    'executeDistributedMachineCommand',
+    (machineId, command, params = {}, metadata = {}) => {
+      return executeDistributedCommand({ machineId }, command, params, metadata)
     }
   )
 

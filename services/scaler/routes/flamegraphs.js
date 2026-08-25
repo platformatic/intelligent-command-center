@@ -21,6 +21,7 @@ module.exports = async function (app) {
         properties: {
           type: { type: 'string', default: 'cpu' },
           applicationId: { type: 'string' },
+          podId: { type: 'string' },
           serviceIds: {
             type: 'array',
             items: { type: 'string' }
@@ -30,16 +31,18 @@ module.exports = async function (app) {
       }
     },
     handler: async (req) => {
-      const { applicationId, serviceIds, type } = req.body
-      app.log.info({ applicationId, serviceIds, type }, 'requesting flamegraph')
+      const { applicationId, serviceIds, type, podId } = req.body
+      app.log.info({ applicationId, serviceIds, type, podId }, 'requesting flamegraph')
 
       const instance = await app.getApplicationInstances(applicationId)
 
       // PodIds sorced from oldest to newest
       // The chance that profiler is already enabled on older pod is higher
+      // The control-plane instance identifies the replica as machineId
+      // (pod in K8s, task in ECS)
       const podIds = instance
         .sort((a, b) => a.createdAt - b.createdAt)
-        .map(i => i.podId)
+        .map(i => i.machineId)
 
       if (podIds.length === 0) {
         throw new Error('No instances found for application')
@@ -49,20 +52,93 @@ module.exports = async function (app) {
         ? 'trigger-flamegraph'
         : 'trigger-heapprofile'
 
-      for (const podId of podIds) {
+      // When a specific pod is requested, target exactly that pod and fail
+      // loudly instead of falling back to another one
+      if (podId) {
+        if (!podIds.includes(podId)) {
+          throw new errors.INSTANCE_NOT_FOUND(podId)
+        }
+        app.log.info({ podId, command }, 'sending command to pod')
+        await app.sendPodCommand(podId, command, { serviceIds })
+        return { success: true }
+      }
+
+      for (const targetPodId of podIds) {
         try {
-          app.log.info({ podId, command }, 'sending command to pod')
-          await app.sendPodCommand(podId, command, { serviceIds })
+          app.log.info({ podId: targetPodId, command }, 'sending command to pod')
+          await app.sendPodCommand(targetPodId, command, { serviceIds })
           return { success: true }
         } catch (err) {
           app.log.error(
-            { err, podId, command },
+            { err, podId: targetPodId, command },
             'Failed to start profling on pod. Trying next one'
           )
         }
       }
 
       return { success: false }
+    }
+  })
+
+  app.post('/applications/:applicationId/pods/:podId/profiling', {
+    schema: {
+      params: {
+        type: 'object',
+        properties: {
+          applicationId: { type: 'string' },
+          podId: { type: 'string' }
+        },
+        required: ['applicationId', 'podId']
+      },
+      body: {
+        type: 'object',
+        properties: {
+          enabled: { type: 'boolean' },
+          types: {
+            type: 'array',
+            items: { type: 'string', enum: ['cpu', 'heap'] },
+            default: ['cpu', 'heap']
+          }
+        },
+        required: ['enabled']
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            success: { type: 'boolean' },
+            enabled: { type: 'boolean' }
+          }
+        }
+      }
+    },
+    handler: async (req) => {
+      const { applicationId, podId } = req.params
+      const { enabled, types } = req.body
+      app.log.info({ applicationId, podId, enabled, types }, 'toggling profiling on pod')
+
+      const instances = await app.getApplicationInstances(applicationId)
+      const instance = instances.find((i) => i.machineId === podId)
+      if (!instance) {
+        throw new errors.INSTANCE_NOT_FOUND(podId)
+      }
+
+      const command = enabled ? 'start-profiling' : 'stop-profiling'
+      // No fallback to another pod: a toggle which cannot reach its pod
+      // must fail, not land somewhere else
+      await app.sendPodCommand(podId, command, { types })
+
+      await app.saveDesiredProfilingState(applicationId, podId, { enabled, types })
+
+      await app.emitUpdate('icc', {
+        topic: 'ui-updates/flamegraphs',
+        type: 'profiling-state-requested',
+        data: { applicationId, podId, enabled, types }
+      }).catch((err) => {
+        app.log.error({ err }, 'Failed to send notification to ui')
+      })
+
+      return { success: true, enabled }
     }
   })
 
@@ -277,6 +353,15 @@ module.exports = async function (app) {
       app.log.debug({ applicationId, podId, expiresIn }, 'saving profiling states')
 
       await app.saveProfilingStates(applicationId, podId, expiresIn, states)
+
+      // One event per report so the UI converges without polling
+      await app.emitUpdate('icc', {
+        topic: 'ui-updates/flamegraphs',
+        type: 'profiling-state-changed',
+        data: { applicationId, podId, states }
+      }).catch((err) => {
+        app.log.error({ err }, 'Failed to send notification to ui')
+      })
     }
   })
 
@@ -285,17 +370,48 @@ module.exports = async function (app) {
       querystring: {
         type: 'object',
         properties: {
-          applicationId: { type: 'string' }
+          applicationId: { type: 'string' },
+          podId: { type: 'string' }
         },
         required: ['applicationId']
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            states: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: true
+              }
+            },
+            desired: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: true
+              }
+            }
+          }
+        }
       }
     },
     handler: async (req) => {
-      const { applicationId } = req.query
-      app.log.debug({ applicationId }, 'fetching profiling states')
+      const { applicationId, podId } = req.query
+      app.log.debug({ applicationId, podId }, 'fetching profiling states')
 
-      const states = await app.getProfilingStates(applicationId)
-      return states
+      let [states, desired] = await Promise.all([
+        app.getProfilingStates(applicationId),
+        app.getDesiredProfilingStates(applicationId)
+      ])
+
+      if (podId) {
+        states = states.filter((state) => state.podId === podId)
+        desired = desired.filter((state) => state.podId === podId)
+      }
+
+      return { states, desired }
     }
   })
 }

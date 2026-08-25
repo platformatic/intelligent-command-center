@@ -13,74 +13,108 @@ import tooltipStyles from '~/styles/TooltipStyles.module.css'
 import { REFRESH_INTERVAL } from '~/ui-constants'
 
 import { getFormattedTimeAndDate } from '~/utilities/dates'
-import { unitSingularCap } from '~/components/application/autoscaler/v2/unitLabel'
+import { unitSingularCap, unitPluralCap } from '~/components/application/autoscaler/v2/unitLabel'
 import dayjs from 'dayjs'
 import callApi from '~/api/common'
+import { getProfilingStates, setPodProfiling, requestProfile } from '~/api/flamegraphs'
+import {
+  deriveProfilingStatus,
+  groupProfilingStatesByPod,
+  isProfilingEnabled,
+  PROFILING_STATUS,
+  PROFILING_STATUS_LABELS
+} from './profilingStatus'
 import useSubscribeToUpdates from '~/hooks/useSubscribeToUpdates'
 import ExperimentalTag from '@platformatic/ui-components/src/components/ExperimentalTag'
 import useRefreshData from '~/hooks/useRefreshData'
 
-const PAGE_SIZE = 15
+export const PAGE_SIZE = 10
 
 export default function Flamegraphs () {
-  const { flamegraphs, total: initialTotal } = useLoaderData()
+  const { flamegraphs, total: initialTotal, pods: initialPods, profilingStates: initialProfilingStates } = useLoaderData()
   const [currentFlamegraphs, setCurrentFlamegraphs] = useState(flamegraphs)
   const [totalFlamegraphs, setTotalFlamegraphs] = useState(initialTotal)
   const [currentPage, setCurrentPage] = useState(0)
   const currentPageRef = useRef(0)
   const { application } = useRouteLoaderData('appRoot')
-  const [collectingCPU, setCollectingCPU] = useState(false)
-  const [collectingHeap, setCollectingHeap] = useState(false)
   const [rows, setRows] = useState([])
   const [scaleEventId] = useState(null) // TODO: add setScaleEventId function when needed.
+  const [pods, setPods] = useState(initialPods ?? [])
+  const [profilingStates, setProfilingStates] = useState(initialProfilingStates ?? { states: [], desired: [] })
+  const [togglingPods, setTogglingPods] = useState({})
   const { lastMessage } = useSubscribeToUpdates('flamegraphs')
 
-  // Use refs to track collection state without causing re-renders
-  const isCollectingRef = useRef(false)
-  const collectedProfilesRef = useRef([])
-  const expectedServicesRef = useRef([])
-  const timeoutRef = useRef(null)
   useEffect(() => {
     if (lastMessage !== null) {
       const message = JSON.parse(lastMessage.data)
+      if (message.type === 'profiling-state-changed' || message.type === 'profiling-state-requested') {
+        refreshProfilingStates()
+        return
+      }
       if (message.type === 'flamegraph-created') {
         setTotalFlamegraphs(prev => prev + 1)
-        // Only update the list when on the first page (newest items)
+        // Refetch the first page instead of appending: the server keeps the
+        // page capped at PAGE_SIZE, ordered, and with the alert grouping.
+        // Debounced, since one collection produces a burst of events.
         if (currentPageRef.current === 0) {
-          setCurrentFlamegraphs(prev => [...prev, message.data])
-        }
-
-        // Only track collection if we're actively collecting
-        if (isCollectingRef.current) {
-          collectedProfilesRef.current = [...collectedProfilesRef.current, message.data.serviceId]
-          // Check if we've collected all expected profiles
-          const missingServices = expectedServicesRef.current.filter(
-            serviceId => !collectedProfilesRef.current.includes(serviceId)
-          )
-
-          if (missingServices.length === 0) {
-            // All profiles collected, clear timeout and reset
-            if (timeoutRef.current) {
-              clearTimeout(timeoutRef.current)
-              timeoutRef.current = null
-            }
-            resetCollectionState()
-          }
+          scheduleFlamegraphsRefresh()
         }
       }
     }
   }, [lastMessage])
 
-  // Cleanup timeout on unmount
+  const flamegraphsRefreshTimeoutRef = useRef(null)
+
+  function scheduleFlamegraphsRefresh () {
+    if (flamegraphsRefreshTimeoutRef.current) {
+      return
+    }
+    flamegraphsRefreshTimeoutRef.current = setTimeout(() => {
+      flamegraphsRefreshTimeoutRef.current = null
+      refreshFlamegraphs()
+    }, 500)
+  }
+
+  // Cleanup timeouts on unmount
   useEffect(() => {
     return () => {
-      if (timeoutRef.current) {
-        clearTimeout(timeoutRef.current)
+      if (flamegraphsRefreshTimeoutRef.current) {
+        clearTimeout(flamegraphsRefreshTimeoutRef.current)
       }
     }
   }, [])
 
-  useRefreshData(REFRESH_INTERVAL, refreshFlamegraphs)
+  useRefreshData(REFRESH_INTERVAL, refreshAll)
+
+  async function refreshAll () {
+    await Promise.all([refreshFlamegraphs(), refreshProfilingData()])
+  }
+
+  async function refreshProfilingStates () {
+    try {
+      const states = await getProfilingStates(application.id)
+      setProfilingStates(states)
+    } catch (error) {
+      console.error(error)
+    }
+  }
+
+  async function refreshProfilingData () {
+    try {
+      const query = new URLSearchParams({
+        'where.applicationId.eq': application.id,
+        'where.status.eq': 'running'
+      })
+      const [states, instances] = await Promise.all([
+        getProfilingStates(application.id),
+        callApi('control-plane', `/instances?${query.toString()}`, 'GET')
+      ])
+      setProfilingStates(states)
+      setPods(Array.isArray(instances) ? instances : [])
+    } catch (error) {
+      console.error(error)
+    }
+  }
 
   useEffect(() => {
     if (currentFlamegraphs.length > 0) {
@@ -172,70 +206,112 @@ export default function Flamegraphs () {
     await refreshFlamegraphs()
   }
 
-  function resetCollectionState () {
-    isCollectingRef.current = false
-    collectedProfilesRef.current = []
-    expectedServicesRef.current = []
-  }
+  async function toggleProfiling (podId) {
+    const grouped = groupProfilingStatesByPod(profilingStates)
+    const podData = grouped[podId] ?? { states: [], desired: null }
+    const nextEnabled = !isProfilingEnabled(podData.states, podData.desired)
 
-  async function collectProfile (type) {
-    let collected = false
-    if (type === 'cpu') {
-      setCollectingCPU(true)
-    } else {
-      setCollectingHeap(true)
-    }
-
-    // Initialize collection tracking
-    const services = application.state.services
-    const serviceIds = services.map(service => service.id)
-    isCollectingRef.current = true
-    collectedProfilesRef.current = []
-    expectedServicesRef.current = serviceIds
+    setTogglingPods(prev => ({ ...prev, [podId]: true }))
+    // Optimistic: record the desired state locally so the row shows pending
+    // until the pod reports the new state
+    setProfilingStates(prev => ({
+      states: prev.states,
+      desired: [
+        ...prev.desired.filter(desired => desired.podId !== podId),
+        { podId, enabled: nextEnabled, types: ['cpu', 'heap'] }
+      ]
+    }))
 
     try {
-      const res = await callApi('scaler', '/flamegraphs/requests', 'POST', {
-        applicationId: application.id,
-        serviceIds,
-        type
-      })
-      if (res.success) {
-        collected = true
+      await setPodProfiling(application.id, podId, nextEnabled)
+    } catch (error) {
+      console.error(error)
+      setProfilingStates(prev => ({
+        states: prev.states,
+        desired: prev.desired.filter(desired => desired.podId !== podId)
+      }))
+      window.alert(`Could not ${nextEnabled ? 'activate' : 'deactivate'} profiling on ${unitSingularCap.toLowerCase()} ${podId}`)
+    } finally {
+      setTogglingPods(prev => ({ ...prev, [podId]: false }))
+    }
+  }
+
+  async function collectPodProfile (podId, type) {
+    const serviceIds = application.state.services.map(service => service.id)
+    try {
+      const res = await requestProfile(application.id, serviceIds, type, podId)
+      if (!res?.success) {
+        throw new Error('Profile not collected')
       }
     } catch (error) {
       console.error(error)
-      // do nothing
+      window.alert(`Could not collect the ${type === 'heap' ? 'Heap' : 'CPU'} profile from ${unitSingularCap.toLowerCase()} ${podId}`)
     }
-
-    setTimeout(() => {
-      if (type === 'cpu') {
-        setCollectingCPU(false)
-      } else {
-        setCollectingHeap(false)
-      }
-    }, 1000)
-
-    if (!collected) {
-      resetCollectionState()
-      window.alert(`No ${type === 'heap' ? 'Heap profiles' : 'CPU profiles'} collected`)
-    }
-
-    // Set timeout to check for missing services after 1000ms
-    // timeoutRef.current = setTimeout(() => {
-    //   // check if all entries in expectedServices are in collectedProfiles
-    //   const missingServices = expectedServicesRef.current.filter(
-    //     serviceId => !collectedProfilesRef.current.includes(serviceId)
-    //   )
-
-    //   if (missingServices.length > 0) {
-    //     console.log('cannot collect profile for these services: ', missingServices.join(', '))
-    //     window.alert(`Could not collect profiles for applications: ${missingServices.join(', ')}. \nHint: if ELU is low, CPU profiling is not available.`)
-    //   }
-
-    //   resetCollectionState()
-    //   refreshFlamegraphs()
-    // }, 1000)
   }
+
+  function renderPodRow (pod, groupedStates) {
+    // The control-plane instance identifies the replica as machineId (pod in
+    // K8s, task in ECS); the profiling states are keyed by the same id
+    const machineId = pod.machineId
+    const podData = groupedStates[machineId] ?? { states: [], desired: null }
+    const status = deriveProfilingStatus(podData.states, podData.desired)
+    const enabled = isProfilingEnabled(podData.states, podData.desired)
+
+    const statusClasses = {
+      [PROFILING_STATUS.ACTIVE]: styles.statusActive,
+      [PROFILING_STATUS.IDLE]: styles.statusIdle,
+      [PROFILING_STATUS.PARTIAL]: styles.statusPartial,
+      [PROFILING_STATUS.OFF]: styles.statusOff,
+      [PROFILING_STATUS.PENDING]: styles.statusPending,
+      [PROFILING_STATUS.UNKNOWN]: styles.statusUnknown,
+      [PROFILING_STATUS.UNSUPPORTED]: styles.statusUnsupported
+    }
+
+    return (
+      <div key={machineId} className={styles.podRow}>
+        <div className={styles.podInfo}>
+          <span className={styles.podId}>{machineId}</span>
+          <span className={`${styles.podStatus} ${statusClasses[status]}`}>
+            {PROFILING_STATUS_LABELS[status]}
+          </span>
+        </div>
+        <div className={styles.podActions}>
+          <Button
+            textClass={typographyStyles.desktopButtonSmall}
+            paddingClass={commonStyles.smallButtonPadding}
+            label='Get CPU profile'
+            onClick={() => collectPodProfile(machineId, 'cpu')}
+            disabled={!enabled || status === PROFILING_STATUS.UNSUPPORTED}
+            color={WHITE}
+            backgroundColor={RICH_BLACK}
+            hoverEffect={DULLS_BACKGROUND_COLOR}
+          />
+          <Button
+            textClass={typographyStyles.desktopButtonSmall}
+            paddingClass={commonStyles.smallButtonPadding}
+            label='Get Heap profile'
+            onClick={() => collectPodProfile(machineId, 'heap')}
+            disabled={!enabled || status === PROFILING_STATUS.UNSUPPORTED}
+            color={WHITE}
+            backgroundColor={RICH_BLACK}
+            hoverEffect={DULLS_BACKGROUND_COLOR}
+          />
+          <Button
+            textClass={typographyStyles.desktopButtonSmall}
+            paddingClass={commonStyles.smallButtonPadding}
+            label={enabled ? 'Deactivate profiling' : 'Activate profiling'}
+            onClick={() => toggleProfiling(machineId)}
+            disabled={togglingPods[machineId] === true || status === PROFILING_STATUS.UNSUPPORTED}
+            color={WHITE}
+            backgroundColor={RICH_BLACK}
+            hoverEffect={DULLS_BACKGROUND_COLOR}
+          />
+        </div>
+      </div>
+    )
+  }
+
+  const groupedProfilingStates = groupProfilingStatesByPod(profilingStates)
 
   function renderRow (row) {
     const [date, alertId] = row.split('|')
@@ -263,43 +339,29 @@ export default function Flamegraphs () {
           <ExperimentalTag />
         </div>
 
-        <div className={styles.buttonsContainer}>
-          <div className={commonStyles.tinyFlexRow}>
+      </div>
+      {pods.length > 0 && (
+        <div className={styles.podsSection}>
+          <div className={styles.podsSectionTitle}>
+            <h2 className={typographyStyles.desktopBodySemibold}>{unitPluralCap}</h2>
             <Tooltip
               tooltipClassName={tooltipStyles.tooltipDarkStyle}
-              content={(<span>Profiling is active only when ELU is high <br />otherwise, Flamegraphs may not be created.</span>)}
+              content={(<span>Profiles are captured only while the ELU is high: <br />on an idle {unitSingularCap.toLowerCase()} the profiler is paused and no flamegraph is produced.</span>)}
               offset={40}
-              direction='top'
+              direction='right'
               immediateActive={false}
             >
               <Icons.InfoCircleIcon color={WHITE} size={MEDIUM} />
             </Tooltip>
-            <Button
-              textClass={typographyStyles.desktopButtonSmall}
-              paddingClass={commonStyles.mediumButtonPadding}
-              label={collectingCPU ? 'Collecting CPU profile...' : 'Get CPU profile'}
-              onClick={() => collectProfile('cpu')}
-              disabled={collectingCPU || collectingHeap}
-              color={WHITE}
-              backgroundColor={RICH_BLACK}
-              hoverEffect={DULLS_BACKGROUND_COLOR}
-              loading={collectingCPU}
-            />
-            <Button
-              textClass={typographyStyles.desktopButtonSmall}
-              paddingClass={commonStyles.mediumButtonPadding}
-              label={collectingHeap ? 'Collecting Heap profile...' : 'Get Heap profile'}
-              onClick={() => collectProfile('heap')}
-              disabled={collectingHeap || collectingCPU}
-              color={WHITE}
-              backgroundColor={RICH_BLACK}
-              hoverEffect={DULLS_BACKGROUND_COLOR}
-              loading={collectingHeap}
-            />
           </div>
+          {pods.map((pod) => renderPodRow(pod, groupedProfilingStates))}
+          <span className={styles.podHelper}>
+            Deactivating profiling on a {unitSingularCap.toLowerCase()} also stops its automatic and
+            alert-triggered flamegraphs. A restarted {unitSingularCap.toLowerCase()} reverts to its
+            default profiling configuration.
+          </span>
         </div>
-
-      </div>
+      )}
       <div className={styles.flamegraphsContainer}>
         {rows.map((row) => renderRow(row))}
       </div>

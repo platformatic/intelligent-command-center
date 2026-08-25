@@ -16,7 +16,12 @@ module.exports = async function (fastify, opts) {
         properties: {
           command: {
             type: 'string',
-            enum: ['trigger-flamegraph', 'trigger-heapprofile']
+            enum: [
+              'trigger-flamegraph',
+              'trigger-heapprofile',
+              'start-profiling',
+              'stop-profiling'
+            ]
           },
           params: {
             type: 'object',
@@ -44,7 +49,7 @@ module.exports = async function (fastify, opts) {
       const { command, params } = request.body
 
       try {
-        const result = await fastify.executeMachineCommand(machineId, command, params)
+        const result = await fastify.executePodCommand(machineId, command, params)
         return {
           success: true,
           message: `Command '${command}' executed for machine ${machineId}`,

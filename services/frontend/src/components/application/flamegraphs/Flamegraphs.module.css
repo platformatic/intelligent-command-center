@@ -60,6 +60,63 @@
   @apply text-white/70 text-sm;
 }
 
-.buttonsContainer {
-  @apply flex flex-col gap-2 items-end;
+/* Per-pod profiling section */
+.podsSection {
+  @apply flex flex-col gap-2 mb-6;
+}
+
+.podsSectionTitle {
+  @apply flex items-center gap-2;
+}
+
+.podRow {
+  @apply flex justify-between items-center p-4 bg-black-russian;
+}
+
+.podInfo {
+  @apply flex items-center gap-3;
+}
+
+.podId {
+  @apply text-white text-sm;
+}
+
+.podActions {
+  @apply flex items-center gap-2;
+}
+
+.podStatus {
+  @apply text-xs px-2 py-1 border rounded;
+}
+
+.statusActive {
+  @apply text-main-green border-main-green;
+}
+
+.statusIdle {
+  @apply text-white/70 border-white/30;
+}
+
+.statusOff {
+  @apply text-white/50 border-white/20;
+}
+
+.statusPartial {
+  @apply text-warning-yellow border-warning-yellow;
+}
+
+.statusPending {
+  @apply text-warning-yellow border-warning-yellow;
+}
+
+.statusUnknown {
+  @apply text-white/40 border-white/20;
+}
+
+.statusUnsupported {
+  @apply text-white/40 border-white/20;
+}
+
+.podHelper {
+  @apply text-white/50 text-xs;
 }
