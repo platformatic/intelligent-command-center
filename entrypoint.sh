@@ -7,6 +7,13 @@ UI_DIR=$APP_HOME/services/frontend/dist
 # folded by the minifier into multiple variants (lowercase singular, capitalized
 # singular, uppercase plural, etc.) so we substitute each variant separately.
 UNIT_RAW="${VITE_AUTOSCALER_UNIT:-pod}"
+# The Dockerfile bakes the substitution placeholder into this variable, so a
+# deployment that does not override VITE_AUTOSCALER_UNIT still has it set and
+# the :-pod default above never applies: fall back to the default unit instead
+# of substituting the placeholder with itself.
+case "$UNIT_RAW" in
+  VITE_AUTOSCALER_UNIT*) UNIT_RAW="pod" ;;
+esac
 UNIT_LOWER=$(echo "$UNIT_RAW" | tr '[:upper:]' '[:lower:]')
 UNIT_UPPER=$(echo "$UNIT_RAW" | tr '[:lower:]' '[:upper:]')
 UNIT_CAP=$(echo "$UNIT_LOWER" | sed 's/^./\U&/')
