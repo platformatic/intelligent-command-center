@@ -1,6 +1,7 @@
 export const PROFILING_STATUS = {
   ACTIVE: 'active',
   IDLE: 'idle',
+  OVERLOADED: 'overloaded',
   PARTIAL: 'partial',
   OFF: 'off',
   PENDING: 'pending',
@@ -11,11 +12,34 @@ export const PROFILING_STATUS = {
 export const PROFILING_STATUS_LABELS = {
   [PROFILING_STATUS.ACTIVE]: 'Profiling',
   [PROFILING_STATUS.IDLE]: 'Idle (low ELU)',
+  [PROFILING_STATUS.OVERLOADED]: 'Overloaded',
   [PROFILING_STATUS.PARTIAL]: 'Partial',
   [PROFILING_STATUS.OFF]: 'Off',
   [PROFILING_STATUS.PENDING]: 'Pending',
   [PROFILING_STATUS.UNKNOWN]: 'Unknown',
   [PROFILING_STATUS.UNSUPPORTED]: 'Not supported'
+}
+
+// Whether a paused entry was paused by the overload cutoff rather than by
+// low load. Exact when the report carries pauseReason (newer runtimes);
+// otherwise inferred from the last observed worker ELU, which watt-extra
+// samples from the same health metrics that drive the gate: a paused
+// profiler with the ELU strictly above the profiling threshold can only be
+// on the overload side of the band (the gate starts demand profiling only
+// when the ELU exceeds the threshold, so exactly at it is still idle).
+// Entries without either signal (older watt-extra versions) default to the
+// idle interpretation.
+function isOverloadPaused (state) {
+  if (!state.isPaused) {
+    return false
+  }
+  if (state.pauseReason != null) {
+    return state.pauseReason === 'overload'
+  }
+  if (typeof state.lastELU === 'number' && typeof state.eluThreshold === 'number') {
+    return state.lastELU > state.eluThreshold
+  }
+  return false
 }
 
 // A worker's actual profiler state: isCapturing reflects whether a profiling
@@ -39,9 +63,12 @@ function isStateCapturing (state) {
 //   unresponsive so the reconciliation cannot be confirmed.
 // - `partial`: no toggle in flight, some workers capture and some do not
 //   (or their state is unresponsive). Never presented as fully active.
-// - `idle`: profiling is enabled but the profiler is currently paused, which
-//   is the normal state when the ELU is below the threshold. It must not be
-//   presented as an error.
+// - `idle`: profiling is enabled but the profiler is paused because the
+//   worker ELU is below the profiling threshold — the normal state at rest,
+//   never presented as an error.
+// - `overloaded`: the profiler is paused because the worker ELU crossed the
+//   overload cutoff, where profiling would add overhead to a saturated
+//   worker. A preserved profile of what saturated it remains collectible.
 // - `unknown`: the pod never reported (an older watt-extra, or the report
 //   expired), or nothing captures and some worker state is unresponsive.
 export function deriveProfilingStatus (states, desired = null) {
@@ -85,6 +112,10 @@ export function deriveProfilingStatus (states, desired = null) {
 
   if (responsive.some((state) => state.isProfilerRunning)) {
     return PROFILING_STATUS.ACTIVE
+  }
+
+  if (responsive.some(isOverloadPaused)) {
+    return PROFILING_STATUS.OVERLOADED
   }
 
   return PROFILING_STATUS.IDLE

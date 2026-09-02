@@ -101,6 +101,10 @@
   @apply text-white/50 border-white/20;
 }
 
+.statusOverloaded {
+  @apply text-error-red border-error-red;
+}
+
 .statusPartial {
   @apply text-warning-yellow border-warning-yellow;
 }

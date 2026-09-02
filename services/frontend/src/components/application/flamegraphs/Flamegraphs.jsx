@@ -256,6 +256,7 @@ export default function Flamegraphs () {
     const statusClasses = {
       [PROFILING_STATUS.ACTIVE]: styles.statusActive,
       [PROFILING_STATUS.IDLE]: styles.statusIdle,
+      [PROFILING_STATUS.OVERLOADED]: styles.statusOverloaded,
       [PROFILING_STATUS.PARTIAL]: styles.statusPartial,
       [PROFILING_STATUS.OFF]: styles.statusOff,
       [PROFILING_STATUS.PENDING]: styles.statusPending,
@@ -342,7 +343,7 @@ export default function Flamegraphs () {
             <h2 className={typographyStyles.desktopBodySemibold}>{unitPluralCap}</h2>
             <Tooltip
               tooltipClassName={tooltipStyles.tooltipDarkStyle}
-              content={(<span>Profiles are captured only while the ELU is high: <br />on an idle {unitSingularCap.toLowerCase()} the profiler is paused and no flamegraph is produced.</span>)}
+              content={(<span>The profiler runs while the ELU is between the profiling threshold and the overload cutoff: <br />Idle means paused for lack of load, Overloaded means paused because the {unitSingularCap.toLowerCase()} is saturated — <br />and a preserved profile of what saturated it can still be collected.</span>)}
               offset={40}
               direction='right'
               immediateActive={false}

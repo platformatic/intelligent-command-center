@@ -211,3 +211,56 @@ describe('groupProfilingStatesByPod', () => {
     assert.deepEqual(groupProfilingStatesByPod({}), {})
   })
 })
+
+describe('overload detection', () => {
+  test('pauseReason wins when present (newer runtimes)', () => {
+    const states = [
+      { enabled: true, isCapturing: true, isProfilerRunning: false, isPaused: true, pauseReason: 'overload' }
+    ]
+    assert.equal(deriveProfilingStatus(states, null), PROFILING_STATUS.OVERLOADED)
+
+    const idle = [
+      { enabled: true, isCapturing: true, isProfilerRunning: false, isPaused: true, pauseReason: 'threshold', lastELU: 0.99, eluThreshold: 0.4 }
+    ]
+    assert.equal(deriveProfilingStatus(idle, null), PROFILING_STATUS.IDLE)
+  })
+
+  test('a paused worker with ELU strictly above the threshold is overloaded', () => {
+    const states = [
+      { enabled: true, isCapturing: true, isProfilerRunning: false, isPaused: true, eluThreshold: 0.4, lastELU: 0.99 }
+    ]
+    assert.equal(deriveProfilingStatus(states, null), PROFILING_STATUS.OVERLOADED)
+    const justAbove = [
+      { enabled: true, isCapturing: true, isProfilerRunning: false, isPaused: true, eluThreshold: 0.4, lastELU: 0.41 }
+    ]
+    assert.equal(deriveProfilingStatus(justAbove, null), PROFILING_STATUS.OVERLOADED)
+  })
+
+  test('a paused worker with ELU at or below the threshold is idle', () => {
+    // The gate starts demand profiling only when the ELU exceeds the
+    // threshold: exactly at it, a paused profiler is idle, not overloaded
+    const atThreshold = [
+      { enabled: true, isCapturing: true, isProfilerRunning: false, isPaused: true, eluThreshold: 0.4, lastELU: 0.4 }
+    ]
+    assert.equal(deriveProfilingStatus(atThreshold, null), PROFILING_STATUS.IDLE)
+    const below = [
+      { enabled: true, isCapturing: true, isProfilerRunning: false, isPaused: true, eluThreshold: 0.4, lastELU: 0.05 }
+    ]
+    assert.equal(deriveProfilingStatus(below, null), PROFILING_STATUS.IDLE)
+  })
+
+  test('entries without ELU data default to idle (older watt-extra)', () => {
+    const states = [
+      { enabled: true, isCapturing: true, isProfilerRunning: false, isPaused: true, eluThreshold: 0.4 }
+    ]
+    assert.equal(deriveProfilingStatus(states, null), PROFILING_STATUS.IDLE)
+  })
+
+  test('a running profiler on any worker still wins over overload', () => {
+    const states = [
+      { enabled: true, isCapturing: true, isProfilerRunning: true },
+      { enabled: true, isCapturing: true, isProfilerRunning: false, isPaused: true, eluThreshold: 0.4, lastELU: 1 }
+    ]
+    assert.equal(deriveProfilingStatus(states, null), PROFILING_STATUS.ACTIVE)
+  })
+})
