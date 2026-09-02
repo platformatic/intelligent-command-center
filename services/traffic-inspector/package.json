@@ -1,5 +1,5 @@
 {
-  "version": "3.19.3",
+  "version": "3.19.4",
   "scripts": {
     "start": "platformatic start",
     "lint": "standard",
