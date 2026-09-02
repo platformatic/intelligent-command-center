@@ -7,6 +7,12 @@
   flex-basis: 1rem;
   box-sizing: border-box;
 }
+.settingsLayout {
+  @apply grow;
+}
 .settingsLeftContainer {
-  @apply min-w-[16rem];
+  @apply min-w-[16rem] self-stretch;
+}
+.version {
+  @apply opacity-70 mt-auto self-start;
 }

@@ -40,9 +40,24 @@ module.exports = async function (app) {
       // The chance that profiler is already enabled on older pod is higher
       // The control-plane instance identifies the replica as machineId
       // (pod in K8s, task in ECS)
-      const podIds = instance
+      let podIds = instance
         .sort((a, b) => a.createdAt - b.createdAt)
         .map(i => i.machineId)
+
+      // The live provider state is authoritative when available: the
+      // instances table can retain rows for dead pods and miss live ones
+      // whose registration was lost. Registrations only contribute the
+      // oldest-first ordering; the instances table is trusted alone only
+      // when the live state cannot be resolved.
+      const liveMachineIds = await app.getApplicationLiveMachineIds(applicationId)
+      if (liveMachineIds !== null) {
+        podIds = podIds.filter((machineId) => liveMachineIds.includes(machineId))
+        for (const machineId of liveMachineIds) {
+          if (!podIds.includes(machineId)) {
+            podIds.push(machineId)
+          }
+        }
+      }
 
       if (podIds.length === 0) {
         throw new Error('No instances found for application')
@@ -117,9 +132,19 @@ module.exports = async function (app) {
       const { enabled, types } = req.body
       app.log.info({ applicationId, podId, enabled, types }, 'toggling profiling on pod')
 
-      const instances = await app.getApplicationInstances(applicationId)
-      const instance = instances.find((i) => i.machineId === podId)
-      if (!instance) {
+      // The live provider state is authoritative when available: a stale
+      // registration must not make a dead pod addressable, and a lost
+      // registration must not make a live pod untouchable. The instances
+      // table is consulted only when the live state cannot be resolved.
+      const liveMachineIds = await app.getApplicationLiveMachineIds(applicationId)
+      let known
+      if (liveMachineIds !== null) {
+        known = liveMachineIds.includes(podId)
+      } else {
+        const instances = await app.getApplicationInstances(applicationId)
+        known = instances.some((i) => i.machineId === podId)
+      }
+      if (!known) {
         throw new errors.INSTANCE_NOT_FOUND(podId)
       }
 

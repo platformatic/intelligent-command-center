@@ -16,7 +16,7 @@ import { getFormattedTimeAndDate } from '~/utilities/dates'
 import { unitSingularCap, unitPluralCap } from '~/components/application/autoscaler/v2/unitLabel'
 import dayjs from 'dayjs'
 import callApi from '~/api/common'
-import { getProfilingStates, setPodProfiling, requestProfile } from '~/api/flamegraphs'
+import { getProfilingStates, getLivePods, setPodProfiling, requestProfile } from '~/api/flamegraphs'
 import {
   deriveProfilingStatus,
   groupProfilingStatesByPod,
@@ -101,16 +101,12 @@ export default function Flamegraphs () {
 
   async function refreshProfilingData () {
     try {
-      const query = new URLSearchParams({
-        'where.applicationId.eq': application.id,
-        'where.status.eq': 'running'
-      })
-      const [states, instances] = await Promise.all([
+      const [states, livePods] = await Promise.all([
         getProfilingStates(application.id),
-        callApi('control-plane', `/instances?${query.toString()}`, 'GET')
+        getLivePods(application.id)
       ])
       setProfilingStates(states)
-      setPods(Array.isArray(instances) ? instances : [])
+      setPods(livePods)
     } catch (error) {
       console.error(error)
     }

@@ -3,14 +3,20 @@ import { createHashRouter, useNavigate, useRouteError } from 'react-router-dom'
 import ErrorComponent from './components/errors/ErrorComponent'
 import PrivateRouteContainer from './layout/PrivateRouteContainer'
 import HomeContainer from './layout/HomeContainer'
-import AllApplications from './components/applications/all/AllApplications'
+import AllWatts from './components/applications/all/AllWatts'
 import RecommendationsHistory from './components/recommendations/RecommendationHistory'
 import Settings from './components/settings/Settings'
 import Profile from './components/profile/Profile'
-import { getApiDeploymentsHistory, getApiApplication, getApplicationsRaw, getApiPod } from './api'
+
+import { getApiDeploymentsHistory, getApiApplication, getApplicationsRaw, getApiPod, getKubernetesResources, enrichDeploymentsWithVersions } from './api'
+import { getPodSignals } from './api/autoscaler'
+import { getProfilingStates, getLivePods } from './api/flamegraphs'
+import callApi from './api/common'
+
 import DeploymentHistory from '~/components/application/deployment_history/DeploymentHistory'
+import VersionManager from '~/components/application/versions/VersionManager'
 import AppDetails from '~/components/application/detail/AppDetails'
-import ApplicationContainer from '~/layout/ApplicationContainer'
+import WattContainer from '~/layout/WattContainer'
 import AutoscalerPodDetailContainer from '~/layout/AutoscalerPodDetailContainer'
 
 // Import Root Pages
@@ -21,18 +27,25 @@ import Services from './components/application/services/Services'
 import ErrorPage from './pages/ErrorPage'
 
 // Import App Details Pages
+import WattWorkflows from './components/workflows/WattWorkflows'
 import ScheduledJobs from './components/scheduled-jobs/ScheduledJobs'
 import ScheduledJobDetail from './components/scheduled-jobs/ScheduledJobDetail'
 import Autoscaler from './components/application/autoscaler/Autoscaler'
+import AutoscalerV2 from './components/application/autoscaler/v2/AutoscalerV2'
 import ApplicationSettings from './components/application/settings/Settings'
 import NotFound from './pages/NotFound'
 import ServiceDetails from './components/application/services/ServiceDetails'
-import callApi from './api/common'
+import Flamegraphs, { PAGE_SIZE as FLAMEGRAPHS_PAGE_SIZE } from './components/application/flamegraphs/Flamegraphs'
 
 // Import Autoscaler Pod Detail Pages
 import PodOverview from './components/pods/detail/PodOverview'
 import PodServicesCharts from './components/pods/detail/PodServicesCharts'
+import FlamegraphDetail from './components/application/flamegraphs/FlamegraphDetail'
+import PodSignalsHistory from './components/application/autoscaler/PodSignalsHistory'
 
+// Import Flamegraph utils
+import { fetchProfile } from 'react-pprof'
+import { convertThreadsToArray } from './components/metrics/utils'
 export function getRouter () {
   // TODO: check if this is needed
   // import useErrorBoundary from 'use-error-boundary'
@@ -69,11 +82,11 @@ export function getRouter () {
   //       path={APPLICATION_DETAIL_SERVICE_DETAIL_PATH}
   //       element={
   //         <PrivateRouteContainer>
-  //           <ApplicationContainer>
+  //           <WattContainer>
   //             <ServiceDetails
   //               key={APPLICATION_DETAIL_SERVICE_DETAIL_PATH}
   //             />
-  //           </ApplicationContainer>
+  //           </WattContainer>
   //         </PrivateRouteContainer>
   //           }
   //     />
@@ -129,10 +142,9 @@ export function getRouter () {
       children: [
         {
           path: '/',
-          id: 'allApplications',
-          element: <AllApplications />
+          id: 'allWatts',
+          element: <AllWatts />
         },
-
         {
           id: 'recommendationsHistory',
           path: '/recommendations-history',
@@ -170,9 +182,10 @@ export function getRouter () {
               offset: page * LIMIT
             })
             const { totalCount, deployments } = response
-            const d = deployments.map(deployment => {
+            const enriched = await enrichDeploymentsWithVersions(deployments)
+            const d = enriched.map(deployment => {
               const application = applications.find(application => application.id === deployment.applicationId)
-              return { ...deployment, applicationName: application.name }
+              return { ...deployment, applicationName: application?.name ?? '' }
             })
             return { totalCount, deployments: d, applications }
           },
@@ -182,7 +195,7 @@ export function getRouter () {
     },
 
     {
-      path: '/applications/:applicationId',
+      path: '/watts/:applicationId',
       errorElement: <CustomError />,
       id: 'appRoot',
       loader: async ({ params }) => {
@@ -194,53 +207,73 @@ export function getRouter () {
       },
       element: (
         <PrivateRouteContainer>
-          <ApplicationContainer />
+          <WattContainer />
         </PrivateRouteContainer>
       ),
       children: [
         {
           path: '',
-          id: 'application/details',
+          id: 'watt/details',
           element: <AppDetails />
         },
         {
           path: 'deployment-history',
-          id: 'application/deploymentHistory',
+          id: 'watt/deploymentHistory',
           loader: async ({ request, params }) => {
             const url = new URL(request.url)
             const page = parseInt(url.searchParams.get('page') || '0')
             const LIMIT = 10
-            const response = await getApiDeploymentsHistory({
+            const { totalCount, deployments } = await getApiDeploymentsHistory({
               filterDeploymentsByApplicationId: params.applicationId,
               limit: LIMIT,
               offset: page * LIMIT
             })
-            const { totalCount, deployments } = response
-
-            return { totalCount, deployments }
+            const enrichedDeployments = await enrichDeploymentsWithVersions(deployments)
+            return { totalCount, deployments: enrichedDeployments }
           },
           element: <DeploymentHistory />
         },
         {
-          id: 'application/services',
-          path: 'services',
+          path: 'versions',
+          id: 'watt/versions',
+          element: <VersionManager />
+        },
+        {
+          id: 'watt/applications',
+          path: 'applications',
+          loader: async ({ params }) => {
+            const applicationThreads = await callApi('metrics', `apps/${params.applicationId}/threads`, 'GET')
+            return { applicationThreads }
+          },
           element: <Services />
         },
         {
-          id: 'application/services/detail',
+          id: 'watt/applications/detail',
           loader: async ({ params }) => {
-            return { serviceId: params.serviceId }
+            const applicationThreads = await callApi('metrics', `apps/${params.applicationId}/threads?serviceId=${params.serviceId}`, 'GET')
+            const output = {
+              serviceId: params.serviceId,
+              applicationId: params.applicationId
+            }
+            output.threads = convertThreadsToArray(applicationThreads, params.serviceId)
+
+            return output
           },
-          path: 'services/:serviceId',
+          path: 'applications/:serviceId',
           element: <ServiceDetails />
         },
         {
-          id: 'application/scheduled-jobs',
+          id: 'watt/workflows',
+          path: 'workflows',
+          element: <WattWorkflows />
+        },
+        {
+          id: 'watt/scheduled-jobs',
           path: 'scheduled-jobs',
           element: <ScheduledJobs />
         },
         {
-          id: 'application/scheduled-jobs-detail',
+          id: 'watt/scheduled-jobs-detail',
           loader: async ({ params }) => {
             const job = await callApi('cron', `jobs/${params.id}`, 'GET')
             return { jobName: job.name }
@@ -249,23 +282,133 @@ export function getRouter () {
           element: <ScheduledJobDetail />
         },
         {
-          id: 'application/autoscaler',
+          id: 'watt/autoscaler',
+          loader: async ({ params }) => {
+            const query = `where.applicationId.eq=${params.applicationId}`
+            const signals = await callApi('scaler', `scaleEvents?${query}`, 'GET')
+            const scaleConfigs = await callApi('scaler', `applicationScaleConfigs?${query}`, 'GET')
+
+            // get metrics
+            const memory = await callApi('metrics', `apps/${params.applicationId}/mem`, 'GET')
+            const rps = await callApi('metrics', `kubernetes/apps/${params.applicationId}/rps`, 'GET')
+
+            // get kubernetes resources
+            const kubernetesResources = await getKubernetesResources(params.applicationId)
+            return {
+              signals,
+              scaleConfigs,
+              applicationId: params.applicationId,
+              memory,
+              k8s: kubernetesResources,
+              rps
+            }
+          },
           path: 'autoscaler',
           element: <Autoscaler />
         },
         {
-          id: 'application/settings',
+          id: 'watt/autoscaler-v2',
+          path: 'autoscaler-v2',
+          element: <AutoscalerV2 />
+        },
+        {
+          id: 'watt/settings',
           loader: async ({ params }) => {
             const scaleConfig = await callApi('scaler', `applications/${params.applicationId}/scale-configs`, 'GET')
             return { scaleConfig }
           },
           path: 'settings',
           element: <ApplicationSettings />
+        },
+        {
+          id: 'watt/flamegraphs',
+          loader: async ({ params }) => {
+            const query = new URLSearchParams({
+              'where.applicationId.eq': params.applicationId
+            })
+            // Same page size as the paginator, so the first render matches
+            // what a refresh shows
+            const flamegraphsQuery = new URLSearchParams({
+              applicationId: params.applicationId,
+              limit: String(FLAMEGRAPHS_PAGE_SIZE),
+              offset: '0'
+            })
+            const [{ flamegraphs, total }, alerts] = await Promise.all([
+              callApi('scaler', `flamegraphs?${flamegraphsQuery.toString()}`, 'GET'),
+              callApi('scaler', `alerts?${query.toString()}`, 'GET')
+            ])
+
+            // Build a map of flamegraphId -> array of alertIds (one flamegraph can have multiple alerts)
+            const flamegraphToAlerts = {}
+            if (Array.isArray(alerts)) {
+              for (const alert of alerts) {
+                if (alert.flamegraphId) {
+                  if (!flamegraphToAlerts[alert.flamegraphId]) {
+                    flamegraphToAlerts[alert.flamegraphId] = []
+                  }
+                  flamegraphToAlerts[alert.flamegraphId].push(alert.id)
+                }
+              }
+            }
+
+            // Create flamegraph entries - duplicate flamegraphs for each related alert
+            const flamegraphsWithAlerts = []
+            if (Array.isArray(flamegraphs)) {
+              for (const fg of flamegraphs) {
+                const alertIds = flamegraphToAlerts[fg.id]
+                if (alertIds && alertIds.length > 0) {
+                  // Create one entry per alert
+                  for (const alertId of alertIds) {
+                    flamegraphsWithAlerts.push({ ...fg, alertId })
+                  }
+                } else {
+                  // No alerts - add without alertId
+                  flamegraphsWithAlerts.push({ ...fg, alertId: null })
+                }
+              }
+            }
+
+            const pods = await getLivePods(params.applicationId)
+
+            let profilingStates = { states: [], desired: [] }
+            try {
+              profilingStates = await getProfilingStates(params.applicationId)
+            } catch (error) {
+              // An ICC scaler without the profiling states API: the page
+              // still renders, the pods just show an unknown state
+              console.error(error)
+            }
+
+            return { flamegraphs: flamegraphsWithAlerts, total, pods, profilingStates }
+          },
+          path: 'flamegraphs',
+          element: <Flamegraphs />
+        },
+        {
+          id: 'watt/flamegraphs-detail',
+          loader: async ({ params }) => {
+            try {
+              const flamegraph = await callApi('scaler', `flamegraphs/${params.id}`, 'GET')
+              const profileUrl = `${import.meta.env.VITE_API_BASE_URL}/scaler/flamegraphs/${flamegraph.id}/download`
+              const profile = await fetchProfile(profileUrl)
+              return { flamegraph, profile }
+            } catch (error) {
+              console.error(error)
+              return {
+                flamegraph: {
+                  id: params.id,
+                  data: null
+                }
+              }
+            }
+          },
+          path: 'flamegraphs/:id',
+          element: <FlamegraphDetail />
         }
       ]
     },
     {
-      path: '/applications/:applicationId/autoscaler/:podId',
+      path: '/watts/:applicationId/autoscaler/:podId',
       id: 'autoscalerPodDetailRoot',
       loader: async ({ params }) => {
         const application = await getApiApplication(params.applicationId)
@@ -293,7 +436,15 @@ export function getRouter () {
           element: <PodOverview />
         },
         {
-          path: 'services',
+          path: 'signals-history',
+          id: 'autoscalerPodDetail/signalsHistory',
+          loader: async ({ params }) => {
+            return getPodSignals(params.applicationId, params.podId)
+          },
+          element: <PodSignalsHistory />
+        },
+        {
+          path: 'applications',
           loader: async ({ params }) => {
             const podMetrics = await getApiPod(params.applicationId, params.podId)
             return {
@@ -303,7 +454,7 @@ export function getRouter () {
               }
             }
           },
-          id: 'autoscalerPodDetail/services',
+          id: 'autoscalerPodDetail/applications',
           element: <PodServicesCharts />
         }
       ]

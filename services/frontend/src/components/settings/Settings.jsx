@@ -10,6 +10,7 @@ import Imports from './sync/Imports'
 import SystemJobs from './system-jobs/SystemJobs'
 import { Button, HorizontalSeparator } from '@platformatic/ui-components'
 import { callApiGetSyncConfig } from '~/api'
+import BuildInfo from '~/components/ui/BuildInfo'
 
 const Settings = React.forwardRef(({ _ }, ref) => {
   const [component, setComponent] = useState(<Users key='users' />)
@@ -90,7 +91,7 @@ const Settings = React.forwardRef(({ _ }, ref) => {
   return (
     <div className={styles.settingsContainer} ref={ref}>
       <div className={styles.settingsContent}>
-        <div className={`${commonStyles.largeFlexRow} ${commonStyles.itemsStart}`}>
+        <div className={`${commonStyles.largeFlexRow} ${commonStyles.itemsStart} ${styles.settingsLayout}`}>
           <div className={`${commonStyles.smallFlexBlock} ${commonStyles.itemsCenter} ${styles.settingsLeftContainer}`}>
             <div className={`${commonStyles.tinyFlexRow} ${commonStyles.fullWidth} ${commonStyles.itemsCenter}`}>
               <Icons.GearIcon color={WHITE} size={MEDIUM} />
@@ -98,6 +99,7 @@ const Settings = React.forwardRef(({ _ }, ref) => {
             </div>
             <HorizontalSeparator marginBottom={MARGIN_0} marginTop={MARGIN_0} color={WHITE} opacity={OPACITY_30} />
             {renderComponents()}
+            <BuildInfo className={styles.version} />
           </div>
           {component}
         </div>

@@ -489,6 +489,7 @@ test('request flamegraph successfully', async (t) => {
   const applicationId = randomUUID()
 
   server.getApplicationInstances = async () => [{ machineId: podId }]
+  server.getApplicationLiveMachineIds = async () => null
 
   const receivedCommands = []
   server.sendPodCommand = (podId, command, params) => {
@@ -964,6 +965,7 @@ test('POST /applications/:applicationId/pods/:podId/profiling sends the toggle c
   const podId = 'toggle-pod-1'
 
   server.getApplicationInstances = async () => [{ machineId: podId }]
+  server.getApplicationLiveMachineIds = async () => null
 
   const receivedCommands = []
   server.sendPodCommand = async (podId, command, params) => {
@@ -1038,6 +1040,7 @@ test('POST profiling toggle rejects a pod which does not belong to the applicati
   const applicationId = randomUUID()
 
   server.getApplicationInstances = async () => [{ machineId: 'other-pod' }]
+  server.getApplicationLiveMachineIds = async () => null
 
   let commandSent = false
   server.sendPodCommand = async () => {
@@ -1075,6 +1078,7 @@ test('POST profiling toggle surfaces a dispatch failure without saving the desir
   const podId = 'toggle-pod-fail'
 
   server.getApplicationInstances = async () => [{ machineId: podId }]
+  server.getApplicationLiveMachineIds = async () => null
   server.sendPodCommand = async () => {
     throw new Error('Failed to send "stop-profiling" command to pod')
   }
@@ -1151,6 +1155,7 @@ test('POST /flamegraphs/requests with podId targets exactly that pod without fal
     { machineId: 'pod-1', createdAt: 1 },
     { machineId: 'pod-2', createdAt: 2 }
   ]
+  server.getApplicationLiveMachineIds = async () => null
 
   const receivedCommands = []
   server.sendPodCommand = async (podId, command, params) => {
@@ -1189,6 +1194,7 @@ test('POST /flamegraphs/requests with an unknown podId is rejected', async (t) =
   const applicationId = randomUUID()
 
   server.getApplicationInstances = async () => [{ machineId: 'pod-1', createdAt: 1 }]
+  server.getApplicationLiveMachineIds = async () => null
 
   let commandSent = false
   server.sendPodCommand = async () => {
@@ -1218,4 +1224,239 @@ test('POST /flamegraphs/requests with an unknown podId is rejected', async (t) =
   const result = JSON.parse(response.body)
   assert.ok(result.message.includes('Instance not found'))
   assert.strictEqual(commandSent, false)
+})
+
+test('POST profiling toggle works for a live pod missing from the instances table', async (t) => {
+  await cleanValkeyData()
+
+  const server = await buildServer(t)
+  const applicationId = randomUUID()
+  const podId = 'live-only-pod'
+
+  // The registration was lost, but the provider state knows the pod
+  server.getApplicationInstances = async () => []
+  server.getApplicationLiveMachineIds = async () => [podId]
+
+  const receivedCommands = []
+  server.sendPodCommand = async (podId, command, params) => {
+    receivedCommands.push({ podId, command, params })
+  }
+  server.emitUpdate = async () => {}
+
+  t.after(async () => {
+    await server.close()
+    await cleanValkeyData()
+  })
+
+  const response = await server.inject({
+    method: 'POST',
+    url: `/applications/${applicationId}/pods/${podId}/profiling`,
+    headers: {
+      'content-type': 'application/json'
+    },
+    payload: { enabled: true }
+  })
+
+  assert.strictEqual(response.statusCode, 200)
+  assert.deepStrictEqual(receivedCommands, [{
+    podId,
+    command: 'start-profiling',
+    params: { types: ['cpu', 'heap'] }
+  }])
+
+  const desired = await server.getDesiredProfilingStates(applicationId)
+  assert.strictEqual(desired.length, 1)
+  assert.strictEqual(desired[0].podId, podId)
+  assert.strictEqual(desired[0].enabled, true)
+})
+
+test('POST /flamegraphs/requests reaches a live pod missing from the instances table', async (t) => {
+  await cleanValkeyData()
+
+  const server = await buildServer(t)
+  const applicationId = randomUUID()
+  const podId = 'live-only-pod'
+
+  server.getApplicationInstances = async () => []
+  server.getApplicationLiveMachineIds = async () => [podId]
+
+  const receivedCommands = []
+  server.sendPodCommand = async (podId, command, params) => {
+    receivedCommands.push({ podId, command, params })
+  }
+
+  t.after(async () => {
+    await server.close()
+    await cleanValkeyData()
+  })
+
+  // Targeted at the live-only pod
+  const targeted = await server.inject({
+    method: 'POST',
+    url: '/flamegraphs/requests',
+    headers: {
+      'content-type': 'application/json'
+    },
+    payload: {
+      applicationId,
+      podId,
+      serviceIds: ['service-1'],
+      type: 'cpu'
+    }
+  })
+
+  assert.strictEqual(targeted.statusCode, 200)
+  assert.deepStrictEqual(JSON.parse(targeted.body), { success: true })
+
+  // The untargeted loop also finds it
+  const untargeted = await server.inject({
+    method: 'POST',
+    url: '/flamegraphs/requests',
+    headers: {
+      'content-type': 'application/json'
+    },
+    payload: {
+      applicationId,
+      serviceIds: ['service-1'],
+      type: 'cpu'
+    }
+  })
+
+  assert.strictEqual(untargeted.statusCode, 200)
+  assert.strictEqual(receivedCommands.length, 2)
+  assert.ok(receivedCommands.every((c) => c.podId === podId))
+})
+
+test('live state is authoritative: a stale registered pod is rejected', async (t) => {
+  await cleanValkeyData()
+
+  const server = await buildServer(t)
+  const applicationId = randomUUID()
+
+  // stale-pod is registered as running but the live state does not know it
+  server.getApplicationInstances = async () => [
+    { machineId: 'stale-pod', createdAt: 1 },
+    { machineId: 'live-pod', createdAt: 2 }
+  ]
+  server.getApplicationLiveMachineIds = async () => ['live-pod']
+
+  let commandSent = false
+  server.sendPodCommand = async () => {
+    commandSent = true
+  }
+  server.emitUpdate = async () => {}
+
+  t.after(async () => {
+    await server.close()
+    await cleanValkeyData()
+  })
+
+  const toggle = await server.inject({
+    method: 'POST',
+    url: `/applications/${applicationId}/pods/stale-pod/profiling`,
+    headers: {
+      'content-type': 'application/json'
+    },
+    payload: { enabled: true }
+  })
+
+  assert.strictEqual(toggle.statusCode, 500)
+  assert.ok(JSON.parse(toggle.body).message.includes('Instance not found'))
+  assert.strictEqual(commandSent, false)
+
+  const targeted = await server.inject({
+    method: 'POST',
+    url: '/flamegraphs/requests',
+    headers: {
+      'content-type': 'application/json'
+    },
+    payload: {
+      applicationId,
+      podId: 'stale-pod',
+      serviceIds: ['service-1'],
+      type: 'cpu'
+    }
+  })
+
+  assert.strictEqual(targeted.statusCode, 500)
+  assert.ok(JSON.parse(targeted.body).message.includes('Instance not found'))
+  assert.strictEqual(commandSent, false)
+})
+
+test('untargeted collection never attempts stale registered pods', async (t) => {
+  await cleanValkeyData()
+
+  const server = await buildServer(t)
+  const applicationId = randomUUID()
+
+  server.getApplicationInstances = async () => [
+    { machineId: 'stale-pod', createdAt: 1 },
+    { machineId: 'live-pod', createdAt: 2 }
+  ]
+  server.getApplicationLiveMachineIds = async () => ['live-pod']
+
+  const receivedCommands = []
+  server.sendPodCommand = async (podId, command, params) => {
+    receivedCommands.push({ podId, command, params })
+    // Fail every dispatch so the loop would walk the whole candidate list
+    throw new Error('dispatch failed')
+  }
+
+  t.after(async () => {
+    await server.close()
+    await cleanValkeyData()
+  })
+
+  const response = await server.inject({
+    method: 'POST',
+    url: '/flamegraphs/requests',
+    headers: {
+      'content-type': 'application/json'
+    },
+    payload: {
+      applicationId,
+      serviceIds: ['service-1'],
+      type: 'cpu'
+    }
+  })
+
+  assert.strictEqual(response.statusCode, 200)
+  assert.deepStrictEqual(JSON.parse(response.body), { success: false })
+  assert.strictEqual(receivedCommands.length, 1)
+  assert.strictEqual(receivedCommands[0].podId, 'live-pod')
+})
+
+test('the instances table remains the fallback when live state is unavailable', async (t) => {
+  await cleanValkeyData()
+
+  const server = await buildServer(t)
+  const applicationId = randomUUID()
+  const podId = 'registered-pod'
+
+  server.getApplicationInstances = async () => [{ machineId: podId, createdAt: 1 }]
+  server.getApplicationLiveMachineIds = async () => null
+
+  const receivedCommands = []
+  server.sendPodCommand = async (podId, command, params) => {
+    receivedCommands.push({ podId, command, params })
+  }
+  server.emitUpdate = async () => {}
+
+  t.after(async () => {
+    await server.close()
+    await cleanValkeyData()
+  })
+
+  const toggle = await server.inject({
+    method: 'POST',
+    url: `/applications/${applicationId}/pods/${podId}/profiling`,
+    headers: {
+      'content-type': 'application/json'
+    },
+    payload: { enabled: false }
+  })
+
+  assert.strictEqual(toggle.statusCode, 200)
+  assert.strictEqual(receivedCommands.length, 1)
+  assert.strictEqual(receivedCommands[0].command, 'stop-profiling')
 })

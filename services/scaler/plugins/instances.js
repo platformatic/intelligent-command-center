@@ -32,6 +32,42 @@ module.exports = fp(async function (app) {
     return instances
   })
 
+  // Machine ids of the application's replicas that are running right now,
+  // resolved through machinist (provider-agnostic: pods on K8s, tasks on
+  // ECS). The instances table can miss a live pod whose registration was
+  // lost (e.g. during an ICC outage) and retain rows for dead ones, so
+  // per-pod actions must not rely on it alone. Returns null when the live
+  // state is unavailable, so callers can fall back to the instances table.
+  app.decorate('getApplicationLiveMachineIds', async (applicationId) => {
+    const url = `${controlPlaneUrl}/applications/${applicationId}/k8s/state`
+    try {
+      const { statusCode, body } = await request(url, {
+        method: 'GET',
+        headers: {
+          'content-type': 'application/json'
+        }
+      })
+
+      if (statusCode !== 200) {
+        await body.dump()
+        app.log.warn({ statusCode, url }, 'Failed to get live application state from control-plane')
+        return null
+      }
+
+      const { pods } = await body.json()
+      const machineIds = []
+      for (const pod of pods ?? []) {
+        if ((pod.status ?? '').toLowerCase() === 'running') {
+          machineIds.push(pod.id)
+        }
+      }
+      return machineIds
+    } catch (err) {
+      app.log.warn({ err, url }, 'Failed to get live application state from control-plane')
+      return null
+    }
+  })
+
   app.decorate('getInstanceByMachineId', async (podId, namespace) => {
     const url = `${controlPlaneUrl}/instances`
     const { statusCode, body } = await request(url, {
