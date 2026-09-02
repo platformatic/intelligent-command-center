@@ -323,50 +323,14 @@ export function getRouter () {
         {
           id: 'watt/flamegraphs',
           loader: async ({ params }) => {
-            const query = new URLSearchParams({
-              'where.applicationId.eq': params.applicationId
-            })
-            // Same page size as the paginator, so the first render matches
-            // what a refresh shows
+            // One entry per flamegraph; alertsCount comes from the API, so
+            // no alert list is needed. Same page size as the paginator.
             const flamegraphsQuery = new URLSearchParams({
               applicationId: params.applicationId,
               limit: String(FLAMEGRAPHS_PAGE_SIZE),
               offset: '0'
             })
-            const [{ flamegraphs, total }, alerts] = await Promise.all([
-              callApi('scaler', `flamegraphs?${flamegraphsQuery.toString()}`, 'GET'),
-              callApi('scaler', `alerts?${query.toString()}`, 'GET')
-            ])
-
-            // Build a map of flamegraphId -> array of alertIds (one flamegraph can have multiple alerts)
-            const flamegraphToAlerts = {}
-            if (Array.isArray(alerts)) {
-              for (const alert of alerts) {
-                if (alert.flamegraphId) {
-                  if (!flamegraphToAlerts[alert.flamegraphId]) {
-                    flamegraphToAlerts[alert.flamegraphId] = []
-                  }
-                  flamegraphToAlerts[alert.flamegraphId].push(alert.id)
-                }
-              }
-            }
-
-            // Create flamegraph entries - duplicate flamegraphs for each related alert
-            const flamegraphsWithAlerts = []
-            if (Array.isArray(flamegraphs)) {
-              for (const fg of flamegraphs) {
-                const alertIds = flamegraphToAlerts[fg.id]
-                if (alertIds && alertIds.length > 0) {
-                  // Create one entry per alert
-                  for (const alertId of alertIds) {
-                    flamegraphsWithAlerts.push({ ...fg, alertId })
-                  }
-                } else {
-                  // No alerts - add without alertId
-                  flamegraphsWithAlerts.push({ ...fg, alertId: null })
-                }
-              }
-            }
+            const { flamegraphs, total } = await callApi('scaler', `flamegraphs?${flamegraphsQuery.toString()}`, 'GET')
 
             const pods = await getLivePods(params.applicationId)
 
@@ -379,7 +343,7 @@ export function getRouter () {
               console.error(error)
             }
 
-            return { flamegraphs: flamegraphsWithAlerts, total, pods, profilingStates }
+            return { flamegraphs: flamegraphs ?? [], total, pods, profilingStates }
           },
           path: 'flamegraphs',
           element: <Flamegraphs />

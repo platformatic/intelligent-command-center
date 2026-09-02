@@ -119,12 +119,8 @@ export default function Flamegraphs () {
     }
   }, [currentFlamegraphs])
 
-  function getFlamegraphsForRow (row) {
-    const [date, alertId] = row.split('|')
+  function getFlamegraphsForRow (date) {
     return currentFlamegraphs.filter((flamegraph) => {
-      if (alertId) {
-        return flamegraph.alertId === alertId && dayjs(flamegraph.createdAt).format('YYYY-MM-DD HH:mm:ss') === date
-      }
       return dayjs(flamegraph.createdAt).format('YYYY-MM-DD HH:mm:ss') === date
     })
   }
@@ -135,16 +131,11 @@ export default function Flamegraphs () {
     }
     const tempRows = []
     currentFlamegraphs.forEach((fg) => {
+      // One row per capture second: the flamegraphs of one collection share
+      // their createdAt and expand together inside the row
       const fgDate = dayjs(fg.createdAt).format('YYYY-MM-DD HH:mm:ss')
-      if (fg.alertId) {
-        const id = `${fgDate}|${fg.alertId}`
-        if (!tempRows.includes(id)) {
-          tempRows.push(id)
-        }
-      } else {
-        if (!tempRows.includes(fgDate)) {
-          tempRows.push(fgDate)
-        }
+      if (!tempRows.includes(fgDate)) {
+        tempRows.push(fgDate)
       }
     })
     // order temprows by date, newest first
@@ -153,44 +144,13 @@ export default function Flamegraphs () {
   }, [currentFlamegraphs])
 
   async function refreshFlamegraphs () {
+    // One entry per flamegraph: the number of alerts a capture is attached
+    // to comes as alertsCount from the API, so the alert list is not needed
     const offset = currentPageRef.current * PAGE_SIZE
     const flamegraphsQuery = `applicationId=${application.id}&limit=${PAGE_SIZE}&offset=${offset}`
-    const alertsQuery = `where.applicationId.eq=${application.id}`
-    const [result, alerts] = await Promise.all([
-      callApi('scaler', `flamegraphs?${flamegraphsQuery}`, 'GET'),
-      callApi('scaler', `alerts?${alertsQuery}`, 'GET')
-    ])
+    const result = await callApi('scaler', `flamegraphs?${flamegraphsQuery}`, 'GET')
 
-    // Build a map of flamegraphId -> array of alertIds (one flamegraph can have multiple alerts)
-    const flamegraphToAlerts = {}
-    if (Array.isArray(alerts)) {
-      for (const alert of alerts) {
-        if (alert.flamegraphId) {
-          if (!flamegraphToAlerts[alert.flamegraphId]) {
-            flamegraphToAlerts[alert.flamegraphId] = []
-          }
-          flamegraphToAlerts[alert.flamegraphId].push(alert.id)
-        }
-      }
-    }
-
-    // Create flamegraph entries - duplicate flamegraphs for each related alert
-    const flamegraphsWithAlerts = []
-    const flamegraphsList = result?.flamegraphs ?? []
-    for (const fg of flamegraphsList) {
-      const alertIds = flamegraphToAlerts[fg.id]
-      if (alertIds && alertIds.length > 0) {
-        // Create one entry per alert
-        for (const alertId of alertIds) {
-          flamegraphsWithAlerts.push({ ...fg, alertId })
-        }
-      } else {
-        // No alerts - add without alertId
-        flamegraphsWithAlerts.push({ ...fg, alertId: null })
-      }
-    }
-
-    setCurrentFlamegraphs(flamegraphsWithAlerts)
+    setCurrentFlamegraphs(result?.flamegraphs ?? [])
     if (result?.total !== undefined) {
       setTotalFlamegraphs(result.total)
     }
@@ -310,17 +270,15 @@ export default function Flamegraphs () {
 
   const groupedProfilingStates = groupProfilingStatesByPod(profilingStates)
 
-  function renderRow (row) {
-    const [date, alertId] = row.split('|')
-    const flamegraphs = getFlamegraphsForRow(row)
+  function renderRow (date) {
+    const flamegraphs = getFlamegraphsForRow(date)
     return (
-      <div key={row} className={styles.flamegraphItem}>
+      <div key={date} className={styles.flamegraphItem}>
         <FlamegraphRow
-          key={row}
+          key={date}
           date={date}
           flamegraphs={flamegraphs}
           application={application}
-          alertId={alertId}
           scaleEventId={scaleEventId}
         />
       </div>
@@ -373,11 +331,14 @@ export default function Flamegraphs () {
   )
 }
 
-function FlamegraphRow ({ date, flamegraphs, application, alertId = null, scaleEventId = null }) {
+function FlamegraphRow ({ date, flamegraphs, application, scaleEventId = null }) {
   const [expanded, setExpanded] = useState(false)
   const navigate = useNavigate()
 
-  const rowIcon = alertId
+  // An alert-triggered capture carries the number of alerts it is attached
+  // to; a manual capture carries none
+  const alertsCount = flamegraphs.reduce((sum, fg) => sum + (Number(fg.alertsCount) || 0), 0)
+  const rowIcon = alertsCount > 0
     ? <Icons.GearAlertIcon color={WHITE} size={MEDIUM} />
     : <Icons.GearUserIcon color={WHITE} size={MEDIUM} />
 

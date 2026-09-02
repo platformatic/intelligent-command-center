@@ -1,5 +1,8 @@
 .container {
-  @apply border-solid border-r p-4 flex flex-col justify-between shrink-0 gap-y-6;
+  /* sticky + self-start pins the bar to the scroll viewport and keeps its
+     height at the visible area, so its bottom items (settings) stay at the
+     bottom instead of scrolling up with a tall page */
+  @apply border-solid border-r p-4 flex flex-col justify-between shrink-0 gap-y-6 sticky top-0 self-start h-full;
   box-sizing: border-box;
   max-width: 72px;
   min-width: 72px;
