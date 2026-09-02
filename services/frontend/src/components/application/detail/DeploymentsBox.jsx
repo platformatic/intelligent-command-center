@@ -9,7 +9,7 @@ import { BorderedBox, Button, LoadingSpinnerV2 } from '@platformatic/ui-componen
 import useICCStore from '~/useICCStore'
 import { getFormattedTimeAndDate } from '~/utilities/dates'
 import Icons from '@platformatic/ui-components/src/components/icons'
-import { getVersionRegistryByApplicationId } from '~/api'
+import { getVersionRegistryByApplicationId, getApiDeploymentsHistory } from '~/api'
 import { NavLink } from 'react-router-dom'
 import DeploymentStatusPill from './deployments/DeploymentStatusPill'
 import { truncateLabel } from '~/utilities/truncate'
@@ -40,8 +40,12 @@ function DeploymentsBox ({
   const [versions, setVersions] = useState(
     /** @type {Array<{ id?: string, status: string, versionLabel?: string, createdAt?: string | null, namespace?: string }>} */ ([])
   )
+  const [deployments, setDeployments] = useState(
+    /** @type {Array<{ id: string, status: string, imageId?: string, createdAt?: string | null }>} */ ([])
+  )
 
   const { lastMessage } = useSubscribeToUpdates('deployments')
+  const { lastMessage: applicationsMessage } = useSubscribeToUpdates('applications')
 
   useEffect(() => {
     if (lastMessage !== null) {
@@ -53,19 +57,46 @@ function DeploymentsBox ({
     }
   }, [lastMessage])
 
+  // Plain deployment creation (no skew protection) is announced on the
+  // applications topic, not the deployments one: without this the fallback
+  // list stays stale until a page reload
+  useEffect(() => {
+    if (applicationsMessage !== null) {
+      const message = JSON.parse(applicationsMessage.data)
+      if (message.type === 'deployment-created' &&
+          message.data?.applicationId === application.id) {
+        loadVersions()
+      }
+    }
+  }, [applicationsMessage])
+
   const loadVersions = useCallback(async () => {
     setInnerLoading(true)
     setShowNoResult(false)
     try {
       const versionList = await getVersionRegistryByApplicationId(application.id)
       setVersions(versionList)
-      setDisabledDeploymentHistory(versionList.length === 0)
-      if (!selectedVersion && versionList.length > 0) {
-        const active = versionList.find(v => v.status === 'active')
-        onVersionSelect?.(active ?? versionList[0])
+      if (versionList.length > 0) {
+        // Skew protection: the registry drives the box, one row per version
+        setDisabledDeploymentHistory(false)
+        if (!selectedVersion) {
+          const active = versionList.find(v => v.status === 'active')
+          onVersionSelect?.(active ?? versionList[0])
+        }
+      } else {
+        // No skew protection: no version is ever registered, but the
+        // application still has plain deployment records — show those
+        const { deployments: deploymentList } = await getApiDeploymentsHistory({
+          limit: 10,
+          offset: 0,
+          filterDeploymentsByApplicationId: application.id
+        })
+        setDeployments(deploymentList ?? [])
+        setDisabledDeploymentHistory((deploymentList ?? []).length === 0)
+        setShowNoResult((deploymentList ?? []).length === 0)
       }
     } catch (error) {
-      console.error(`Error on getVersionRegistryByApplicationId ${error}`)
+      console.error(`Error loading deployments ${error}`)
       setShowNoResult(true)
     } finally {
       setInnerLoading(false)
@@ -95,14 +126,19 @@ function DeploymentsBox ({
     }
 
     if (showNoResult) { return <NoDataAvailable iconName='NoDeploymentsIcon' title='There are no deployments yet' /> }
-    return versions.map((version) => (
-      <DeploymentItem
-        key={version.id}
-        version={version}
-        applicationId={application.id}
-        isSelected={selectedVersion?.id === version.id}
-        onSelect={() => onVersionSelect?.(version)}
-      />
+    if (versions.length > 0) {
+      return versions.map((version) => (
+        <DeploymentItem
+          key={version.id}
+          version={version}
+          applicationId={application.id}
+          isSelected={selectedVersion?.id === version.id}
+          onSelect={() => onVersionSelect?.(version)}
+        />
+      ))
+    }
+    return deployments.map((deployment) => (
+      <PlainDeploymentItem key={deployment.id} deployment={deployment} />
     ))
   }
 
@@ -145,6 +181,26 @@ function DeploymentsBox ({
 const selectedClassByStatus = {
   active: styles.selectedActive,
   draining: styles.selectedDraining
+}
+
+// Non-skew applications have no version registry rows: render the plain
+// control-plane deployment records instead. Read-only, no version selection
+// and no lifecycle actions, since without skew protection there is nothing
+// to route, drain or expire.
+function PlainDeploymentItem ({ deployment }) {
+  const imageId = deployment.imageId ?? deployment.image_id ?? '-'
+  return (
+    <div className={styles.deploymentItem}>
+      <div className={styles.deploymentItemHeader}>
+        <DeploymentStatusPill status={deployment.status} />
+      </div>
+
+      <div className={styles.deploymentDetailsRow}>
+        <DeploymentDetail label='Image' value={truncateLabel(imageId) ?? '-'} title={imageId} />
+        <DeploymentDetail label='Deployed on' value={getFormattedTimeAndDate(deployment?.createdAt ?? '-')} />
+      </div>
+    </div>
+  )
 }
 
 function DeploymentItem ({ version, applicationId, isSelected, onSelect }) {
