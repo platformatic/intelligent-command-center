@@ -1,8 +1,12 @@
 .container {
   /* sticky + self-start pins the bar to the scroll viewport and keeps its
      height at the visible area, so its bottom items (settings) stay at the
-     bottom instead of scrolling up with a tall page */
-  @apply border-solid border-r p-4 flex flex-col justify-between shrink-0 gap-y-6 sticky top-0 self-start h-full;
+     bottom instead of scrolling up with a tall page. sticky makes this a
+     stacking context, so raise it above regular page content (which tops
+     out at z-20) — otherwise the item tooltips, trapped in this context,
+     get painted over. Stays below the full-screen modal overlays (z-50+),
+     which must keep covering the sidebar. */
+  @apply border-solid border-r p-4 flex flex-col justify-between shrink-0 gap-y-6 sticky top-0 self-start h-full z-30;
   box-sizing: border-box;
   max-width: 72px;
   min-width: 72px;
