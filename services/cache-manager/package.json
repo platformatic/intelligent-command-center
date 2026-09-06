@@ -23,7 +23,7 @@
     "@orama/orama": "^3.0.1",
     "undici-cache-redis": "^1.0.0",
     "fastify-plugin": "^5.0.1",
-    "iovalkey": "^0.3.0",
+    "iovalkey": "^0.4.0",
     "msgpackr": "^1.11.2",
     "platformatic": "^3.54.0",
     "undici": "^7.1.0"

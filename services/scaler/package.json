@@ -29,7 +29,7 @@
     "@fastify/error": "^4.1.0",
     "@platformatic/db": "^3.54.0",
     "fastify-plugin": "^5.0.1",
-    "iovalkey": "^0.3.1",
+    "iovalkey": "^0.4.0",
     "luxon": "^3.7.2",
     "mqemitter-redis": "^7.1.0",
     "rrule": "^2.8.1",
