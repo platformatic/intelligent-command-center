@@ -1,5 +1,5 @@
 {
-  "version": "3.19.5",
+  "version": "3.19.6",
   "scripts": {
     "lint": "standard . | snazzy",
     "start": "platformatic start",

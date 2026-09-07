@@ -1,6 +1,6 @@
 {
   "name": "lazy-achiever",
-  "version": "3.19.5",
+  "version": "3.19.6",
   "scripts": {
     "start": "platformatic start",
     "lint": "standard . | snazzy",
