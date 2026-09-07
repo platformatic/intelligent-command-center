@@ -1,5 +1,35 @@
 const baseUrl = `${import.meta.env.VITE_API_BASE_URL}`
 
+// Like callApi (GET), but returns the row array together with the total row
+// count from the platformatic auto-entity X-Total-Count header (sent when the
+// request carries totalCount=true). Used for server-side pagination, where the
+// paginator needs the full count without fetching every row.
+export async function callApiPaginated (service, url) {
+  if (!url.startsWith('/')) {
+    url = `/${url}`
+  }
+  let urlToFetch = `${baseUrl}/${service}${url}`
+  if (service === 'main' || service === '') {
+    urlToFetch = `${baseUrl}${url}`
+  }
+  const response = await fetch(urlToFetch, { method: 'GET', credentials: 'include' })
+
+  const contentType = response.headers.get('content-type') ?? ''
+  const output = contentType.includes('application/json')
+    ? await response.json()
+    : await response.text()
+
+  if (response.status !== 200) {
+    const message = output?.message || output?.error || response.statusText
+    throw new Error(`Failed to call GET ${service}${url}: ${message}`)
+  }
+
+  const items = Array.isArray(output) ? output : []
+  const header = response.headers.get('x-total-count')
+  const total = header != null ? Number(header) : items.length
+  return { items, total }
+}
+
 export default async function callApi (service, url, method, body, headers) {
   if (!url.startsWith('/')) {
     url = `/${url}`

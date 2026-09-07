@@ -14,6 +14,16 @@ export default defineConfig({
   },
   plugins: [react()],
   resolve: {
+    // Some dependencies require('react') without declaring it as a dependency
+    // or peer dependency (react-use-websocket does). Under pnpm's strict
+    // layout react is therefore not linked next to them and there is no
+    // hoisted copy, so the dev server's esbuild pre-bundle fails with
+    // "Could not resolve react" and the frontend worker crash-loops.
+    // dedupe resolves them to the single copy in this package. Do not alias
+    // them to a directory instead: that bypasses the packages' exports map,
+    // so subpaths like react-dom/server resolve to the Node build and break
+    // in the browser.
+    dedupe: ['react', 'react-dom'],
     alias: {
       '~': resolve(__dirname, 'src')
     }

@@ -137,8 +137,8 @@ function DeploymentsBox ({
         />
       ))
     }
-    return deployments.map((deployment) => (
-      <PlainDeploymentItem key={deployment.id} deployment={deployment} />
+    return deployments.map((deployment, index) => (
+      <PlainDeploymentItem key={deployment.id} deployment={deployment} isLatest={index === 0} />
     ))
   }
 
@@ -187,12 +187,19 @@ const selectedClassByStatus = {
 // control-plane deployment records instead. Read-only, no version selection
 // and no lifecycle actions, since without skew protection there is nothing
 // to route, drain or expire.
-function PlainDeploymentItem ({ deployment }) {
+function PlainDeploymentItem ({ deployment, isLatest = false }) {
   const imageId = deployment.imageId ?? deployment.image_id ?? '-'
+  // Without skew protection a deployment never leaves the 'started' status
+  // (nothing demotes it), so only the newest is actually current. Show the
+  // rest as 'previous' instead of every row reading LATEST; a truthful
+  // terminal status (failed/stopped) is kept as-is.
+  const status = (isLatest || deployment.status !== 'started')
+    ? deployment.status
+    : 'previous'
   return (
     <div className={styles.deploymentItem}>
       <div className={styles.deploymentItemHeader}>
-        <DeploymentStatusPill status={deployment.status} />
+        <DeploymentStatusPill status={status} />
       </div>
 
       <div className={styles.deploymentDetailsRow}>

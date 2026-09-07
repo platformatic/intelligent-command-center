@@ -25,6 +25,8 @@ function getLabelForStatus (status) {
       return 'Starting'
     case 'stopped':
       return 'Stopped'
+    case 'previous':
+      return 'Previous'
     case 'failed':
       return 'Failed'
     default:
@@ -40,6 +42,7 @@ function getColorsForStatus (status) {
       return { bg: '#2a1f00', accent: '#ffb020' }
     case 'expired':
     case 'stopped':
+    case 'previous':
       return { bg: '#2a1f1f', accent: '#a0a0a0' }
     case 'failed':
       return { bg: '#2a0f0f', accent: '#ff6b6b' }

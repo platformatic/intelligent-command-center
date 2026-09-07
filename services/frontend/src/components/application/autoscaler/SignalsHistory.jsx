@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import Table from '../../common/Table'
 import { getFormattedTimeAndDate } from '../../../utilities/dates'
-import callApi from '../../../api/common'
+import callApi, { callApiPaginated } from '../../../api/common'
 import useICCStore from '../../../useICCStore'
 import { toPercentage } from '../../../utils'
 import { useNavigate } from 'react-router-dom'
@@ -16,36 +16,67 @@ export default function SignalsHistory ({ wattId, limit }) {
   const ROWS = 10
   const { config } = useICCStore()
   const [instances, setInstances] = useState([])
-  const [data, setData] = useState([])
   const [visibleData, setVisibleData] = useState([])
   const [page, setPage] = useState(0)
+  const [total, setTotal] = useState(0)
   const navigate = useNavigate()
+  const algorithmVersion = config['scaler-algorithm-version']
+
+  // The page number belongs to the previous data set: react-router can reuse
+  // this component when navigating between watts, so start over rather than
+  // requesting page N of a different application.
   useEffect(() => {
-    loadData()
-    loadInstances()
-  }, [])
+    setPage(0)
+  }, [wattId, algorithmVersion])
 
   useEffect(() => {
-    const visible = data.slice(page * ROWS, (page + 1) * ROWS)
-    setVisibleData(visible)
-  }, [page, data])
-
-  async function loadInstances () {
-    const instances = await callApi('control-plane', `/instances?where.applicationId.eq=${wattId}`, 'GET')
-    setInstances(instances)
-  }
-  async function loadData () {
-    const query = new URLSearchParams()
-    query.set('where.applicationId.eq', wattId)
-    query.set('orderby.createdAt', 'desc')
-    query.set('limit', limit)
-    let endpoint = '/alerts'
-    if (config['scaler-algorithm-version'] === 'v2') {
-      endpoint = '/signals'
+    let cancelled = false
+    async function loadInstances () {
+      const instances = await callApi('control-plane', `/instances?where.applicationId.eq=${wattId}`, 'GET')
+      if (!cancelled) {
+        setInstances(instances)
+      }
     }
-    const data = await callApi('scaler', `${endpoint}?${query.toString()}`, 'GET')
-    setData(data)
-  }
+    loadInstances()
+    return () => { cancelled = true }
+  }, [wattId])
+
+  // Server-side pagination: one request per page, newest first. The
+  // X-Total-Count header gives the full row count for the paginator, so the
+  // whole history is never loaded at once. The `limit` prop caps how far back
+  // one can page (the most recent `limit` rows), which also bounds the OFFSET
+  // depth. The cancelled flag drops a response whose request has been
+  // superseded, so a slow page cannot overwrite a newer one.
+  useEffect(() => {
+    let cancelled = false
+    async function loadData () {
+      const offset = page * ROWS
+      // The last page is partial when `limit` does not divide by ROWS: asking
+      // for a full page there would return rows beyond the configured cap.
+      const pageSize = limit ? Math.min(ROWS, limit - offset) : ROWS
+      if (pageSize <= 0) {
+        setVisibleData([])
+        return
+      }
+
+      const query = new URLSearchParams()
+      query.set('where.applicationId.eq', wattId)
+      query.set('orderby.createdAt', 'desc')
+      query.set('totalCount', 'true')
+      query.set('limit', pageSize)
+      query.set('offset', offset)
+      const endpoint = algorithmVersion === 'v2' ? '/signals' : '/alerts'
+
+      const { items, total: serverTotal } = await callApiPaginated('scaler', `${endpoint}?${query.toString()}`)
+      if (cancelled) {
+        return
+      }
+      setVisibleData(items)
+      setTotal(limit ? Math.min(serverTotal, limit) : serverTotal)
+    }
+    loadData()
+    return () => { cancelled = true }
+  }, [page, wattId, limit, algorithmVersion])
   const columns = [
     {
       label: 'Timestamp',
@@ -76,7 +107,7 @@ export default function SignalsHistory ({ wattId, limit }) {
       }
     }
   ]
-  if (config['scaler-algorithm-version'] === 'v2') {
+  if (algorithmVersion === 'v2') {
     columns.push({
       label: 'Signal Type',
       key: 'type',
@@ -143,9 +174,9 @@ export default function SignalsHistory ({ wattId, limit }) {
   return (
     <div className={styles.signalsHistoryContainer}>
       <Table data={visibleData} columns={columns} />
-      {data.length > ROWS && (
+      {total > ROWS && (
         <Paginator
-          pagesNumber={Math.ceil(data.length / ROWS)}
+          pagesNumber={Math.ceil(total / ROWS)}
           onClickPage={(page) => {
             setPage(page)
           }}
