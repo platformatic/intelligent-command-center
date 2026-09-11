@@ -1460,3 +1460,67 @@ test('the instances table remains the fallback when live state is unavailable', 
   assert.strictEqual(receivedCommands.length, 1)
   assert.strictEqual(receivedCommands[0].command, 'stop-profiling')
 })
+
+test('GET /flamegraphs/:id/download returns the profile as an attachment', async (t) => {
+  await cleanValkeyData()
+
+  const server = await buildServer(t)
+  const podId = 'test-pod-id'
+  const serviceId = 'test-service-id'
+  const applicationId = randomUUID()
+  const flamegraphData = Buffer.from([0x0a, 0x00, 0xff, 0x10])
+
+  server.getInstanceByMachineId = async () => ({ applicationId })
+  server.emitUpdate = async () => {}
+
+  t.after(async () => {
+    await server.close()
+    await cleanValkeyData()
+  })
+
+  const saved = await server.inject({
+    method: 'POST',
+    url: `/pods/${podId}/services/${serviceId}/flamegraph`,
+    query: { profileType: 'heap' },
+    headers: {
+      'content-type': 'application/octet-stream',
+      ...generateMachineHeaders(podId)
+    },
+    payload: flamegraphData
+  })
+  assert.strictEqual(saved.statusCode, 200)
+  const { id, createdAt } = JSON.parse(saved.body)
+
+  const response = await server.inject({
+    method: 'GET',
+    url: `/flamegraphs/${id}/download`
+  })
+
+  assert.strictEqual(response.statusCode, 200)
+  assert.strictEqual(response.headers['content-type'], 'application/octet-stream')
+  const timestamp = new Date(createdAt).toISOString().replace(/[:.]/g, '-')
+  assert.strictEqual(
+    response.headers['content-disposition'],
+    `attachment; filename="flamegraph-${serviceId}-heap-${timestamp}.pb"`
+  )
+  assert.deepStrictEqual(response.rawPayload, flamegraphData)
+})
+
+test('GET /flamegraphs/:id/download returns 404 for an unknown flamegraph', async (t) => {
+  await cleanValkeyData()
+
+  const server = await buildServer(t)
+
+  t.after(async () => {
+    await server.close()
+    await cleanValkeyData()
+  })
+
+  const response = await server.inject({
+    method: 'GET',
+    url: `/flamegraphs/${randomUUID()}/download`
+  })
+
+  assert.strictEqual(response.statusCode, 404)
+  assert.ok(JSON.parse(response.body).message.includes('Flamegraph not found'))
+})

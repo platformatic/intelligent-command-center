@@ -11,3 +11,7 @@
 .serviceName {
   @apply text-white/70;
 }
+
+.headerActions {
+  @apply ml-auto;
+}

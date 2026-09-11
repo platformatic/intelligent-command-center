@@ -40,6 +40,10 @@
   @apply flex items-center gap-2 text-[13px] cursor-pointer;
 }
 
+.flamegraphActions {
+  @apply flex items-center gap-6;
+}
+
 .expandedContent > div {
   @apply flex flex-col gap-2;
 }

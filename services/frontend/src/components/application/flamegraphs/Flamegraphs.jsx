@@ -16,7 +16,7 @@ import { getFormattedTimeAndDate } from '~/utilities/dates'
 import { unitSingularCap, unitPluralCap } from '~/components/application/autoscaler/v2/unitLabel'
 import dayjs from 'dayjs'
 import callApi from '~/api/common'
-import { getProfilingStates, getLivePods, setPodProfiling, requestProfile } from '~/api/flamegraphs'
+import { getProfilingStates, getLivePods, setPodProfiling, requestProfile, downloadFlamegraph } from '~/api/flamegraphs'
 import {
   deriveProfilingStatus,
   groupProfilingStatesByPod,
@@ -331,6 +331,15 @@ export default function Flamegraphs () {
   )
 }
 
+async function downloadProfile (flamegraphId) {
+  try {
+    await downloadFlamegraph(flamegraphId)
+  } catch (error) {
+    console.error(error)
+    window.alert('Could not download the flamegraph')
+  }
+}
+
 function FlamegraphRow ({ date, flamegraphs, application, scaleEventId = null }) {
   const [expanded, setExpanded] = useState(false)
   const navigate = useNavigate()
@@ -382,19 +391,27 @@ function FlamegraphRow ({ date, flamegraphs, application, scaleEventId = null })
                     <div className={styles.value}>{fg.type || 'cpu'}</div>
                   </div>
                 </div>
-                <div
-                  className={styles.flamegraphLink} onClick={(e) => {
-                    e.stopPropagation()
-                    const newPath = generatePath('/watts/:applicationId/flamegraphs/:flamegraphId', {
-                      applicationId: application.id,
-                      flamegraphId: fg.id
-                    })
-                    navigate(newPath)
-                  }}
-                >
-                  View Flamegraph <Icons.InternalLinkIcon
-                    color={WHITE} size={SMALL}
-                                  />
+                <div className={styles.flamegraphActions}>
+                  <div
+                    className={styles.flamegraphLink} onClick={(e) => {
+                      e.stopPropagation()
+                      downloadProfile(fg.id)
+                    }}
+                  >
+                    Download <Icons.DownloadIcon color={WHITE} size={SMALL} />
+                  </div>
+                  <div
+                    className={styles.flamegraphLink} onClick={(e) => {
+                      e.stopPropagation()
+                      const newPath = generatePath('/watts/:applicationId/flamegraphs/:flamegraphId', {
+                        applicationId: application.id,
+                        flamegraphId: fg.id
+                      })
+                      navigate(newPath)
+                    }}
+                  >
+                    View Flamegraph <Icons.InternalLinkIcon color={WHITE} size={SMALL} />
+                  </div>
                 </div>
               </div>
 

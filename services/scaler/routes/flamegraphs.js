@@ -336,19 +336,33 @@ module.exports = async function (app) {
     }
   })
 
-  app.get('/flamegraphs/:id/download', async (req) => {
-    const { id } = req.params
-    try {
-      const flamegraph = await app.platformatic.entities.flamegraph.find({
+  app.get('/flamegraphs/:id/download', {
+    schema: {
+      params: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', format: 'uuid' }
+        },
+        required: ['id']
+      }
+    },
+    handler: async (req, reply) => {
+      const { id } = req.params
+      const flamegraphs = await app.platformatic.entities.flamegraph.find({
         where: { id: { eq: id } },
-        fields: ['id', 'flamegraph']
+        fields: ['id', 'serviceId', 'profileType', 'createdAt', 'flamegraph']
       })
-      console.log('flamegraph', flamegraph, '#####################')
-      // return binary data as a buffer
-      return Buffer.from(flamegraph[0].flamegraph)
-    } catch (err) {
-      app.log.error({ err }, 'Failed to decode flamegraph')
-      return { error: 'Failed to decode flamegraph:' + err.message }
+      if (flamegraphs.length === 0) {
+        throw new errors.FLAMEGRAPH_NOT_FOUND(id)
+      }
+
+      const { serviceId, profileType, createdAt, flamegraph } = flamegraphs[0]
+      const timestamp = new Date(createdAt).toISOString().replace(/[:.]/g, '-')
+      const filename = `flamegraph-${serviceId}-${profileType ?? 'cpu'}-${timestamp}.pb`.replace(/[^\w.-]/g, '_')
+
+      reply.header('content-type', 'application/octet-stream')
+      reply.header('content-disposition', `attachment; filename="${filename}"`)
+      return Buffer.from(flamegraph)
     }
   })
 

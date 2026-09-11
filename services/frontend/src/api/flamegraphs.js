@@ -51,3 +51,24 @@ export async function requestProfile (applicationId, serviceIds, type, podId = n
   }
   return callApi('scaler', '/flamegraphs/requests', 'POST', body)
 }
+
+// Saves the raw pprof profile of one flamegraph as a file. The name comes
+// from the scaler's content-disposition header when it is readable.
+export async function downloadFlamegraph (flamegraphId) {
+  const url = `${import.meta.env.VITE_API_BASE_URL}/scaler/flamegraphs/${flamegraphId}/download`
+  const response = await fetch(url, { credentials: 'include' })
+  if (!response.ok) {
+    throw new Error(`Failed to download flamegraph ${flamegraphId}: ${response.status} ${response.statusText}`)
+  }
+  const disposition = response.headers.get('content-disposition') ?? ''
+  const filename = disposition.match(/filename="([^"]+)"/)?.[1] ?? `flamegraph-${flamegraphId}.pb`
+
+  const href = window.URL.createObjectURL(await response.blob())
+  const link = document.createElement('a')
+  link.href = href
+  link.setAttribute('download', filename)
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.URL.revokeObjectURL(href)
+}
