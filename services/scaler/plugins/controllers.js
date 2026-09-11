@@ -3,7 +3,9 @@
 'use strict'
 
 const fp = require('fastify-plugin')
+const { request } = require('undici')
 const errors = require('../lib/errors')
+const { findActiveController } = require('../lib/active-controller')
 
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = fp(async function (app) {
@@ -21,6 +23,35 @@ module.exports = fp(async function (app) {
       where: { applicationId: { eq: applicationId } },
       orderBy: [{ field: 'createdAt', direction: 'desc' }]
     })
+  })
+
+  // The dashboard must keep showing the serving version while a newer skew
+  // version is pending activation. The normal application-controller lookup
+  // intentionally returns the newest controller and remains the right choice
+  // for paths which explicitly operate on the latest deployment.
+  app.decorate('getActiveApplicationController', async (applicationId) => {
+    const controllers = await app.getApplicationControllers(applicationId)
+    if (controllers.length < 2) return controllers[0] ?? null
+
+    const url = `${app.env.PLT_CONTROL_PLANE_URL.replace(/\/+$/, '')}/applications/${applicationId}/versions`
+    try {
+      const { statusCode, body } = await request(url, { method: 'GET' })
+      if (statusCode !== 200) {
+        await body.dump()
+        app.log.warn({ applicationId, statusCode }, 'Failed to get application versions for autoscaler dashboard')
+        return controllers[0]
+      }
+
+      const { versions } = await body.json()
+      const controller = findActiveController(controllers, versions)
+      if (controller) return controller
+
+      app.log.warn({ applicationId }, 'No active version controller found for autoscaler dashboard')
+    } catch (err) {
+      app.log.warn({ err, applicationId }, 'Failed to get application versions for autoscaler dashboard')
+    }
+
+    return controllers[0]
   })
 
   app.decorate('getAllControllers', async () => {

@@ -90,3 +90,70 @@ test('ECS versioned Node.js requests filter on the Watt-Extra deployment version
   assert.equal(queries.some(query => query.includes('kube_pod_labels')), false)
   assert.equal(queries.every(query => query.includes('deploymentVersion="dpl_version"')), true)
 })
+
+test('entrypoint lookup skips a pending-apply deployment that has no application state yet', async () => {
+  const { getEntrypoint } = require('../lib/control-plane')
+  const stateLookups = []
+  const controlPlane = {
+    // Newest first: the version being deployed has no state yet, the active one has
+    getDeployments: async () => [
+      { id: 'dpl-new', applicationStateId: null },
+      { id: 'dpl-active', applicationStateId: 'state-active' }
+    ],
+    getApplicationStateById: async ({ id }) => {
+      stateLookups.push(id)
+      return { state: { services: [{ id: 'composer', entrypoint: true }, { id: 'next' }] } }
+    }
+  }
+  const logger = { info () {}, warn () {}, error () {} }
+
+  const entrypoint = await getEntrypoint(controlPlane, 'app-id', logger)
+
+  assert.equal(entrypoint, 'composer')
+  assert.deepEqual(stateLookups, ['state-active'])
+})
+
+test('entrypoint lookup continues past a full page of pending deployments', async () => {
+  const { getEntrypoint } = require('../lib/control-plane')
+  const requests = []
+  const pendingDeployments = Array.from({ length: 5 }, (_, index) => ({
+    id: `dpl-pending-${index}`,
+    applicationStateId: null
+  }))
+  const controlPlane = {
+    getDeployments: async (request) => {
+      requests.push(request)
+      return request.offset === 0
+        ? pendingDeployments
+        : [{ id: 'dpl-active', applicationStateId: 'state-active' }]
+    },
+    getApplicationStateById: async () => ({
+      state: { services: [{ id: 'composer', entrypoint: true }] }
+    })
+  }
+  const logger = { info () {}, warn () {}, error () {} }
+
+  const entrypoint = await getEntrypoint(controlPlane, 'app-id', logger)
+
+  assert.equal(entrypoint, 'composer')
+  assert.deepEqual(requests.map(request => request.offset), [0, 5])
+})
+
+test('entrypoint lookup fails cleanly when no deployment has a state, without querying a null id', async () => {
+  const { getEntrypoint } = require('../lib/control-plane')
+  const stateLookups = []
+  const controlPlane = {
+    getDeployments: async () => [{ id: 'dpl-new', applicationStateId: null }],
+    getApplicationStateById: async ({ id }) => {
+      stateLookups.push(id)
+      return null
+    }
+  }
+  const logger = { info () {}, warn () {}, error () {} }
+
+  await assert.rejects(
+    () => getEntrypoint(controlPlane, 'app-id', logger),
+    /No application state found for application app-id/
+  )
+  assert.deepEqual(stateLookups, [])
+})

@@ -86,7 +86,7 @@ module.exports = async function (app) {
       }
     },
     handler: async (req, reply) => {
-      const controller = await app.getApplicationController(req.params.appId)
+      const controller = await app.getActiveApplicationController(req.params.appId)
       if (!controller) {
         throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(req.params.appId)
       }
@@ -149,7 +149,7 @@ module.exports = async function (app) {
       }
     },
     handler: async (req) => {
-      const controller = await app.getApplicationController(req.params.appId)
+      const controller = await app.getActiveApplicationController(req.params.appId)
       if (!controller) {
         throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(req.params.appId)
       }
@@ -206,7 +206,7 @@ module.exports = async function (app) {
       }
     },
     handler: async (req, reply) => {
-      const controller = await app.getApplicationController(req.params.appId)
+      const controller = await app.getActiveApplicationController(req.params.appId)
       if (!controller) {
         throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(req.params.appId)
       }
@@ -290,7 +290,7 @@ module.exports = async function (app) {
       }
     },
     handler: async (req, reply) => {
-      const controller = await app.getApplicationController(req.params.appId)
+      const controller = await app.getActiveApplicationController(req.params.appId)
       if (!controller) {
         throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(req.params.appId)
       }
@@ -337,7 +337,7 @@ module.exports = async function (app) {
       }
     },
     handler: async (req, reply) => {
-      const controller = await app.getApplicationController(req.params.appId)
+      const controller = await app.getActiveApplicationController(req.params.appId)
       if (!controller) {
         throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(req.params.appId)
       }
@@ -391,7 +391,7 @@ module.exports = async function (app) {
       }
     },
     handler: async (req) => {
-      const controller = await app.getApplicationController(req.params.appId)
+      const controller = await app.getActiveApplicationController(req.params.appId)
       if (!controller) {
         throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(req.params.appId)
       }

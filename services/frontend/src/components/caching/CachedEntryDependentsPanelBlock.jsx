@@ -1,10 +1,22 @@
-import React from 'react'
+import React, { useState } from 'react'
 import styles from './CachedEntryDependentsPanelBlock.module.css'
 import OriginLine from './OriginLine'
 export default function CachedEntryDependentsPanelBlock ({
   dependents = []
 }) {
+  // The origin rows are collapsible like the main list, but this block does
+  // not share that list's state: keep which origins are open here, or the
+  // arrow on each row is drawn and does nothing.
+  const [expandedOrigins, setExpandedOrigins] = useState([])
   const httpCacheEntries = {}
+
+  function toggleOrigin (origin) {
+    setExpandedOrigins((current) => (
+      current.includes(origin)
+        ? current.filter((item) => item !== origin)
+        : [...current, origin]
+    ))
+  }
 
   dependents.forEach((entry) => {
     const newValue = { ...entry }
@@ -32,6 +44,8 @@ export default function CachedEntryDependentsPanelBlock ({
                 entries={httpCacheEntries[origin]}
                 showCheckbox={false}
                 showDetailIcon={false}
+                expanded={expandedOrigins.includes(origin)}
+                onToggleExpand={() => toggleOrigin(origin)}
                                                              />)}
             </div>
           </div>

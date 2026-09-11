@@ -2,6 +2,7 @@
 
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
+const fastify = require('fastify')
 const { buildServer, startMachinist } = require('../helper')
 
 test('updateControllerReplicas should create scale events', async (t) => {
@@ -164,6 +165,55 @@ test('getApplicationControllers should return empty array when no controllers ex
 
   const controllers = await server.getApplicationControllers('123e4567-e89b-12d3-a456-426614174999')
   assert.strictEqual(controllers.length, 0)
+})
+
+test('getActiveApplicationController selects the active version during pending apply', async (t) => {
+  const applicationId = '123e4567-e89b-12d3-a456-426614174000'
+  const activeDeploymentId = '123e4567-e89b-12d3-a456-426614174001'
+  const pendingDeploymentId = '123e4567-e89b-12d3-a456-426614174002'
+  const controlPlane = fastify()
+  controlPlane.get(`/applications/${applicationId}/versions`, async () => ({
+    versions: [
+      { deploymentId: activeDeploymentId, status: 'active' },
+      { deploymentId: pendingDeploymentId, status: 'pending-apply' }
+    ]
+  }))
+  await controlPlane.listen({ port: 0 })
+  t.after(async () => {
+    await controlPlane.close()
+  })
+
+  const address = controlPlane.server.address()
+  const server = await buildServer(t, {
+    PLT_CONTROL_PLANE_URL: `http://127.0.0.1:${address.port}`
+  })
+  t.after(async () => {
+    await server.close()
+  })
+
+  await server.platformatic.entities.controller.save({
+    input: {
+      applicationId,
+      deploymentId: activeDeploymentId,
+      controllerId: 'controller-active',
+      namespace: 'test-namespace',
+      providerMetadata: { kind: 'Deployment', apiVersion: 'apps/v1' },
+      replicas: 1
+    }
+  })
+  await server.platformatic.entities.controller.save({
+    input: {
+      applicationId,
+      deploymentId: pendingDeploymentId,
+      controllerId: 'controller-pending',
+      namespace: 'test-namespace',
+      providerMetadata: { kind: 'Deployment', apiVersion: 'apps/v1' },
+      replicas: 1
+    }
+  })
+
+  const controller = await server.getActiveApplicationController(applicationId)
+  assert.strictEqual(controller.controllerId, 'controller-active')
 })
 
 test('updateControllerReplicas should use provided controller instead of looking up', async (t) => {

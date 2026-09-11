@@ -1,12 +1,31 @@
 'use strict'
 
+// The newest deployment is not always usable: a version that is still
+// pending-apply (registered, task not yet reporting) has no application state
+// yet, so its applicationStateId is null and the state lookup would fail with
+// a 500 for the whole transition window. Page backwards until finding the
+// newest deployment that has a state; fall back to the newest one when none has.
+const DEPLOYMENTS_PAGE_SIZE = 5
+
 async function getDeployment (controlPlane, appId, logger) {
-  const deployments = await controlPlane.getDeployments({
-    'where.applicationId.eq': appId,
-    'orderby.createdAt': 'desc',
-    limit: 1
-  })
-  const deployment = deployments[0]
+  let offset = 0
+  let newestDeployment
+  let deployment
+
+  do {
+    const deployments = await controlPlane.getDeployments({
+      'where.applicationId.eq': appId,
+      'orderby.createdAt': 'desc',
+      limit: DEPLOYMENTS_PAGE_SIZE,
+      offset
+    })
+    newestDeployment ??= deployments[0]
+    deployment = deployments.find((d) => d.applicationStateId)
+    if (deployment || deployments.length < DEPLOYMENTS_PAGE_SIZE) break
+    offset += DEPLOYMENTS_PAGE_SIZE
+  } while (!deployment)
+
+  deployment ??= newestDeployment
   logger.info({ appId, deployment }, 'Deployment found')
 
   return deployment
@@ -19,6 +38,10 @@ const getEntrypoint = async (controlPlane, appId, logger) => {
     throw new Error(`No deployment found for application ${appId}`)
   }
   const { applicationStateId } = deployment
+  if (!applicationStateId) {
+    logger.warn({ appId, deploymentId: deployment.id }, 'Deployment has no application state yet')
+    throw new Error(`No application state found for application ${appId}`)
+  }
   const applicationState = await controlPlane.getApplicationStateById({ id: applicationStateId })
   if (!applicationState) {
     logger.error({ appId }, 'No application state found')

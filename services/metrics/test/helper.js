@@ -461,7 +461,10 @@ const getControlPlane = (machineId) => {
     getDeployments: async () => {
       return [
         {
-          machineId
+          machineId,
+          // A deployment whose task has reported: the entrypoint lookup skips
+          // deployments without an application state (pending-apply versions)
+          applicationStateId: 'test-application-state-id'
         }
       ]
     },

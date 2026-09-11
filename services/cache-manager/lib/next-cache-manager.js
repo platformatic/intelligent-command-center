@@ -58,7 +58,8 @@ class NextCacheManager extends EventEmitter {
         const promise = this.#redis.get(nextCacheKey)
           .then((entry) => {
             if (!entry) return
-            callback(this.#convertToCacheEntry(nextCacheKey, entry))
+            const cacheEntry = this.#convertToCacheEntry(nextCacheKey, entry)
+            if (cacheEntry) callback(cacheEntry)
           })
 
         promises[i] = promise
@@ -109,6 +110,7 @@ class NextCacheManager extends EventEmitter {
           if (!entry) return
 
           const cacheEntry = this.#convertToCacheEntry(key, entry)
+          if (!cacheEntry) return
           this.emit('add-entry', { ...cacheEntry, keyPrefix })
           return
         }
@@ -198,9 +200,18 @@ class NextCacheManager extends EventEmitter {
     const abortListener = () => { stream.close() }
     this.#abortController.signal.addEventListener('abort', abortListener)
 
+    // A batch that fails before the stream ends would reject a promise nobody
+    // is awaiting yet, and an unhandled rejection takes the whole worker down.
+    // Record the first failure and report it once the scan is over.
+    let firstError = null
     return new Promise((resolve, reject) => {
-      stream.on('data', (keys) => promises.push(callback(keys)))
-      stream.on('end', () => Promise.all(promises).then(() => resolve(), reject))
+      stream.on('data', (keys) => {
+        promises.push(callback(keys).catch((err) => { firstError ??= err }))
+      })
+      stream.on('end', () => Promise.all(promises).then(() => {
+        if (firstError) reject(firstError)
+        else resolve()
+      }))
 
       stream.on('error', reject)
       stream.on('close', () => {
@@ -221,7 +232,10 @@ class NextCacheManager extends EventEmitter {
       return this.#convertPageToCacheEntry({ key, entry: parsedEntry })
     }
 
-    throw errors.InvalidCacheKind(kind)
+    // Next also caches route handlers (APP_ROUTE), redirects and images. They
+    // are not shown, and one unknown kind must not stop the listing or the
+    // event stream for every other entry.
+    return null
   }
 
   #convertFetchToCacheEntry (fetchEntry) {
