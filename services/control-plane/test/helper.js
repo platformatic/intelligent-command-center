@@ -503,6 +503,13 @@ async function startMachinist (t, opts = {}) {
     return opts.applyHTTPRoute?.(namespace, req.body) ?? req.body
   })
 
+  // The ECS counterpart of applyHTTPRoute: the provider renders the neutral
+  // route plan itself.
+  machinist.put(`${p}/gateway/routeplans/:namespace`, async (req) => {
+    const namespace = req.params.namespace
+    return opts.applyRoutePlan?.(namespace, req.body) ?? {}
+  })
+
   machinist.delete(`${p}/gateway/httproutes/:namespace/:name`, async (req) => {
     const { namespace, name } = req.params
     return opts.deleteHTTPRoute?.(namespace, name) ?? {}

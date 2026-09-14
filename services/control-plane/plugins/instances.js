@@ -41,6 +41,25 @@ async function resolveMachineVersion (machine, refetch, logger) {
   return deriveVersion(ref)
 }
 
+// The version a pod without a plt.dev/version label belongs to when its
+// workload (Deployment, or ECS service) already carries a live version: the
+// label of that version, or null when the workload carries none. The version
+// registry is the source, so a pod of a workload rolled in place reports the
+// version ICC kept rather than a fresh id derived from its own image.
+async function resolveWorkloadVersion (app, namespace, machineDetails, ctx) {
+  const appLabel = machineDetails?.labels?.['app.kubernetes.io/name']
+  const controllerName = machineDetails?.controller?.name
+  if (!appLabel || !controllerName || !app.findLiveWorkloadSharers) return null
+  try {
+    const { controller: live } = await app.findLiveWorkloadSharers({ appLabel, namespace, controllerName })
+    if (live.length === 0) return null
+    return (live.find(v => v.status === 'active') ?? live[0]).versionLabel
+  } catch (err) {
+    ctx.logger.error({ err, appLabel, controllerName }, 'failed to read the live version of the workload')
+    return null
+  }
+}
+
 async function registerWorkflowApp (appName, namespace, { workflowUrl, log, machineId, deploymentVersion, serviceName, servicePort, serviceHostname }) {
   if (!workflowUrl) return
 
@@ -205,6 +224,7 @@ module.exports = fp(async function (app) {
       )
       const { image: imageId } = machineDetails
       deploymentVersion = machineDetails.labels?.['plt.dev/version'] ||
+        await resolveWorkloadVersion(app, namespace, machineDetails, ctx) ||
         await resolveMachineVersion(machineDetails, () => app.machinist.getMachine(namespace, machineId, ctx), ctx.logger) ||
         'local'
 
@@ -288,20 +308,33 @@ module.exports = fp(async function (app) {
             if (serviceName && servicePort) {
               const pathPrefix = pathLabel || (hostnameLabel ? '/' : `/${appLabel}`)
 
+              // An undeclared version whose workload already carries a live one
+              // is a replica or an in-place rollout: a new image rolled into the
+              // same Deployment. The pod joins that version rather than starting
+              // a second one on the same Service, even when its image carries
+              // the same baked id. registerVersion repeats the check under the
+              // application lock and returns the label it settles on.
+              const inPlaceLabel = versionLabel
+                ? null
+                : await resolveWorkloadVersion(app, namespace, machineDetails, ctx)
+              const inPlace = inPlaceLabel != null
+
               versionMeta = {
                 appLabel,
-                versionLabel: effectiveVersionLabel,
+                versionLabel: inPlace ? inPlaceLabel : effectiveVersionLabel,
                 controllerName,
                 serviceName,
                 servicePort,
                 serviceHostname,
                 pathPrefix,
                 hostname: hostnameLabel || null,
-                expirePolicy: expirePolicyLabel || 'http-traffic'
+                expirePolicy: expirePolicyLabel || 'http-traffic',
+                autoVersioned: !versionLabel,
+                inPlace
               }
 
               ctx.logger.info({
-                appLabel, versionLabel: effectiveVersionLabel, controllerName, serviceName, servicePort, pathPrefix, hostname: hostnameLabel, autoVersioned: !versionLabel
+                appLabel, versionLabel: versionMeta.versionLabel, controllerName, serviceName, servicePort, pathPrefix, hostname: hostnameLabel, autoVersioned: !versionLabel, inPlace
               }, 'detected version metadata')
             }
           }
@@ -383,8 +416,11 @@ module.exports = fp(async function (app) {
       }
 
       // Register workflow apps with the workflow service (idempotent, safe to call on every machine).
+      // A versioned pod registers once its version is recorded, under the label
+      // the locked registration settled on: that registration can fold the pod
+      // into the live version of its workload. Every other pod registers here.
       const isWorkflowApp = machineDetails.labels?.['plt.dev/workflow'] === 'true'
-      if (isWorkflowApp) {
+      const registerWorkflow = async () => {
         // For versioned deploys use version metadata; for non-versioned look up service directly
         let svcName = versionMeta?.serviceName
         let svcPort = versionMeta?.servicePort
@@ -426,6 +462,9 @@ module.exports = fp(async function (app) {
           ctx.logger.error({ err, applicationName }, 'Failed to register workflow app')
         })
       }
+      if (isWorkflowApp && !(versionMeta && app.registerVersion)) {
+        await registerWorkflow()
+      }
 
       if (result.isNewDeployment) {
         await ctx.req.scaler.saveMachineController({
@@ -462,7 +501,10 @@ module.exports = fp(async function (app) {
 
       // Skew protection: persist the version and apply provider-specific routing.
       if (versionMeta && app.registerVersion) {
-        const { appLabel, versionLabel, controllerName, serviceName, servicePort, pathPrefix, hostname, expirePolicy } = versionMeta
+        const { appLabel, controllerName, serviceName, servicePort, pathPrefix, hostname, expirePolicy, autoVersioned, inPlace } = versionMeta
+        // Reassigned below if registration resolves the pod onto a different
+        // version than the one detected (an in-place rollout it raced).
+        let { versionLabel } = versionMeta
 
         // Auto-create version for pre-existing non-versioned deployment.
         // When the first versioned machine registers, check if there are older
@@ -538,7 +580,10 @@ module.exports = fp(async function (app) {
                   namespace,
                   pathPrefix,
                   hostname,
-                  expirePolicy
+                  expirePolicy,
+                  // Derived from the image, never declared: an old workload
+                  // already carrying a live version keeps it.
+                  autoVersioned: true
                 }, ctx)
               }
             }
@@ -600,6 +645,8 @@ module.exports = fp(async function (app) {
           hostname,
           expirePolicy,
           buildDeploymentId,
+          autoVersioned,
+          inPlace,
           // Gate the cutover on readiness: a pod registers before it is Ready, so
           // activating now would flip the route to a Service with no endpoints.
           //
@@ -613,6 +660,16 @@ module.exports = fp(async function (app) {
           // could never be retried. Only meaningful when ICC routes at all.
           deferUntilRouted: routingEnabled
         }, ctx)
+
+        // Registration may have folded the pod into the live version of its
+        // workload; the rest of this flow, and the version returned to the pod,
+        // follow that label.
+        if (registered.versionLabel && registered.versionLabel !== versionLabel) {
+          versionLabel = registered.versionLabel
+          deploymentVersion = versionLabel
+        }
+
+        if (isWorkflowApp) await registerWorkflow()
 
         // Cutover, in the same order promote and approve use: apply the route the
         // application should have once this version is active, then confirm it.

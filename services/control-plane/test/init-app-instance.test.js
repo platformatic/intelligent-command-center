@@ -3077,3 +3077,147 @@ test('a version is not confirmed active when no gateway exists to route it', asy
   assert.strictEqual(versions[0].status, 'pending-apply',
     'it must not be active with no route; the checker retries once a Gateway exists')
 })
+
+test('a workload rolled in place to a new image keeps its version', async (t) => {
+  const appLabel = 'rolling-app'
+  const firstImage = 'registry.example.com/rolling-app:1.0.0'
+  const firstDigest = 'sha256:1111111111111111111111111111111111111111111111111111111111111111'
+  const secondImage = 'registry.example.com/rolling-app:1.1.0'
+  const secondDigest = 'sha256:2222222222222222222222222222222222222222222222222222222222222222'
+
+  await startActivities(t)
+  await startCompliance(t)
+  await startMetrics(t)
+  await startScaler(t)
+  await startMainService(t)
+
+  // One Deployment, no plt.dev/version label and no baked deployment id,
+  // rolled from one image to the next: the deployer's rolling update, not one
+  // Deployment per version. ICC derives the version from the image itself.
+  const machines = {}
+  const appliedHTTPRoutes = []
+  await startMachinist(t, {
+    getMachineDetails: (machineId) => machines[machineId],
+    listGateways: () => [{
+      metadata: { name: 'platform-gateway', namespace: 'platformatic' },
+      spec: { gatewayClassName: 'eg', listeners: [{ name: 'http', protocol: 'HTTP', port: 80 }] }
+    }],
+    getServicesByLabels: () => [{ name: appLabel, labels: {}, ports: [{ port: 3042 }] }],
+    getMachines: () => [],
+    applyHTTPRoute: (namespace, httpRoute) => {
+      appliedHTTPRoutes.push(httpRoute)
+      return httpRoute
+    }
+  })
+
+  const controlPlane = await startControlPlane(t, {}, { PLT_FEATURE_SKEW_PROTECTION: 'true' })
+  const { entities } = controlPlane.platformatic
+
+  const firstPod = randomUUID()
+  machines[firstPod] = {
+    image: firstImage,
+    imageDigest: firstDigest,
+    labels: { 'app.kubernetes.io/name': appLabel },
+    controller: { name: appLabel }
+  }
+  const first = await register(controlPlane, firstPod, {})
+  assert.strictEqual(first.statusCode, 200, first.body)
+  const firstLabel = deriveVersion(`${firstImage}@${firstDigest}`)
+  assert.strictEqual(JSON.parse(first.body).deploymentVersion, firstLabel)
+
+  // The rollout: a pod of the new image on the same Deployment.
+  const secondPod = randomUUID()
+  machines[secondPod] = {
+    image: secondImage,
+    imageDigest: secondDigest,
+    labels: { 'app.kubernetes.io/name': appLabel },
+    controller: { name: appLabel }
+  }
+  const second = await register(controlPlane, secondPod, {})
+  assert.strictEqual(second.statusCode, 200, second.body)
+  // The pod is told the version ICC kept, not one derived from its own image.
+  assert.strictEqual(JSON.parse(second.body).deploymentVersion, firstLabel)
+  assert.notStrictEqual(deriveVersion(`${secondImage}@${secondDigest}`), firstLabel)
+
+  const versions = await entities.versionRegistry.find({ where: { appLabel: { eq: appLabel } } })
+  assert.strictEqual(versions.length, 1)
+  assert.strictEqual(versions[0].versionLabel, firstLabel)
+  assert.strictEqual(versions[0].status, 'active')
+  // The version now points at the rolled image's ICC deployment.
+  const deployments = await entities.deployment.find({ where: { id: { eq: versions[0].deploymentId } } })
+  assert.strictEqual(deployments[0].imageId, secondImage)
+
+  // Nothing drains, so the live route has the default rule only.
+  const lastRoute = appliedHTTPRoutes[appliedHTTPRoutes.length - 1]
+  assert.strictEqual(lastRoute.spec.rules.length, 1)
+
+  const audits = await entities.versionAudit.find({
+    where: { applicationId: { eq: versions[0].applicationId }, reason: { eq: 'in-place-rollout' } }
+  })
+  assert.strictEqual(audits.length, 1)
+  assert.strictEqual(audits[0].versionLabel, firstLabel)
+  assert.notStrictEqual(audits[0].detail.before.deploymentId, audits[0].detail.after.deploymentId)
+
+  // A restart of the new pod (already known to ICC) reports the same version.
+  const again = await register(controlPlane, secondPod, {})
+  assert.strictEqual(again.statusCode, 200, again.body)
+  assert.strictEqual(JSON.parse(again.body).deploymentVersion, firstLabel)
+})
+
+test('workflow handlers of an in-place rollout register under the version registration settles on', async (t) => {
+  const appLabel = 'rolling-workflow-app'
+  const image = `registry.example.com/${appLabel}`
+
+  await startActivities(t)
+  await startCompliance(t)
+  await startMetrics(t)
+  await startScaler(t)
+  await startMainService(t)
+
+  const machines = {}
+  await startMachinist(t, {
+    getMachineDetails: (machineId) => machines[machineId],
+    listGateways: () => [{
+      metadata: { name: 'platform-gateway', namespace: 'platformatic' },
+      spec: { gatewayClassName: 'eg', listeners: [{ name: 'http', protocol: 'HTTP', port: 80 }] }
+    }],
+    getServicesByLabels: () => [{ name: appLabel, labels: {}, ports: [{ port: 3042 }] }],
+    getMachines: () => [],
+    applyHTTPRoute: (namespace, httpRoute) => httpRoute
+  })
+
+  const { calls } = await startMockWorkflowService(t)
+
+  const controlPlane = await startControlPlane(t, {}, {
+    PLT_FEATURE_SKEW_PROTECTION: 'true',
+    PLT_WORKFLOW_URL: 'http://localhost:3060'
+  })
+  // The application exists already; only its first version is being decided.
+  await controlPlane.testApi.saveInstance(appLabel, `${image}:bootstrap`, randomUUID())
+
+  // Two images of one Deployment, no version label, registering at once. When
+  // neither sees the other's version while resolving its label, the locked
+  // registration folds the second into the first after the label was chosen.
+  const pods = [randomUUID(), randomUUID()]
+  const tags = ['1.0.0', '1.1.0']
+  for (let i = 0; i < pods.length; i++) {
+    machines[pods[i]] = {
+      image: `${image}:${tags[i]}`,
+      imageDigest: `sha256:${String(i + 3).repeat(64)}`,
+      labels: { 'app.kubernetes.io/name': appLabel, 'plt.dev/workflow': 'true' },
+      controller: { name: appLabel }
+    }
+  }
+
+  const responses = await Promise.all(pods.map(machineId => register(controlPlane, machineId, {})))
+  for (const response of responses) assert.strictEqual(response.statusCode, 200, response.body)
+
+  const versions = await controlPlane.platformatic.entities.versionRegistry.find({ where: { appLabel: { eq: appLabel } } })
+  assert.strictEqual(versions.length, 1)
+  const label = versions[0].versionLabel
+
+  // The pods, and the queue handlers registered for them, all use that version.
+  assert.deepStrictEqual(responses.map(r => JSON.parse(r.body).deploymentVersion), [label, label])
+  assert.strictEqual(calls.handlers.length, 2)
+  assert.deepStrictEqual(calls.handlers.map(h => h.deploymentVersion), [label, label])
+})

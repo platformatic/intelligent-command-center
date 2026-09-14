@@ -50,6 +50,133 @@ module.exports = fp(async function (app) {
     if (app.recordVersionAudit) await app.recordVersionAudit(record, ctx, tx)
   }
 
+  // Whether ICC deployment `candidateId` was created before `currentId`. False
+  // when either is unknown: no evidence of staleness means the registration
+  // is taken at face value, as it was before this check existed.
+  async function deploymentPredates (candidateId, currentId, tx) {
+    const { entities } = app.platformatic
+    const rows = await entities.deployment.find({
+      where: { id: { in: [candidateId, currentId] } },
+      fields: ['id', 'createdAt'],
+      tx
+    })
+    const candidate = rows.find(d => d.id === candidateId)
+    const current = rows.find(d => d.id === currentId)
+    if (!candidate?.createdAt || !current?.createdAt) return false
+    return new Date(candidate.createdAt).getTime() < new Date(current.createdAt).getTime()
+  }
+
+  /**
+   * A pod with a new image registering on the workload of a live version: keep
+   * that version and refresh what the new image changed. The build id is
+   * overwritten rather than backfilled, because the assets now carry the new
+   * one; a mismatch with the label makes the version not query-pinnable, which
+   * is the truth for a workload one Service serves. The ICC deployment id
+   * follows the newest rollout so the version points at the running image.
+   *
+   * Only forward, though. Rollouts overlap: while C replaces B, a B pod can
+   * still register, and it must not move the version back to B. A pod's ICC
+   * deployment is created when its image is first seen, so a registering pod
+   * whose deployment predates the recorded one is a straggler of an earlier
+   * rollout. A genuine rollback creates a fresh deployment and moves forward.
+   */
+  async function adoptInPlace (live, opts, ctx, tx) {
+    const { entities } = app.platformatic
+    const before = { buildDeploymentId: live.buildDeploymentId ?? null, deploymentId: live.deploymentId ?? null }
+    const deploymentId = opts.deploymentId ?? live.deploymentId ?? null
+
+    // A new image shows as a new ICC deployment, whatever build id it carries:
+    // CI can bake the same id into two images. But ICC deployments are keyed by
+    // the image reference, so a re-pushed mutable tag keeps the deployment; a
+    // different baked id is then the only sign of the new image. Anything else
+    // is a replica, whose image carries the build id already recorded, so it
+    // only fills in a missing one for a version registered before pods
+    // reported it.
+    const reported = opts.buildDeploymentId ?? null
+    const newDeployment = deploymentId !== before.deploymentId
+    const newBuild = reported !== null && before.buildDeploymentId !== null &&
+      reported !== before.buildDeploymentId
+    const newImage = newDeployment || newBuild
+
+    // A pod of an earlier rollout must not move the version back. A changed
+    // deployment is ordered by creation time. Under a reused tag there is no
+    // such order, so a report of the version's own label, after the record
+    // moved away from it, is taken as the original image still registering:
+    // adoption never brings the version back to pinnable. A genuine rollback to
+    // that image under the same tag stays unpinnable, which is the truth for a
+    // workload one Service serves.
+    const lateOriginal = !newDeployment && newBuild && reported === live.versionLabel
+    const stale = lateOriginal || (newDeployment && before.deploymentId && deploymentId
+      ? await deploymentPredates(deploymentId, before.deploymentId, tx)
+      : false)
+    if (stale) {
+      ctx.logger.info({
+        appLabel: live.appLabel,
+        versionLabel: live.versionLabel,
+        deploymentId,
+        currentDeploymentId: before.deploymentId,
+        buildDeploymentId: reported,
+        currentBuildDeploymentId: before.buildDeploymentId
+      }, 'pod of an earlier rollout registered on an in-place workload; keeping the newer image')
+    }
+
+    const after = {
+      buildDeploymentId: newImage ? reported : (before.buildDeploymentId ?? reported),
+      deploymentId
+    }
+
+    if (!newImage && after.buildDeploymentId !== before.buildDeploymentId) {
+      await entities.versionRegistry.save({
+        input: { id: live.id, buildDeploymentId: after.buildDeploymentId },
+        tx
+      })
+    }
+
+    if (newImage && !stale) {
+      await entities.versionRegistry.save({
+        input: {
+          id: live.id,
+          buildDeploymentId: after.buildDeploymentId,
+          deploymentId: after.deploymentId,
+          serviceName: opts.serviceName ?? live.serviceName,
+          servicePort: opts.servicePort ?? live.servicePort
+        },
+        tx
+      })
+
+      await audit({
+        applicationId: live.applicationId,
+        versionLabel: live.versionLabel,
+        event: 'registered',
+        fromState: live.status,
+        toState: live.status,
+        reason: 'in-place-rollout',
+        detail: { controllerName: live.controllerName, before, after }
+      }, ctx, tx)
+
+      ctx.logger.warn({
+        appLabel: live.appLabel,
+        versionLabel: live.versionLabel,
+        controllerName: live.controllerName,
+        buildDeploymentId: after.buildDeploymentId
+      }, 'workload rolled in place to a new image; keeping its version, which skew protection cannot pin')
+
+      defer(ctx, () => app.emitUpdate('icc', {
+        topic: 'ui-updates/deployments',
+        type: 'version-status-changed',
+        data: { applicationId: live.applicationId }
+      }))
+    }
+
+    return {
+      isNew: false,
+      inPlace: true,
+      versionLabel: live.versionLabel,
+      targetStatus: live.status,
+      ...(await getVersionState(live.appLabel, tx))
+    }
+  }
+
   /**
    * Funnels a version into `active` through the `pending-apply` state and
    * demotes whatever was active before it. This is the single chokepoint that
@@ -315,6 +442,8 @@ module.exports = fp(async function (app) {
    * @param {string|null} opts.hostname - optional hostname for routing
    * @param {string} [opts.expirePolicy] - expire policy ('http-traffic' or 'workflow')
    * @param {string|null} [opts.buildDeploymentId] - the id the pod's assets were BUILT with; equal to versionLabel means the version can be pinned by query string
+   * @param {boolean} [opts.autoVersioned] - the label was derived (baked id or image digest), not declared by a plt.dev/version label; only then may the pod join a live version already on its workload
+   * @param {boolean} [opts.inPlace] - the caller already resolved versionLabel from the workload's live version; refresh that version instead of treating the pod as a plain replica
    * @param {object} ctx - Fastify request context with logger
    * @returns {{ isNew: boolean, staged?: boolean, activeVersion: object|null, drainingVersions: Array }}
    */
@@ -382,6 +511,18 @@ module.exports = fp(async function (app) {
       }
 
       if (prevLive) {
+        // A pod of an undeclared version on the workload this version runs on:
+        // a replica, or a new image rolled into the same Deployment, possibly
+        // built with the same baked id. adoptInPlace tells them apart by the
+        // image's ICC deployment and records only a real rollout. The label is
+        // not unique per namespace, so a same-named Deployment elsewhere is not
+        // this workload and falls through to the plain replica path.
+        const sameWorkload = prevLive.controllerName === opts.controllerName &&
+          prevLive.namespace === opts.namespace
+        if (opts.inPlace || (opts.autoVersioned && sameWorkload)) {
+          return adoptInPlace(prevLive, opts, ctx, tx)
+        }
+
         // Backfill the build id for a version registered before the pod started
         // reporting it (an ICC upgrade, or a pod that predates the field). Only
         // fills a null: the first pod of a version is authoritative, and later
@@ -407,6 +548,30 @@ module.exports = fp(async function (app) {
           isNew: false,
           targetStatus: prevLive.status,
           ...(await getVersionState(opts.appLabel, tx))
+        }
+      }
+
+      // An in-place rollout: nothing declared this version (no plt.dev/version
+      // label), and its workload already carries a live version. The deployer
+      // rolled one Deployment to a new image rather than creating one per
+      // version, so the new image joins the existing version instead of
+      // superseding it. A second version here would be pinned to the same
+      // Service as the first, protecting nothing, and expiring it later would
+      // scale the shared Deployment -- and the running app -- to zero.
+      //
+      // Under the same lock as everything else in here, so it cannot race the
+      // expiry of the version it joins. A declared label is not folded: it is
+      // the operator's statement and stays a version of its own, with the
+      // teardown guard in version-cleanup keeping the shared workload up.
+      if (opts.autoVersioned && opts.controllerName) {
+        const { controller: sharers } = await app.findLiveWorkloadSharers({
+          appLabel: opts.appLabel,
+          namespace: opts.namespace,
+          controllerName: opts.controllerName
+        }, tx)
+        if (sharers.length > 0) {
+          const live = sharers.find(v => v.status === STATES.ACTIVE) ?? sharers[0]
+          return adoptInPlace(live, opts, ctx, tx)
         }
       }
 
@@ -907,6 +1072,47 @@ module.exports = fp(async function (app) {
     }).catch((err) => ctx.logger.error({ err }, 'Failed to send notification to ui'))
 
     return { pendingExpire: true, version: saved, ...(await getVersionState(appLabel)) }
+  })
+
+  /**
+   * Live (not expired) versions of the app whose workload is the given one,
+   * split by what they share: the controller (Deployment / ECS service) and the
+   * Service. `exceptId` leaves out the version being asked about.
+   *
+   * One workload normally carries one version. It carries several when the
+   * deployer rolls a single Deployment to a new image instead of creating one
+   * per version: pinning cannot work then (one Service backs every image), and
+   * tearing the workload down for one version takes the others with it. Every
+   * caller that would scale, delete or plan the teardown of a workload asks here
+   * first. Skew-independent, like the rows it reads.
+   */
+  app.decorate('findLiveWorkloadSharers', async ({ appLabel, namespace, controllerName, serviceName, exceptId }, tx) => {
+    const { entities } = app.platformatic
+
+    // Matched by name in the database, and within the namespace: a Deployment
+    // of the same name in another namespace is a different workload. The limit
+    // is explicit because the mapper's default of 10 rows would silently drop
+    // sharers of an application with many live versions -- and a dropped
+    // sharer here is a workload scaled down under a running version.
+    async function sharersOf (field, name) {
+      if (!name) return []
+      const rows = await entities.versionRegistry.find({
+        where: {
+          appLabel: { eq: appLabel },
+          [field]: { eq: name },
+          status: { neq: STATES.EXPIRED },
+          ...(namespace ? { namespace: { eq: namespace } } : {})
+        },
+        limit: 100,
+        tx
+      })
+      return rows.filter(v => v.id !== exceptId)
+    }
+
+    return {
+      controller: await sharersOf('controllerName', controllerName),
+      service: await sharersOf('serviceName', serviceName)
+    }
   })
 
   app.decorate('listVersions', async (applicationId, status) => {

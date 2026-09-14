@@ -44,6 +44,7 @@ function buildApp ({ applyHTTPRouteImpl, calls, registryStatus = 'staged' }) {
     app.decorate('getDesiredRouting', async () => ({ productionVersion: null }))
     app.decorate('resolveSkewPolicy', async () => ({ mode: 'observe', autoCleanup: true }))
     app.decorate('resolveActuationMode', async () => ({ mode: 'observe' }))
+    app.decorate('findLiveWorkloadSharers', async () => ({ controller: [], service: [] }))
     app.decorate('markPendingExpire', async () => ({
       pendingExpire: true,
       version: {
@@ -256,6 +257,7 @@ function buildActivationApp ({ applyHTTPRouteImpl, calls, desired }) {
     app.decorate('getActiveRouting', async () => ({ namespace: 'plt', pathPrefix: null, hostname: 'app.example.com' }))
     app.decorate('resolveSkewPolicy', async () => ({ mode: 'observe', autoCleanup: false }))
     app.decorate('resolveActuationMode', async () => ({ mode: 'observe' }))
+    app.decorate('findLiveWorkloadSharers', async () => ({ controller: [], service: [] }))
     app.decorate('confirmActivation', async (appLabel, versionLabel) => {
       calls.push({ op: 'confirmActivation', versionLabel })
       return {

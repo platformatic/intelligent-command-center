@@ -56,17 +56,25 @@ module.exports = fp(async function (app) {
     }, 'advise mode — recommending expire instead of executing')
     if (app.recordVersionAudit) {
       const k8s = (app.env.PLT_MACHINIST_PROVIDER ?? 'k8s') === 'k8s'
+      // A workload another live version still runs on must not be scaled down,
+      // so the recommendation names the sharers instead of a command.
+      const { controller: sharers } = await app.findLiveWorkloadSharers({
+        appLabel: version.appLabel,
+        namespace: version.namespace,
+        controllerName: version.controllerName,
+        exceptId: version.id
+      })
+      const teardown = sharers.length > 0
+        ? { workloadSharedWith: sharers.map(v => v.versionLabel) }
+        : k8s
+          ? { command: `kubectl -n ${version.namespace} scale deployment/${version.controllerName} --replicas=0` }
+          : { manifest: { namespace: version.namespace, name: version.controllerName, replicas: 0 } }
       await app.recordVersionAudit({
         applicationId: version.applicationId,
         versionLabel: version.versionLabel,
         event: 'recommendation',
         reason,
-        detail: {
-          action: 'expire',
-          ...(k8s
-            ? { command: `kubectl -n ${version.namespace} scale deployment/${version.controllerName} --replicas=0` }
-            : { manifest: { namespace: version.namespace, name: version.controllerName, replicas: 0 } })
-        }
+        detail: { action: 'expire', ...teardown }
       }, ctx)
     }
   }

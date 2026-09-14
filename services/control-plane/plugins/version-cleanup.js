@@ -67,38 +67,139 @@ module.exports = fp(async function (app) {
       : {}
   }
 
+  // Whether a live version other than this one still runs on its workload, and
+  // which. The teardown of a version is the teardown of its controller and
+  // Service, so when another version shares either, that part must stay up:
+  // scaling the controller down or deleting the Service would take the live
+  // version with it. This is the state an in-place rollout leaves behind (see
+  // registerVersion), and the guard every teardown path consults.
+  async function workloadSharing (version) {
+    const { controller, service } = await app.findLiveWorkloadSharers({
+      appLabel: version.appLabel,
+      namespace: version.namespace,
+      controllerName: version.controllerName,
+      serviceName: version.serviceName,
+      exceptId: version.id
+    })
+    return {
+      controller: controller.length > 0,
+      service: service.length > 0,
+      sharedWith: [...new Set([...controller, ...service].map(v => v.versionLabel))]
+    }
+  }
+
+  const NOT_SHARED = { controller: false, service: false, sharedWith: [] }
+
   // Plan (do not execute) the workload teardown for an expired/rejected version.
   // Kubernetes retains its existing runnable kubectl hint. ECS returns only
   // structured intent: machinist owns the AWS API reconciliation, and advise
   // mode must neither duplicate it as shell nor mutate the provider. On ECS the
   // controller and service are one resource, so there is no second deletion.
-  function workloadTeardownPlan (version, policy) {
+  //
+  // A shared part gets a `keep` step instead of its teardown: it carries no
+  // command, so nothing applies it, and its description says why. The
+  // controller and the Service are decided separately, as in the applied path:
+  // a Service only this version used is still deleted under auto-cleanup even
+  // when the Deployment stays.
+  function workloadTeardownPlan (version, policy, sharing = NOT_SHARED) {
     const k8s = (app.env.PLT_MACHINIST_PROVIDER ?? 'k8s') === 'k8s'
     const kind = k8s ? 'Deployment' : 'Service'
+    const steps = []
 
-    const steps = [planStep(kind, 'scale', {
-      ...(k8s
-        ? { command: `kubectl -n ${version.namespace} scale deployment/${version.controllerName} --replicas=0` }
-        : { manifest: { namespace: version.namespace, name: version.controllerName, replicas: 0 } }),
-      description: `scale down ${version.versionLabel}`
-    })]
+    if (sharing.controller) {
+      steps.push(planStep(kind, 'keep', {
+        description: `${version.controllerName} still runs ${sharing.sharedWith.join(', ')}; not scaled down`
+      }))
+    } else {
+      steps.push(planStep(kind, 'scale', {
+        ...(k8s
+          ? { command: `kubectl -n ${version.namespace} scale deployment/${version.controllerName} --replicas=0` }
+          : { manifest: { namespace: version.namespace, name: version.controllerName, replicas: 0 } }),
+        description: `scale down ${version.versionLabel}`
+      }))
+    }
 
     if (policy.autoCleanup) {
-      steps.push(planStep(kind, 'delete', {
-        ...(k8s
-          ? { command: `kubectl -n ${version.namespace} delete deployment/${version.controllerName}` }
-          : { manifest: { namespace: version.namespace, name: version.controllerName } }),
-        description: `delete controller ${version.controllerName}`
-      }))
+      if (!sharing.controller) {
+        steps.push(planStep(kind, 'delete', {
+          ...(k8s
+            ? { command: `kubectl -n ${version.namespace} delete deployment/${version.controllerName}` }
+            : { manifest: { namespace: version.namespace, name: version.controllerName } }),
+          description: `delete controller ${version.controllerName}`
+        }))
+      }
 
       if (k8s) {
-        steps.push(planStep('Service', 'delete', {
-          command: `kubectl -n ${version.namespace} delete service/${version.serviceName}`,
-          description: `delete service ${version.serviceName}`
-        }))
+        steps.push(sharing.service
+          ? planStep('Service', 'keep', {
+            description: `${version.serviceName} still serves ${sharing.sharedWith.join(', ')}; not deleted`
+          })
+          : planStep('Service', 'delete', {
+            command: `kubectl -n ${version.namespace} delete service/${version.serviceName}`,
+            description: `delete service ${version.serviceName}`
+          }))
       }
     }
     return steps
+  }
+
+  // The applied teardown of a version's workload: stop the autoscaler, scale
+  // the controller to zero and, with auto-cleanup, delete controller and
+  // Service. Shared parts are left alone, and a shared controller also keeps
+  // its autoscaler: disabling it would freeze the live version's scaling.
+  // Every call is best-effort, as before; the version is already expired.
+  async function tearDownWorkload (version, sharing, policy, ctx, what) {
+    if (sharing.controller) {
+      ctx.logger.warn({
+        appLabel: version.appLabel,
+        versionLabel: version.versionLabel,
+        controllerName: version.controllerName,
+        sharedWith: sharing.sharedWith
+      }, `${what} version shares its workload with a live version; leaving it running`)
+    } else {
+      await app.disableScaling(version.namespace, version.controllerName)
+        .catch(err => {
+          ctx.logger.error({ err }, `failed to disable scaling for ${what} version`)
+        })
+
+      const providerMetadata = controllerMetadata()
+      await app.machinist.updateControllerReplicas(
+        version.namespace,
+        version.controllerName,
+        0,
+        providerMetadata,
+        ctx
+      ).catch(err => {
+        ctx.logger.error({ err }, `failed to scale ${what} deployment to 0`)
+      })
+
+      if (policy.autoCleanup) {
+        await app.machinist.deleteController(
+          version.namespace,
+          version.controllerName,
+          providerMetadata,
+          ctx
+        ).catch(err => {
+          ctx.logger.error({ err }, `failed to delete ${what} controller`)
+        })
+      }
+    }
+
+    if (policy.autoCleanup) {
+      if (sharing.service) {
+        ctx.logger.warn({
+          appLabel: version.appLabel,
+          versionLabel: version.versionLabel,
+          serviceName: version.serviceName,
+          sharedWith: sharing.sharedWith
+        }, `${what} version shares its Service with a live version; leaving it in place`)
+      } else {
+        await app.machinist.deleteService(version.namespace, version.serviceName, ctx)
+          .catch(err => {
+            ctx.logger.error({ err }, `failed to delete ${what} Service`)
+          })
+      }
+    }
   }
 
   // Advise-mode routing plan for the desired state after `versionLabel` goes
@@ -162,7 +263,7 @@ module.exports = fp(async function (app) {
         }, ctx)
         if (routeStep) steps.push(routeStep)
       }
-      steps.push(...workloadTeardownPlan(version, policy))
+      steps.push(...workloadTeardownPlan(version, policy, await workloadSharing(version)))
       return { intent: 'expire', steps }
     }
 
@@ -230,14 +331,20 @@ module.exports = fp(async function (app) {
       // min replicas, so the customer's scale-to-zero (the teardown ICC waits to
       // observe) never sticks and the version is stuck pending-expire. Manage-mode
       // expireAndCleanup disables scaling for the same reason.
-      await app.disableScaling(version.namespace, version.controllerName).catch((err) => {
-        ctx.logger.error({ err, versionLabel: version.versionLabel }, 'advise expire: failed to disable scaling')
-      })
+      //
+      // Not on a shared controller: that would freeze the live version's scaling,
+      // and the plan asks for no teardown of it anyway.
+      const sharing = await workloadSharing(version)
+      if (!sharing.controller) {
+        await app.disableScaling(version.namespace, version.controllerName).catch((err) => {
+          ctx.logger.error({ err, versionLabel: version.versionLabel }, 'advise expire: failed to disable scaling')
+        })
+      }
 
       if (!routed) {
         ctx.reason = ctx.reason || 'no-route'
         const result = await app.expireVersion(version.appLabel, version.versionLabel, ctx)
-        return { ...result, pendingExpire: false, plan: workloadTeardownPlan(version, advisePolicy) }
+        return { ...result, pendingExpire: false, plan: workloadTeardownPlan(version, advisePolicy, sharing) }
       }
 
       const actuation = await app.planVersionActuation(version.applicationId, version.versionLabel, ctx)
@@ -325,42 +432,13 @@ module.exports = fp(async function (app) {
     if (!expired.expired) return expired
     Object.assign(result, expired)
 
-    // Disable autoscaler so it won't fight the scale-down
-    await app.disableScaling(version.namespace, version.controllerName)
-      .catch(err => {
-        ctx.logger.error({ err }, 'failed to disable scaling for expired version')
-      })
-
-    // Scale the expired workload to 0 replicas.
-    const providerMetadata = controllerMetadata()
-
-    await app.machinist.updateControllerReplicas(
-      version.namespace,
-      version.controllerName,
-      0,
-      providerMetadata,
-      ctx
-    ).catch(err => {
-      ctx.logger.error({ err }, 'failed to scale expired deployment to 0')
-    })
-
-    // Optional: delete the controller and service resources
+    // The version is expired and unrouted; its workload goes unless a live
+    // version still runs on it. Read after expiring, so the version itself no
+    // longer counts as a sharer of its own workload.
+    const sharing = await workloadSharing(version)
     const policy = await app.resolveSkewPolicy(version.applicationId)
-    if (policy.autoCleanup) {
-      await app.machinist.deleteController(
-        version.namespace,
-        version.controllerName,
-        providerMetadata,
-        ctx
-      ).catch(err => {
-        ctx.logger.error({ err }, 'failed to delete expired controller')
-      })
-
-      await app.machinist.deleteService(version.namespace, version.serviceName, ctx)
-        .catch(err => {
-          ctx.logger.error({ err }, 'failed to delete expired Service')
-        })
-    }
+    await tearDownWorkload(version, sharing, policy, ctx, 'expired')
+    if (sharing.controller || sharing.service) result.workloadShared = true
 
     return result
   })
@@ -580,7 +658,6 @@ module.exports = fp(async function (app) {
     const version = pending.version
     if (!version) return { rejected: false, version: null, ...pending }
 
-    const providerMetadata = controllerMetadata()
     let routingFailed = null
     const result = { ...pending, version }
 
@@ -607,7 +684,7 @@ module.exports = fp(async function (app) {
         if (routeStep) plan.push(routeStep)
       }
       const advisePolicy = await app.resolveSkewPolicy(version.applicationId)
-      plan.push(...workloadTeardownPlan(version, advisePolicy))
+      plan.push(...workloadTeardownPlan(version, advisePolicy, await workloadSharing(version)))
       // Not rejected: in advise mode ICC records the intent and hands back a
       // plan, so the version sits in `pending-expire` until an external actor
       // applies it. Both flags are explicit because `rejected` is a required
@@ -658,37 +735,10 @@ module.exports = fp(async function (app) {
     if (!rejected.rejected) return rejected
     Object.assign(result, rejected)
 
-    await app.disableScaling(version.namespace, version.controllerName)
-      .catch(err => {
-        ctx.logger.error({ err }, 'failed to disable scaling for rejected version')
-      })
-
-    await app.machinist.updateControllerReplicas(
-      version.namespace,
-      version.controllerName,
-      0,
-      providerMetadata,
-      ctx
-    ).catch(err => {
-      ctx.logger.error({ err }, 'failed to scale rejected deployment to 0')
-    })
-
+    const sharing = await workloadSharing(version)
     const policy = await app.resolveSkewPolicy(version.applicationId)
-    if (policy.autoCleanup) {
-      await app.machinist.deleteController(
-        version.namespace,
-        version.controllerName,
-        providerMetadata,
-        ctx
-      ).catch(err => {
-        ctx.logger.error({ err }, 'failed to delete rejected controller')
-      })
-
-      await app.machinist.deleteService(version.namespace, version.serviceName, ctx)
-        .catch(err => {
-          ctx.logger.error({ err }, 'failed to delete rejected Service')
-        })
-    }
+    await tearDownWorkload(version, sharing, policy, ctx, 'rejected')
+    if (sharing.controller || sharing.service) result.workloadShared = true
 
     return result
   })
