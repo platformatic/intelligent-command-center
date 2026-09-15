@@ -1,36 +1,56 @@
-import React, { useState, useEffect, useCallback } from 'react'
+import React, { useState, useEffect } from 'react'
 import styles from './DoubleRangeSlider.module.css'
 const DoubleRangeSlider = ({
   min = 0,
-  max = 100,
+  initialMax = 100,
   value = { min: 25, max: 75 },
   onChange,
   step = 1,
   disabled = false,
   label = ''
 }) => {
-  const [minValue, setMinValue] = useState(value.min)
-  const [maxValue, setMaxValue] = useState(value.max)
+  const minValue = value.min
+  const maxValue = value.max
+  const rangeIncrement = initialMax - min
+  const [rangeMax, setRangeMax] = useState(() => Math.max(
+    initialMax,
+    min + (Math.floor((Math.max(minValue, maxValue) - min) / rangeIncrement) + 1) * rangeIncrement
+  ))
+  const max = Math.max(rangeMax, minValue, maxValue)
 
+  // Accommodate a larger configuration loaded after the slider has mounted.
   useEffect(() => {
-    setMinValue(value.min)
-    setMaxValue(value.max)
-  }, [value.min, value.max])
+    const highestValue = Math.max(minValue, maxValue)
+    if (highestValue > rangeMax) {
+      setRangeMax(min + (Math.floor((highestValue - min) / rangeIncrement) + 1) * rangeIncrement)
+    }
+  }, [minValue, maxValue, rangeMax, min, rangeIncrement])
 
-  const handleMinChange = useCallback((key, value) => {
-    const newMin = Math.min(Number(value), maxValue - step)
-    setMinValue(newMin)
-    onChange?.(key, value)
-  }, [maxValue, onChange, step])
+  function adjustRange () {
+    if (disabled) return
 
-  const handleMaxChange = useCallback((key, value) => {
-    const newMax = Math.max(Number(value), minValue + step)
-    setMaxValue(newMax)
-    onChange?.(key, value)
-  }, [minValue, onChange, step])
+    // Wait until the gesture ends so the scale does not move under the pointer.
+    const highestValue = Math.max(minValue, maxValue)
+    if (highestValue >= min + (max - min) * 0.9) {
+      setRangeMax(min + (max - min) * 2)
+      return
+    }
+
+    // A separate shrink threshold keeps the range stable near either boundary.
+    let nextMax = max
+    while (nextMax > initialMax && highestValue < min + (nextMax - min) * 0.25) {
+      const smallerMax = Math.max(initialMax, min + Math.ceil((nextMax - min) / (2 * step)) * step)
+      if (smallerMax >= nextMax) break
+      nextMax = smallerMax
+    }
+    setRangeMax(nextMax)
+  }
 
   const minPercent = ((minValue - min) / (max - min)) * 100
   const maxPercent = ((maxValue - min) / (max - min)) * 100
+  const scaleValues = [...new Set(Array.from({ length: 5 }, (_, index) => (
+    index === 4 ? max : Math.min(max, min + Math.round((max - min) * index / (4 * step)) * step)
+  )))]
 
   return (
     <div className={styles.doubleRangeSlider}>
@@ -53,31 +73,52 @@ const DoubleRangeSlider = ({
           </div>
           <input
             type='range'
+            aria-label={`${label} minimum`}
+            aria-valuemax={maxValue}
             min={min}
             max={max}
             value={minValue}
-            onChange={(e) => handleMinChange('min', e.target.value)}
+            onChange={(e) => onChange?.('min', Math.min(Number(e.target.value), maxValue))}
+            onPointerUp={adjustRange}
+            onKeyUp={adjustRange}
             step={step}
             disabled={disabled}
             className={styles.sliderInput}
           />
           <input
             type='range'
+            aria-label={`${label} maximum`}
+            aria-valuemin={minValue}
             min={min}
             max={max}
             value={maxValue}
-            onChange={(e) => handleMaxChange('max', e.target.value)}
+            onChange={(e) => onChange?.('max', Math.max(Number(e.target.value), minValue))}
+            onPointerUp={adjustRange}
+            onKeyUp={adjustRange}
             step={step}
             disabled={disabled}
             className={styles.sliderInput}
           />
+          <div className={styles.sliderScale} aria-hidden='true'>
+            {scaleValues.map(tick => (
+              <div
+                key={tick}
+                className={styles.scaleTick}
+                style={{ left: `${((tick - min) / (max - min)) * 100}%` }}
+              >
+                <span>{tick}</span>
+              </div>
+            ))}
+          </div>
         </div>
         <div className={styles.sliderValues}>
           <span className={styles.label}>Max:</span>
           <span className={styles.value}>{maxValue}</span>
         </div>
       </div>
-
+      <div className={styles.rangeHint}>
+        Range: {min}–{max} pods. The range adjusts after you release the handle.
+      </div>
     </div>
   )
 }

@@ -8,6 +8,40 @@
 }
 .rangeContainer {
   @apply flex items-center gap-4 w-full;
+  padding-bottom: 20px;
+}
+
+.sliderScale {
+  @apply text-white/50;
+  position: absolute;
+  top: 14px;
+  left: 0;
+  right: 0;
+  height: 24px;
+  pointer-events: none;
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scaleTick {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  transform: translateX(-50%);
+}
+
+.scaleTick::before {
+  content: '';
+  width: 1px;
+  height: 4px;
+  background: currentColor;
+}
+
+.rangeHint {
+  @apply text-sm text-white/70;
 }
 
 .sliderInput {

@@ -23,22 +23,11 @@ export default function AutoscalerConfigration ({ applicationId }) {
     setConfig(res)
   }
   function handleInputChange (key, value) {
-    if (key === 'minPods') {
-      if (value > config.maxPods) {
-        config.maxPods = value
-      }
-    }
-    if (key === 'maxPods') {
-      if (value < config.minPods) {
-        config.minPods = value
-      }
-    }
     setEnableSaveButton(true)
-    const newValues = {
-      ...config,
+    setConfig(current => ({
+      ...current,
       [key]: value
-    }
-    setConfig(newValues)
+    }))
   }
   async function updateScaleConfig () {
     const postRes = await callApi('scaler', `applications/${applicationId}/scale-configs`, 'POST', {
@@ -80,7 +69,7 @@ export default function AutoscalerConfigration ({ applicationId }) {
             <DoubleRangeSlider
               label='Number of usable pods'
               min={0}
-              max={20}
+              initialMax={20}
               value={{ min: config.minPods, max: config.maxPods }}
               onChange={(key, value) => {
                 if (key === 'min') {
