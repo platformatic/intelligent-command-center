@@ -21,7 +21,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           # https://github.com/actions/setup-node/blob/main/docs/advanced-usage.md#use-private-packages
           registry-url: "https://registry.npmjs.org"
@@ -43,7 +43,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -67,7 +67,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -117,7 +117,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -169,7 +169,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -215,7 +215,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -260,7 +260,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -306,7 +306,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -359,7 +359,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -410,7 +410,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -446,7 +446,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -493,7 +493,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -537,7 +537,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -564,7 +564,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -588,7 +588,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -628,7 +628,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
@@ -672,7 +672,7 @@ jobs:
       - uses: pnpm/action-setup@v4.4.0
         with:
           version: 11
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           registry-url: "https://registry.npmjs.org"
           node-version: 24
