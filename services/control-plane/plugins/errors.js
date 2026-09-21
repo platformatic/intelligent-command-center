@@ -150,6 +150,21 @@ module.exports = {
     'Version "%s" not found for application "%s"',
     404
   ),
+  VersionLabelExpired: createError(
+    `${ERROR_PREFIX}_VERSION_LABEL_EXPIRED`,
+    'Version "%s" of application "%s" has expired; deploy with a new version label',
+    409
+  ),
+  VersionDeploymentMismatch: createError(
+    `${ERROR_PREFIX}_VERSION_DEPLOYMENT_MISMATCH`,
+    'Version "%s" of application "%s" is already bound to another controller or image',
+    409
+  ),
+  VersionRegistrationUnavailable: createError(
+    `${ERROR_PREFIX}_VERSION_REGISTRATION_UNAVAILABLE`,
+    'Version "%s" of application "%s" cannot be registered until its service is available',
+    503
+  ),
   VersionNotDraining: createError(
     `${ERROR_PREFIX}_VERSION_NOT_DRAINING`,
     'Version "%s" is not draining (current status: %s)',

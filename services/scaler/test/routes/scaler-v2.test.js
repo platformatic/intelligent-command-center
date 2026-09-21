@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict')
 const { test } = require('node:test')
 const { randomUUID } = require('node:crypto')
+const fastify = require('fastify')
 const { buildServer, startMachinist } = require('../helper')
 
 function makeServiceSamples (eluValue, heapValue = 100, workerId = 'worker-0') {
@@ -746,4 +747,88 @@ test('GET /api/v2/application/:appId/count returns 404 when no snapshot exists',
     url: `/api/v2/application/${applicationId}/count`
   })
   assert.strictEqual(res.statusCode, 404)
+})
+
+test('v2 dashboard resolves selected versions to their controllers without changing the active default', async (t) => {
+  const applicationId = randomUUID()
+  const activeDeploymentId = randomUUID()
+  const drainingDeploymentId = randomUUID()
+  const aliasDeploymentId = randomUUID()
+  const versions = {
+    active: { versionLabel: 'active', deploymentId: activeDeploymentId, status: 'active' },
+    draining: { versionLabel: 'draining', deploymentId: drainingDeploymentId, status: 'draining' },
+    alias: { versionLabel: 'alias', deploymentId: aliasDeploymentId, status: 'draining' },
+    unready: { versionLabel: 'unready', deploymentId: randomUUID(), status: 'pending-apply' }
+  }
+  const controlPlane = fastify()
+  controlPlane.get(`/applications/${applicationId}/versions`, async () => ({ versions: Object.values(versions) }))
+  controlPlane.get(`/applications/${applicationId}/versions/:versionLabel`, async (req, reply) => {
+    if (req.params.versionLabel === 'broken') return reply.code(500).send({ error: 'unavailable' })
+    const version = versions[req.params.versionLabel]
+    if (!version) return reply.code(404).send({ error: 'not found' })
+    return { version }
+  })
+  await controlPlane.listen({ port: 0 })
+  t.after(() => controlPlane.close())
+
+  const address = controlPlane.server.address()
+  const server = await buildServer(t, {
+    PLT_SCALER_ALGORITHM_VERSION: 'v2',
+    PLT_CONTROL_PLANE_URL: `http://127.0.0.1:${address.port}`
+  })
+  t.after(() => server.close())
+
+  for (const [deploymentId, controllerId] of [
+    [activeDeploymentId, 'controller-active'],
+    [drainingDeploymentId, 'controller-draining'],
+    [aliasDeploymentId, 'controller-draining']
+  ]) {
+    await server.platformatic.entities.controller.save({
+      input: {
+        applicationId,
+        deploymentId,
+        controllerId,
+        namespace: 'platformatic',
+        providerMetadata: { kind: 'Deployment', apiVersion: 'apps/v1' },
+        replicas: 1
+      }
+    })
+  }
+
+  const predictor = server.signalScalerExecutor.predictor
+  const now = Date.now()
+  for (const [controllerId, deploymentId, count] of [
+    ['controller-active', activeDeploymentId, 2],
+    ['controller-draining', drainingDeploymentId, 4]
+  ]) {
+    await predictor.registerInstance(applicationId, controllerId, deploymentId, `pod-${count}`, `inst-${count}`, now, now)
+    await predictor.store.saveCountSnapshot(applicationId, controllerId, deploymentId, {
+      now,
+      initTimeoutMs: 1000,
+      horizonMs: 2000,
+      minPods: 1,
+      maxPods: 10,
+      history: [{ timestamp: now, count }],
+      prediction: [{ timestamp: now, count }]
+    }, 60000)
+  }
+
+  const base = `/api/v2/application/${applicationId}`
+  for (const [suffix, expected] of [
+    ['', 2],
+    ['?versionLabel=active', 2],
+    ['?versionLabel=draining', 4],
+    ['?versionLabel=alias', 4]
+  ]) {
+    const res = await server.inject({ method: 'GET', url: `${base}/count${suffix}` })
+    assert.strictEqual(res.statusCode, 200)
+    assert.strictEqual(res.json().history[0].count, expected)
+  }
+
+  const missing = await server.inject({ method: 'GET', url: `${base}/count?versionLabel=missing` })
+  assert.strictEqual(missing.statusCode, 404)
+  const unready = await server.inject({ method: 'GET', url: `${base}/count?versionLabel=unready` })
+  assert.strictEqual(unready.statusCode, 404)
+  const broken = await server.inject({ method: 'GET', url: `${base}/count?versionLabel=broken` })
+  assert.strictEqual(broken.statusCode, 502)
 })

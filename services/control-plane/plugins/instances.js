@@ -158,6 +158,8 @@ async function registerWorkflowApp (appName, namespace, { workflowUrl, log, mach
 module.exports = fp(async function (app) {
   const enableCacheRecommendations = app.env.PLT_FEATURE_CACHE_RECOMMENDATIONS
   const scalerVersion = app.env.PLT_SCALER_ALGORITHM_VERSION
+  const skewProtectionEnabled = app.env.PLT_FEATURE_SKEW_PROTECTION
+  const workflowUrl = app.env.PLT_WORKFLOW_URL
 
   app.decorate('getInstanceByMachineId', async (machineId, namespace) => {
     const instances = await app.platformatic.entities.instance.find({
@@ -341,6 +343,15 @@ module.exports = fp(async function (app) {
         }
       }
 
+      // An explicit version must not silently fall back to image-based
+      // registration while its Service has not appeared yet. That fallback can
+      // create a false generation for a replica of an older live version.
+      const declaredVersion = machineDetails.labels?.['plt.dev/version']
+      const declaredApp = machineDetails.labels?.['app.kubernetes.io/name']
+      if (skewProtectionEnabled && declaredVersion && declaredApp && !versionMeta) {
+        throw new errors.VersionRegistrationUnavailable(declaredVersion, declaredApp)
+      }
+
       // Resolve the deployment version once (label, else a derived plt_ id) for the response
       // to the pod and the workflow handler registration below.
       deploymentVersion = versionMeta?.versionLabel ||
@@ -363,8 +374,112 @@ module.exports = fp(async function (app) {
         ctx.logger.debug({ machineId, applicationName, method: 'request-body' }, 'Application name provided in request body')
       }
 
+      // Provider lookups happen before the generation lock. Registering this
+      // older workload must still precede the new version's registration.
+      let previousVersion = null
+      if (versionMeta && app.registerVersion) {
+        try {
+          const machines = await app.machinist.getMachines(namespace, { 'app.kubernetes.io/name': versionMeta.appLabel }, ctx)
+          const oldMachine = (machines || []).find(p => !p.labels?.['plt.dev/version'])
+          if (oldMachine) {
+            const oldVersionLabel = await resolveMachineVersion(oldMachine, () => app.machinist.getMachine(namespace, oldMachine.id, ctx), ctx.logger)
+            const services = await app.machinist.getServicesByLabels(
+              namespace, { 'app.kubernetes.io/name': versionMeta.appLabel }, ctx
+            ).catch(err => {
+              ctx.logger.error({ err }, 'Failed to get services for non-versioned detection')
+              return []
+            })
+            const oldService = services.find(s => !s.labels?.['plt.dev/version'])
+            if (oldMachine.controller?.name && oldService?.name && oldService.ports?.[0]?.port) {
+              previousVersion = {
+                machineId: oldMachine.id,
+                versionLabel: oldVersionLabel,
+                controllerName: oldMachine.controller.name,
+                serviceName: oldService.name,
+                servicePort: oldService.ports[0].port
+              }
+            }
+          }
+        } catch (err) {
+          ctx.logger.error({ err }, 'Failed to detect pre-existing non-versioned deployment')
+        }
+      }
+
+      const registerPreviousVersion = async (result, registrationCtx) => {
+        if (!previousVersion) return
+        try {
+          const { appLabel, pathPrefix, hostname, expirePolicy } = versionMeta
+          const existing = await app.platformatic.entities.versionRegistry.find({
+            where: { appLabel: { eq: appLabel }, versionLabel: { eq: previousVersion.versionLabel } },
+            tx: registrationCtx.tx
+          })
+          if (existing.length > 0) return
+
+          const oldInstances = await app.platformatic.entities.instance.find({
+            where: { machineId: { eq: previousVersion.machineId } },
+            tx: registrationCtx.tx
+          })
+          const oldDeploymentId = oldInstances[0]?.deploymentId ?? result.deployment.id
+          await app.registerVersion({
+            applicationId: result.application.id,
+            deploymentId: oldDeploymentId,
+            appLabel,
+            versionLabel: previousVersion.versionLabel,
+            controllerName: previousVersion.controllerName,
+            serviceName: previousVersion.serviceName,
+            servicePort: previousVersion.servicePort,
+            namespace,
+            pathPrefix,
+            hostname,
+            expirePolicy,
+            autoVersioned: true
+          }, registrationCtx)
+        } catch (err) {
+          if (registrationCtx.tx) throw err
+          registrationCtx.logger.error({ err }, 'Failed to auto-create version for non-versioned deployment')
+        }
+      }
+
+      const registerCurrentVersion = async (result, registrationCtx) => {
+        const policy = app.resolveSkewPolicy
+          ? await app.resolveSkewPolicy(result.application.id, registrationCtx.tx)
+          : null
+        const routingEnabled = Boolean(app.applyHTTPRoute) &&
+          policy?.enabled !== false &&
+          resolveActuation(policy?.mode).routing === 'apply'
+        const registered = await app.registerVersion({
+          applicationId: result.application.id,
+          deploymentId: result.deployment.id,
+          appLabel: versionMeta.appLabel,
+          versionLabel: versionMeta.versionLabel,
+          controllerName: versionMeta.controllerName,
+          serviceName: versionMeta.serviceName,
+          servicePort: versionMeta.servicePort,
+          namespace,
+          pathPrefix: versionMeta.pathPrefix,
+          hostname: versionMeta.hostname,
+          expirePolicy: versionMeta.expirePolicy,
+          buildDeploymentId,
+          autoVersioned: versionMeta.autoVersioned,
+          inPlace: versionMeta.inPlace,
+          ready: routingEnabled ? machineDetails.ready : true,
+          deferUntilRouted: routingEnabled
+        }, registrationCtx)
+        return { registered, routingEnabled }
+      }
+
+      const explicitVersion = versionMeta && !versionMeta.autoVersioned && app.registerVersion
       const result = await app.saveInstance(
-        applicationName, imageId, machineId, namespace, ctx
+        applicationName, imageId, machineId, namespace, ctx,
+        explicitVersion
+          ? {
+              explicitVersion: versionMeta,
+              onSaved: async (saved, registrationCtx) => {
+                await registerPreviousVersion(saved, registrationCtx)
+                return registerCurrentVersion(saved, registrationCtx)
+              }
+            }
+          : undefined
       )
 
       if (result.isNewApplication) {
@@ -451,7 +566,7 @@ module.exports = fp(async function (app) {
         }
 
         await registerWorkflowApp(applicationName, namespace, {
-          workflowUrl: app.env.PLT_WORKFLOW_URL,
+          workflowUrl,
           log: ctx.logger,
           machineId,
           deploymentVersion: depVersion,
@@ -501,96 +616,11 @@ module.exports = fp(async function (app) {
 
       // Skew protection: persist the version and apply provider-specific routing.
       if (versionMeta && app.registerVersion) {
-        const { appLabel, controllerName, serviceName, servicePort, pathPrefix, hostname, expirePolicy, autoVersioned, inPlace } = versionMeta
+        const { appLabel, pathPrefix, hostname } = versionMeta
         // Reassigned below if registration resolves the pod onto a different
         // version than the one detected (an in-place rollout it raced).
         let { versionLabel } = versionMeta
-
-        // Auto-create version for pre-existing non-versioned deployment.
-        // When the first versioned machine registers, check if there are older
-        // non-versioned machines for the same app. If so, create a synthetic
-        // version registry entry so the old deployment enters the normal
-        // draining lifecycle.
-        const existingVersions = await app.platformatic.entities.versionRegistry.find({
-          where: { appLabel: { eq: appLabel } }
-        })
-
-        // Auto-create version for pre-existing non-versioned deployment.
-        // When a versioned machine registers, check if there are older
-        // non-versioned machines for the same app that don't have a version
-        // registry entry yet. If so, create a synthetic entry so the old
-        // deployment enters the normal draining lifecycle.
-        try {
-          const machines = await app.machinist.getMachines(namespace, { 'app.kubernetes.io/name': appLabel }, ctx)
-          const nonVersionedMachines = (machines || []).filter(
-            p => !p.labels?.['plt.dev/version']
-          )
-
-          if (nonVersionedMachines.length > 0) {
-            const oldMachine = nonVersionedMachines[0]
-            const oldVersionLabel = await resolveMachineVersion(oldMachine, () => app.machinist.getMachine(namespace, oldMachine.id, ctx), ctx.logger)
-
-            // Check if this non-versioned deployment already has a version entry
-            const alreadyRegistered = existingVersions.some(v => v.versionLabel === oldVersionLabel)
-
-            if (!alreadyRegistered) {
-              const oldControllerName = oldMachine.controller?.name
-
-              // Find the non-versioned Service by metadata labels
-              // (getMachines only returns machines, not services)
-              const nonVersionedServices = await app.machinist.getServicesByLabels(
-                namespace,
-                { 'app.kubernetes.io/name': appLabel },
-                ctx
-              ).catch(err => {
-                ctx.logger.error({ err }, 'Failed to get services for non-versioned detection')
-                return []
-              })
-              const oldService = nonVersionedServices.filter(
-                s => !s.labels?.['plt.dev/version']
-              )[0]
-              const oldServiceName = oldService?.name
-              const oldServicePort = oldService?.ports?.[0]?.port
-
-              if (oldControllerName && oldServiceName && oldServicePort) {
-                // Find the non-versioned machine's ICC deployment ID
-                let oldDeploymentId = result.deployment.id
-                const oldInstances = await app.platformatic.entities.instance.find({
-                  where: { machineId: { eq: oldMachine.id } }
-                })
-                if (oldInstances.length > 0) {
-                  oldDeploymentId = oldInstances[0].deploymentId
-                }
-
-                ctx.logger.info({
-                  appLabel,
-                  oldVersionLabel,
-                  oldControllerName,
-                  oldServiceName
-                }, 'auto-creating version for pre-existing non-versioned deployment')
-
-                await app.registerVersion({
-                  applicationId: result.application.id,
-                  deploymentId: oldDeploymentId,
-                  appLabel,
-                  versionLabel: oldVersionLabel,
-                  controllerName: oldControllerName,
-                  serviceName: oldServiceName,
-                  servicePort: oldServicePort,
-                  namespace,
-                  pathPrefix,
-                  hostname,
-                  expirePolicy,
-                  // Derived from the image, never declared: an old workload
-                  // already carrying a live version keeps it.
-                  autoVersioned: true
-                }, ctx)
-              }
-            }
-          }
-        } catch (err) {
-          ctx.logger.error({ err }, 'Failed to auto-create version for non-versioned deployment')
-        }
+        if (!explicitVersion) await registerPreviousVersion(result, ctx)
 
         // A version can only be pinned by `?dpl` if it was BUILT with its own
         // version label as PLT_DEPLOYMENT_ID. Because the baked id now beats
@@ -620,46 +650,8 @@ module.exports = fp(async function (app) {
           }, 'version label is not URL-safe or exceeds 63 characters; this version cannot be pinned by query string')
         }
 
-        // Resolved BEFORE registering, because it decides whether the version may
-        // be deferred at all. When ICC is not applying routing -- skew disabled,
-        // so the gateway actuator is not even decorated, or advise mode where an
-        // external actor owns the route -- there is nobody to route and confirm
-        // it, and deferring would strand it at pending-apply forever.
-        const policy = app.resolveSkewPolicy
-          ? await app.resolveSkewPolicy(result.application.id)
-          : null
-        const routingEnabled = Boolean(app.applyHTTPRoute) &&
-          policy?.enabled !== false &&
-          resolveActuation(policy?.mode).routing === 'apply'
-
-        const registered = await app.registerVersion({
-          applicationId: result.application.id,
-          deploymentId: result.deployment.id,
-          appLabel,
-          versionLabel,
-          controllerName,
-          serviceName,
-          servicePort,
-          namespace,
-          pathPrefix,
-          hostname,
-          expirePolicy,
-          buildDeploymentId,
-          autoVersioned,
-          inPlace,
-          // Gate the cutover on readiness: a pod registers before it is Ready, so
-          // activating now would flip the route to a Service with no endpoints.
-          //
-          // Only when ICC is actually routing, though. Readiness on its own also
-          // defers, and with routing off there is no actuator and no checker to
-          // pick the version back up -- it would sit at pending-apply forever.
-          ready: routingEnabled ? machineDetails.ready : true,
-          // Stop at pending-apply and do the cutover below: route first, then
-          // confirm. Activating here would make the version active before its
-          // route exists, and `active` has no funnel back, so a routing failure
-          // could never be retried. Only meaningful when ICC routes at all.
-          deferUntilRouted: routingEnabled
-        }, ctx)
+        const { registered, routingEnabled } = result.registeredVersion ??
+          await registerCurrentVersion(result, ctx)
 
         // Registration may have folded the pod into the live version of its
         // workload; the rest of this flow, and the version returned to the pod,
@@ -779,14 +771,17 @@ module.exports = fp(async function (app) {
     imageId,
     machineId,
     namespace,
-    ctx
+    ctx,
+    { explicitVersion, onSaved } = {}
   ) => {
-    const { entities } = app.platformatic
+    const { entities, sql } = app.platformatic
 
     ctx.logger.debug('Saving a new application instance')
 
-    return app.getGenerationLockTx(async (tx) => {
+    let transactionCtx
+    const result = await app.getGenerationLockTx(async (tx) => {
       ctx = { ...ctx, tx }
+      transactionCtx = ctx
 
       let isNewApplication = false
       let isNewDeployment = false
@@ -805,7 +800,37 @@ module.exports = fp(async function (app) {
 
       let deployment = null
 
-      if (application !== null && generation !== null) {
+      if (explicitVersion) {
+        // The generation lock serializes first replicas; the application lock
+        // also serializes this lookup with version expiry and registration.
+        await tx.query(sql`SELECT pg_advisory_xact_lock(hashtext(${applicationName}))`)
+
+        const versions = await entities.versionRegistry.find({
+          where: {
+            appLabel: { eq: applicationName },
+            versionLabel: { eq: explicitVersion.versionLabel }
+          },
+          orderBy: [{ field: 'createdAt', direction: 'desc' }],
+          limit: 100,
+          tx
+        })
+        const live = versions.find(v => v.status !== 'expired')
+        if (!live && versions.length > 0) {
+          throw new errors.VersionLabelExpired(explicitVersion.versionLabel, applicationName)
+        }
+        if (live && (live.controllerName !== explicitVersion.controllerName || live.namespace !== namespace)) {
+          throw new errors.VersionDeploymentMismatch(explicitVersion.versionLabel, applicationName)
+        }
+        if (live?.deploymentId) {
+          deployment = await app.getDeploymentById(live.deploymentId, ctx)
+          if (!deployment) throw new errors.DeploymentNotFound(live.deploymentId)
+          if (deployment.applicationId !== application.id ||
+            deployment.namespace !== namespace ||
+            deployment.imageId !== imageId) {
+            throw new errors.VersionDeploymentMismatch(explicitVersion.versionLabel, applicationName)
+          }
+        }
+      } else if (application !== null && generation !== null) {
         deployment = await app.getDeploymentByImageId(
           generation.id,
           application.id,
@@ -858,7 +883,7 @@ module.exports = fp(async function (app) {
         tx
       })
 
-      return {
+      const saved = {
         isNewApplication,
         isNewDeployment,
         isRestoredApplication,
@@ -867,7 +892,14 @@ module.exports = fp(async function (app) {
         deployment,
         instance
       }
+      if (onSaved) saved.registeredVersion = await onSaved(saved, ctx)
+      return saved
     }, ctx)
+
+    if (transactionCtx?.__afterCommit) {
+      await app.flushVersionNotifications(transactionCtx)
+    }
+    return result
   })
 
   app.decorate('saveApplicationInstanceStatus', async (instance, status, ctx) => {

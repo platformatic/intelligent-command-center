@@ -9,6 +9,8 @@ const { findActiveController } = require('../lib/active-controller')
 
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = fp(async function (app) {
+  const controlPlaneUrl = app.env.PLT_CONTROL_PLANE_URL.replace(/\/+$/, '')
+
   app.decorate('getApplicationController', async (applicationId) => {
     const controllers = await app.platformatic.entities.controller.find({
       where: { applicationId: { eq: applicationId } },
@@ -33,7 +35,7 @@ module.exports = fp(async function (app) {
     const controllers = await app.getApplicationControllers(applicationId)
     if (controllers.length < 2) return controllers[0] ?? null
 
-    const url = `${app.env.PLT_CONTROL_PLANE_URL.replace(/\/+$/, '')}/applications/${applicationId}/versions`
+    const url = `${controlPlaneUrl}/applications/${applicationId}/versions`
     try {
       const { statusCode, body } = await request(url, { method: 'GET' })
       if (statusCode !== 200) {
@@ -82,6 +84,51 @@ module.exports = fp(async function (app) {
       limit: 1
     })
     return controllers.length === 1 ? controllers[0] : null
+  })
+
+  app.decorate('getApplicationControllerForVersion', async (applicationId, versionLabel) => {
+    const encodedApplicationId = encodeURIComponent(applicationId)
+    const encodedVersionLabel = encodeURIComponent(versionLabel)
+    const url = `${controlPlaneUrl}/applications/${encodedApplicationId}/versions/${encodedVersionLabel}`
+
+    let version
+    try {
+      const { statusCode, body } = await request(url, { method: 'GET' })
+      if (statusCode === 404) {
+        await body.dump()
+        throw new errors.VERSION_NOT_FOUND(versionLabel, applicationId)
+      }
+      if (statusCode !== 200) {
+        await body.dump()
+        throw new errors.VERSION_LOOKUP_FAILED(versionLabel, applicationId)
+      }
+      const payload = await body.json()
+      version = payload.version
+    } catch (err) {
+      if (
+        err instanceof errors.VERSION_NOT_FOUND ||
+        err instanceof errors.VERSION_LOOKUP_FAILED
+      ) throw err
+      app.log.warn({ err, applicationId, versionLabel }, 'Failed to get application version for autoscaler dashboard')
+      throw new errors.VERSION_LOOKUP_FAILED(versionLabel, applicationId)
+    }
+
+    if (!version?.deploymentId) {
+      throw new errors.VERSION_CONTROLLER_NOT_FOUND(versionLabel, applicationId)
+    }
+    const controller = await app.getControllerByDeploymentId(applicationId, version.deploymentId)
+    if (!controller) {
+      throw new errors.VERSION_CONTROLLER_NOT_FOUND(versionLabel, applicationId)
+    }
+    return controller
+  })
+
+  app.decorate('getDashboardController', async (applicationId, versionLabel) => {
+    const controller = versionLabel
+      ? await app.getApplicationControllerForVersion(applicationId, versionLabel)
+      : await app.getActiveApplicationController(applicationId)
+    if (!controller) throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(applicationId)
+    return controller
   })
 
   app.decorate('updateControllerReplicas', async (applicationId, replicas, reason = null, controller = null, options = {}) => {

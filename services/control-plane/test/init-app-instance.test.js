@@ -1722,6 +1722,7 @@ test('should default pathPrefix to / when only plt.dev/hostname is set', async (
 test('should handle duplicate machine registration for the same version', async (t) => {
   const applicationName = 'test-app-dup-version'
   const appLabel = 'dup-version-app'
+  const imageId = randomUUID()
 
   await startActivities(t)
   await startCompliance(t)
@@ -1732,7 +1733,7 @@ test('should handle duplicate machine registration for the same version', async 
   const appliedHTTPRoutes = []
   await startMachinist(t, {
     getMachineDetails: () => ({
-      image: randomUUID(),
+      image: imageId,
       labels: {
         'app.kubernetes.io/name': appLabel,
         'plt.dev/version': 'v1.0.0'
@@ -2921,10 +2922,11 @@ test('a restarted draining pod must not pull production traffic back', async (t)
   await startMainService(t)
 
   let currentVersion = 'v1.0.0'
+  const images = { 'v1.0.0': randomUUID(), 'v2.0.0': randomUUID() }
   const appliedHTTPRoutes = []
   await startMachinist(t, {
     getMachineDetails: () => ({
-      image: randomUUID(),
+      image: images[currentVersion],
       labels: { 'app.kubernetes.io/name': appLabel, 'plt.dev/version': currentVersion },
       controller: { name: `${appLabel}-${currentVersion}` }
     }),
@@ -3220,4 +3222,118 @@ test('workflow handlers of an in-place rollout register under the version regist
   assert.deepStrictEqual(responses.map(r => JSON.parse(r.body).deploymentVersion), [label, label])
   assert.strictEqual(calls.handlers.length, 2)
   assert.deepStrictEqual(calls.handlers.map(h => h.deploymentVersion), [label, label])
+})
+
+test('explicit versions reuse their deployment on scale-up but not across version labels', async (t) => {
+  const appLabel = `version-replicas-${randomUUID()}`
+  const machines = new Map()
+  const scalerControllers = []
+  let serviceAvailable = true
+
+  await startActivities(t)
+  await startCompliance(t)
+  await startMetrics(t)
+  await startScaler(t, { saveMachineController: controller => scalerControllers.push(controller) })
+  await startMainService(t)
+  await startMachinist(t, {
+    getMachineDetails: machineId => machines.get(machineId),
+    getMachines: () => [],
+    getServicesByLabels: (namespace, labels) => serviceAvailable
+      ? [{
+          name: `${appLabel}-${labels['plt.dev/version']}`,
+          labels: {},
+          ports: [{ port: 3042 }]
+        }]
+      : [],
+    listGateways: () => [{
+      metadata: { name: 'platform-gateway', namespace: 'platformatic' },
+      spec: { gatewayClassName: 'eg', listeners: [{ name: 'http', protocol: 'HTTP', port: 80 }] }
+    }],
+    applyHTTPRoute: (namespace, route) => route
+  })
+
+  const controlPlane = await startControlPlane(t, {}, {
+    PLT_FEATURE_SKEW_PROTECTION: 'true',
+    PLT_SKEW_DEFAULT_ROUTING_MODE: 'cookie'
+  })
+  const { entities } = controlPlane.platformatic
+
+  const addPod = (versionLabel, image, controllerName = `${appLabel}-${versionLabel}`) => {
+    const machineId = randomUUID()
+    machines.set(machineId, {
+      image,
+      ready: true,
+      labels: { 'app.kubernetes.io/name': appLabel, 'plt.dev/version': versionLabel },
+      controller: { name: controllerName }
+    })
+    return machineId
+  }
+  const registerPod = machineId => controlPlane.inject({
+    method: 'POST',
+    url: `/pods/${machineId}/instance`,
+    headers: { 'content-type': 'application/json', ...generateMachineHeaders(machineId) },
+    body: {}
+  })
+  const deploymentOf = async machineId => {
+    const instances = await entities.instance.find({ where: { machineId: { eq: machineId } } })
+    assert.strictEqual(instances.length, 1)
+    return instances[0].deploymentId
+  }
+
+  const first = addPod('v1', 'image:1')
+  assert.strictEqual((await registerPod(first)).statusCode, 200)
+  const firstDeployment = await deploymentOf(first)
+
+  const second = addPod('v2', 'image:2')
+  assert.strictEqual((await registerPod(second)).statusCode, 200)
+  assert.notStrictEqual(await deploymentOf(second), firstDeployment)
+
+  const replicas = [addPod('v1', 'image:1'), addPod('v1', 'image:1')]
+  const responses = await Promise.all(replicas.map(registerPod))
+  for (const response of responses) assert.strictEqual(response.statusCode, 200, response.body)
+  for (const machineId of replicas) assert.strictEqual(await deploymentOf(machineId), firstDeployment)
+  assert.strictEqual((await entities.generation.find()).length, 2)
+  assert.strictEqual(scalerControllers.length, 2)
+
+  // If service discovery briefly fails, retry without creating a generation.
+  serviceAvailable = false
+  const waiting = addPod('v1', 'image:1')
+  const unavailable = await registerPod(waiting)
+  assert.strictEqual(unavailable.statusCode, 503, unavailable.body)
+  assert.strictEqual((await entities.generation.find()).length, 2)
+  serviceAvailable = true
+  assert.strictEqual((await registerPod(waiting)).statusCode, 200)
+  assert.strictEqual(await deploymentOf(waiting), firstDeployment)
+
+  const wrongImage = addPod('v1', 'image:changed')
+  const mismatch = await registerPod(wrongImage)
+  assert.strictEqual(mismatch.statusCode, 409, mismatch.body)
+  assert.strictEqual(JSON.parse(mismatch.body).code, 'PLT_CONTROL_PLANE_VERSION_DEPLOYMENT_MISMATCH')
+  assert.strictEqual((await entities.generation.find()).length, 2)
+
+  // A reconnect from the same pod also remains on its original deployment.
+  assert.strictEqual((await registerPod(replicas[0])).statusCode, 200)
+  assert.strictEqual(await deploymentOf(replicas[0]), firstDeployment)
+  assert.strictEqual((await entities.generation.find()).length, 2)
+
+  // A new label is a new rollout even if it brings back a previously used image.
+  const third = addPod('v3', 'image:1')
+  assert.strictEqual((await registerPod(third)).statusCode, 200)
+  assert.notStrictEqual(await deploymentOf(third), firstDeployment)
+  assert.strictEqual((await entities.generation.find()).length, 3)
+
+  await controlPlane.expireVersion(appLabel, 'v1', { logger: controlPlane.log })
+  const latePod = addPod('v1', 'image:1')
+  const late = await registerPod(latePod)
+  assert.strictEqual(late.statusCode, 409, late.body)
+  assert.strictEqual(JSON.parse(late.body).code, 'PLT_CONTROL_PLANE_VERSION_LABEL_EXPIRED')
+  assert.strictEqual((await entities.generation.find()).length, 3)
+
+  // Two first pods of a new label must not both create a generation.
+  const concurrent = [addPod('v4', 'image:4'), addPod('v4', 'image:4')]
+  const firstResponses = await Promise.all(concurrent.map(registerPod))
+  for (const response of firstResponses) assert.strictEqual(response.statusCode, 200, response.body)
+  assert.strictEqual(await deploymentOf(concurrent[0]), await deploymentOf(concurrent[1]))
+  assert.strictEqual((await entities.generation.find()).length, 4)
+  assert.strictEqual(scalerControllers.length, 4)
 })

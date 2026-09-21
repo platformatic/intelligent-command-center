@@ -538,7 +538,7 @@ test('should default expirePolicy to http-traffic when not provided', async (t) 
   assert.strictEqual(store[0].expirePolicy, 'http-traffic')
 })
 
-test('should re-activate an expired version when redeployed', async (t) => {
+test('an expired explicit version cannot be reactivated by a pod', async (t) => {
   const { app, store } = buildApp()
   await app.ready()
   t.after(() => app.close())
@@ -557,24 +557,13 @@ test('should re-activate an expired version when redeployed', async (t) => {
   await app.expireVersion('my-app', 'v1', mockCtx)
   assert.strictEqual(store[0].status, 'expired')
 
-  // Re-deploy v1 — should re-activate it and mark v2 as draining
-  const result = await app.registerVersion({
-    ...baseOpts,
-    deploymentId: 'dep-3',
-    controllerName: 'my-app-v1-new',
-    serviceName: 'my-app-v1-new-svc'
-  }, mockCtx)
-
-  assert.strictEqual(store[0].status, 'active')
-  assert.strictEqual(store[0].controllerName, 'my-app-v1-new')
-  assert.strictEqual(store[0].serviceName, 'my-app-v1-new-svc')
-  assert.strictEqual(store[0].deploymentId, 'dep-3')
-  assert.strictEqual(store[0].drainedAt, null)
-  assert.strictEqual(store[1].status, 'draining')
-  assert.strictEqual(result.isNew, false)
-  assert.strictEqual(result.activeVersion.versionId, 'v1')
-  assert.strictEqual(result.drainingVersions.length, 1)
-  assert.strictEqual(result.drainingVersions[0].versionId, 'v2')
+  await assert.rejects(
+    app.registerVersion({ ...baseOpts, deploymentId: 'dep-3' }, mockCtx),
+    { code: 'PLT_CONTROL_PLANE_VERSION_LABEL_EXPIRED' }
+  )
+  assert.strictEqual(store[0].status, 'expired')
+  assert.strictEqual(store[0].deploymentId, 'dep-1')
+  assert.strictEqual(store[1].status, 'active')
 })
 
 // ── Skew protection disabled — decorators always exist, with safe branches ──
@@ -1197,7 +1186,7 @@ test('a staged registration reports the previously active version as production'
   assert.ok(staged.stagedVersions.some(v => v.versionId === 'v2'))
 })
 
-test('a redeployed expired version defers until its route is applied', async (t) => {
+test('an auto-derived expired version still defers until its route is applied', async (t) => {
   // The redeploy branch previously activated immediately regardless, so a later
   // routing failure left it active with a stale route and nothing to retry.
   const { app, store } = buildApp()
@@ -1208,7 +1197,7 @@ test('a redeployed expired version defers until its route is applied', async (t)
   await app.expireVersion('my-app', 'v1', { ...mockCtx, reason: 'test' }).catch(() => {})
   store[0].status = 'expired'
 
-  const result = await app.registerVersion({ ...baseOpts, ready: true, deferUntilRouted: true }, mockCtx)
+  const result = await app.registerVersion({ ...baseOpts, autoVersioned: true, ready: true, deferUntilRouted: true }, mockCtx)
 
   assert.strictEqual(result.pendingApply, true, 'a ready redeploy must still wait for its route')
   assert.strictEqual(store[0].status, 'pending-apply')

@@ -262,34 +262,38 @@ export async function getScaleConfig (applicationId) {
   }
 }
 
-export async function getAppCount (appId) {
+function versionQuery (versionLabel) {
+  return versionLabel ? `?versionLabel=${encodeURIComponent(versionLabel)}` : ''
+}
+
+export async function getAppCount (appId, versionLabel = null) {
   try {
-    return await callApi('scaler', `/api/v2/application/${appId}/count`)
+    return await callApi('scaler', `/api/v2/application/${appId}/count${versionQuery(versionLabel)}`)
   } catch {
     return null
   }
 }
 
-export async function getAppServices (appId) {
+export async function getAppServices (appId, versionLabel = null) {
   try {
-    const result = await callApi('scaler', `/api/v2/application/${appId}/services`)
+    const result = await callApi('scaler', `/api/v2/application/${appId}/services${versionQuery(versionLabel)}`)
     return Array.isArray(result) ? result : []
   } catch {
     return []
   }
 }
 
-export async function getServiceMetrics (appId, serviceId) {
+export async function getServiceMetrics (appId, serviceId, versionLabel = null) {
   try {
-    return await callApi('scaler', `/api/v2/application/${appId}/service/${serviceId}/metrics`)
+    return await callApi('scaler', `/api/v2/application/${appId}/service/${serviceId}/metrics${versionQuery(versionLabel)}`)
   } catch {
     return null
   }
 }
 
-export async function getServiceInstanceMetrics (appId, serviceId) {
+export async function getServiceInstanceMetrics (appId, serviceId, versionLabel = null) {
   try {
-    return await callApi('scaler', `/api/v2/application/${appId}/service/${serviceId}/instances/metrics`)
+    return await callApi('scaler', `/api/v2/application/${appId}/service/${serviceId}/instances/metrics${versionQuery(versionLabel)}`)
   } catch {
     return null
   }
@@ -312,9 +316,9 @@ export async function getMetricSnapshots (eventId) {
   }
 }
 
-export async function getPodsHealth (appId) {
+export async function getPodsHealth (appId, versionLabel = null) {
   try {
-    return await callApi('scaler', `/api/v2/application/${appId}/pods/health`)
+    return await callApi('scaler', `/api/v2/application/${appId}/pods/health${versionQuery(versionLabel)}`)
   } catch {
     return null
   }

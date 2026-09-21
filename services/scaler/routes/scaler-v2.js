@@ -1,7 +1,5 @@
 'use strict'
 
-const errors = require('../lib/errors')
-
 const countStepEventSchema = {
   type: 'object',
   properties: {
@@ -66,6 +64,11 @@ module.exports = async function (app) {
         },
         required: ['appId']
       },
+      querystring: {
+        type: 'object',
+        properties: { versionLabel: { type: 'string', minLength: 1 } },
+        additionalProperties: false
+      },
       response: {
         200: {
           type: 'object',
@@ -86,13 +89,12 @@ module.exports = async function (app) {
       }
     },
     handler: async (req, reply) => {
-      const controller = await app.getActiveApplicationController(req.params.appId)
-      if (!controller) {
-        throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(req.params.appId)
-      }
+      const { appId } = req.params
+      const { versionLabel } = req.query
 
+      const controller = await app.getDashboardController(appId, versionLabel)
       const snapshot = await app.signalScalerExecutor.predictor.getAppCountSnapshot(
-        req.params.appId,
+        appId,
         controller.controllerId
       )
       if (snapshot === null) {
@@ -111,6 +113,11 @@ module.exports = async function (app) {
           appId: { type: 'string', format: 'uuid' }
         },
         required: ['appId']
+      },
+      querystring: {
+        type: 'object',
+        properties: { versionLabel: { type: 'string', minLength: 1 } },
+        additionalProperties: false
       },
       response: {
         200: {
@@ -149,13 +156,12 @@ module.exports = async function (app) {
       }
     },
     handler: async (req) => {
-      const controller = await app.getActiveApplicationController(req.params.appId)
-      if (!controller) {
-        throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(req.params.appId)
-      }
+      const { appId } = req.params
+      const { versionLabel } = req.query
 
+      const controller = await app.getDashboardController(appId, versionLabel)
       const summary = await app.signalScalerExecutor.predictor.getAppServicesSummary(
-        req.params.appId,
+        appId,
         controller.controllerId
       )
       return summary ?? []
@@ -170,6 +176,11 @@ module.exports = async function (app) {
           appId: { type: 'string', format: 'uuid' }
         },
         required: ['appId']
+      },
+      querystring: {
+        type: 'object',
+        properties: { versionLabel: { type: 'string', minLength: 1 } },
+        additionalProperties: false
       },
       response: {
         200: {
@@ -206,13 +217,12 @@ module.exports = async function (app) {
       }
     },
     handler: async (req, reply) => {
-      const controller = await app.getActiveApplicationController(req.params.appId)
-      if (!controller) {
-        throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(req.params.appId)
-      }
+      const { appId } = req.params
+      const { versionLabel } = req.query
 
+      const controller = await app.getDashboardController(appId, versionLabel)
       const result = await app.signalScalerExecutor.predictor.getAllServicesEluHistory(
-        req.params.appId,
+        appId,
         controller.controllerId
       )
       if (result === null) {
@@ -232,6 +242,11 @@ module.exports = async function (app) {
           serviceId: { type: 'string', minLength: 1 }
         },
         required: ['appId', 'serviceId']
+      },
+      querystring: {
+        type: 'object',
+        properties: { versionLabel: { type: 'string', minLength: 1 } },
+        additionalProperties: false
       },
       response: {
         200: {
@@ -290,15 +305,14 @@ module.exports = async function (app) {
       }
     },
     handler: async (req, reply) => {
-      const controller = await app.getActiveApplicationController(req.params.appId)
-      if (!controller) {
-        throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(req.params.appId)
-      }
+      const { appId, serviceId } = req.params
+      const { versionLabel } = req.query
 
+      const controller = await app.getDashboardController(appId, versionLabel)
       const result = await app.signalScalerExecutor.predictor.getInstancesMetricsByPod(
-        req.params.appId,
+        appId,
         controller.controllerId,
-        req.params.serviceId
+        serviceId
       )
       if (result === null) {
         reply.code(404)
@@ -325,6 +339,11 @@ module.exports = async function (app) {
         },
         required: ['appId', 'serviceId']
       },
+      querystring: {
+        type: 'object',
+        properties: { versionLabel: { type: 'string', minLength: 1 } },
+        additionalProperties: false
+      },
       response: {
         200: {
           type: 'object',
@@ -337,15 +356,14 @@ module.exports = async function (app) {
       }
     },
     handler: async (req, reply) => {
-      const controller = await app.getActiveApplicationController(req.params.appId)
-      if (!controller) {
-        throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(req.params.appId)
-      }
+      const { appId, serviceId } = req.params
+      const { versionLabel } = req.query
 
+      const controller = await app.getDashboardController(appId, versionLabel)
       const snapshot = await app.signalScalerExecutor.predictor.getServiceMetricsSnapshot(
-        req.params.appId,
+        appId,
         controller.controllerId,
-        req.params.serviceId
+        serviceId
       )
       if (!snapshot || (snapshot.elu === null && snapshot.heap === null)) {
         reply.code(404)
@@ -366,6 +384,11 @@ module.exports = async function (app) {
           appId: { type: 'string', format: 'uuid' }
         },
         required: ['appId']
+      },
+      querystring: {
+        type: 'object',
+        properties: { versionLabel: { type: 'string', minLength: 1 } },
+        additionalProperties: false
       },
       response: {
         200: {
@@ -391,12 +414,11 @@ module.exports = async function (app) {
       }
     },
     handler: async (req) => {
-      const controller = await app.getActiveApplicationController(req.params.appId)
-      if (!controller) {
-        throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(req.params.appId)
-      }
+      const { appId } = req.params
+      const { versionLabel } = req.query
+      const controller = await app.getDashboardController(appId, versionLabel)
       return app.signalScalerExecutor.predictor.getPodsHealth(
-        req.params.appId,
+        appId,
         controller.controllerId
       )
     }

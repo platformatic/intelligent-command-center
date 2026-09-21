@@ -450,11 +450,10 @@ module.exports = fp(async function (app) {
   app.decorate('registerVersion', async (opts, ctx) => {
     const { entities, db, sql } = app.platformatic
 
-    const result = await db.tx(async (tx) => {
+    const register = async (tx) => {
       // Acquire a per-app advisory lock so concurrent registrations for the
-      // same app are serialized. Different apps use different lock keys and
-      // do not block each other. The lock is released when the transaction
-      // commits, so there is no deadlock risk (we never hold two locks).
+      // same app are serialized. When sharing the instance transaction, the
+      // generation lock is acquired first, then this application lock.
       await tx.query(sql`SELECT pg_advisory_xact_lock(hashtext(${opts.appLabel}))`)
 
       // Policy changes use the same lock. Resolve only after acquiring it so a
@@ -480,8 +479,23 @@ module.exports = fp(async function (app) {
 
       // At most one live (non-expired) version per label (partial unique index);
       // expired rows are history and may repeat a label.
-      const prevLive = existing.find(v => v.status !== STATES.EXPIRED)
+      let prevLive = existing.find(v => v.status !== STATES.EXPIRED)
       const prevExpired = existing.find(v => v.status === STATES.EXPIRED)
+
+      if (prevLive && !opts.autoVersioned) {
+        if (prevLive.controllerName !== opts.controllerName ||
+          prevLive.namespace !== opts.namespace ||
+          (prevLive.deploymentId && prevLive.deploymentId !== opts.deploymentId)) {
+          throw new errors.VersionDeploymentMismatch(opts.versionLabel, opts.appLabel)
+        }
+        // An advise plan may reserve the label before its first pod exists.
+        if (!prevLive.deploymentId) {
+          prevLive = await entities.versionRegistry.save({
+            input: { id: prevLive.id, deploymentId: opts.deploymentId },
+            tx
+          })
+        }
+      }
 
       // Confirm an advise version: skew off records it as pending-apply at deploy
       // time (no workload yet); a real pod is now registering, so flip it active.
@@ -575,8 +589,13 @@ module.exports = fp(async function (app) {
         }
       }
 
-      // Re-activate an expired version that is being redeployed.
+      // An explicitly declared label identifies one rollout for its lifetime.
+      // A late pod from an expired rollout must not make it active again.
       if (prevExpired) {
+        if (!opts.autoVersioned) {
+          throw new errors.VersionLabelExpired(opts.versionLabel, opts.appLabel)
+        }
+
         const { activated } = await funnelToActive(prevExpired, ctx, tx, {
           deploymentId: opts.deploymentId,
           controllerName: opts.controllerName,
@@ -682,10 +701,13 @@ module.exports = fp(async function (app) {
         targetStatus: activated ? STATES.ACTIVE : STATES.PENDING_APPLY,
         ...(await getVersionState(opts.appLabel, tx))
       }
-    })
-    await flushDeferred(ctx)
+    }
+    const result = ctx?.tx ? await register(ctx.tx) : await db.tx(register)
+    if (!ctx?.tx) await flushDeferred(ctx)
     return result
   })
+
+  app.decorate('flushVersionNotifications', flushDeferred)
 
   // Record (or refresh) an advise-mode version at deploy time, before any
   // workload exists. It carries the plan so the dashboard can show it, and sits

@@ -211,7 +211,7 @@ function PlainDeploymentItem ({ deployment, isLatest = false }) {
 }
 
 function DeploymentItem ({ version, applicationId, isSelected, onSelect }) {
-  const { showSplashScreen } = useICCStore()
+  const { showSplashScreen, config } = useICCStore()
   const planSteps = version.plan?.steps ?? []
 
   function copyPlan (e) {
@@ -229,7 +229,9 @@ function DeploymentItem ({ version, applicationId, isSelected, onSelect }) {
     ? (selectedClassByStatus[version.status] ?? styles.selectedActive)
     : ''
   const versionLabel = version.versionLabel ?? version.version_label ?? version.id ?? ''
-  const autoscalerUrl = `/watts/${applicationId}/autoscaler${versionLabel ? `?versionLabel=${encodeURIComponent(versionLabel)}` : ''}`
+  const autoscalerPath = config['scaler-algorithm-version'] === 'v2' ? 'autoscaler-v2' : 'autoscaler'
+  const versionQuery = versionLabel ? `?versionLabel=${encodeURIComponent(versionLabel)}` : ''
+  const autoscalerUrl = `/watts/${applicationId}/${autoscalerPath}${versionQuery}`
 
   // Lifecycle actions (expire, etc.) live in the Version Manager. This box is a
   // read-only deployment list; draining versions only offer a details link.

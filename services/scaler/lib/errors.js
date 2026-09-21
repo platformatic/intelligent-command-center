@@ -26,6 +26,15 @@ module.exports = {
   APPLICATION_CONTROLLER_NOT_FOUND: createError(
     `${ERROR_PREFIX}_APPLICATION_CONTROLLER_NOT_FOUND`, 'Application controller not found for "%s" application'
   ),
+  VERSION_NOT_FOUND: createError(
+    `${ERROR_PREFIX}_VERSION_NOT_FOUND`, 'Version "%s" not found for application "%s"', 404
+  ),
+  VERSION_CONTROLLER_NOT_FOUND: createError(
+    `${ERROR_PREFIX}_VERSION_CONTROLLER_NOT_FOUND`, 'Controller not found for version "%s" of application "%s"', 404
+  ),
+  VERSION_LOOKUP_FAILED: createError(
+    `${ERROR_PREFIX}_VERSION_LOOKUP_FAILED`, 'Failed to look up version "%s" of application "%s"', 502
+  ),
   FAILED_TO_GET_CONTROLLERS: createError(
     `${ERROR_PREFIX}_FAILED_TO_GET_CONTROLLERS`, 'Failed to get controllers: %s'
   ),
