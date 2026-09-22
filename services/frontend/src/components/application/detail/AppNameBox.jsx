@@ -8,23 +8,7 @@ import { BorderedBox, PlatformaticIcon, Tooltip, VerticalSeparator } from '@plat
 import { getFormattedDate } from '~/utilities/dates'
 import Icons from '@platformatic/ui-components/src/components/icons'
 import useICCStore from '~/useICCStore'
-import * as semver from 'semver'
-// Helper function to get the latest compatible version for an app's current version
-function getLatestCompatibleVersion (currentVersion, packageVersions, packageName) {
-  if (!currentVersion || !packageVersions?.[packageName]) {
-    return null
-  }
-
-  // Extract major version from current version (e.g., "1.52.0" -> 1)
-  const versionMatch = currentVersion.match(/^(\d+)\./)
-  if (!versionMatch) {
-    return null
-  }
-
-  const majorVersion = parseInt(versionMatch[1])
-
-  return packageVersions[packageName][majorVersion] || null
-}
+import { getLatestCompatibleVersion, isOutdated } from './latestCompatibleVersion.js'
 
 function AppNameBox ({
   gridClassName = '',
@@ -42,10 +26,7 @@ function AppNameBox ({
     '@platformatic/runtime'
   )
 
-  // Guard first: latestCompatibleVersion is null when packageVersions has not loaded
-  // (e.g. right after a restart). semver.compare(x, null) throws because typeof null
-  // is 'object', so short-circuit before comparing.
-  const shouldShowWarning = !!latestCompatibleVersion && semver.compare(application.pltVersion, latestCompatibleVersion) < 0
+  const shouldShowWarning = isOutdated(application.pltVersion, latestCompatibleVersion)
 
   const appsDomain = globalState.config?.['apps-domain']
   const appHostname = appsDomain && application.name ? `${application.name}.${appsDomain}` : ''

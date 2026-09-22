@@ -7,12 +7,11 @@ const initialState = {
   isAuthenticated: false,
   breadCrumbs: [],
   currentWindowWidth: 0,
-  packageVersions: {
-    '@platformatic/composer': '1.52.2',
-    '@platformatic/db': '1.52.2',
-    '@platformatic/runtime': '1.52.2',
-    '@platformatic/service': '1.52.2'
-  },
+  // Filled by GET /package_versions with one object per package keyed by
+  // major version (e.g. { '@platformatic/runtime': { 3: '3.69.0' } }). Empty
+  // until then, and empty for good if that request fails, so consumers must
+  // treat a missing package as "nothing to compare against".
+  packageVersions: {},
   enableSidebarFirstLevel: false,
   splashScreen: {
     show: false,
