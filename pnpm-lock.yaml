@@ -369,7 +369,7 @@ importers:
         version: 17.4.2
       mercurius:
         specifier: ^16.0.0
-        version: 16.9.0(graphql@16.14.2)
+        version: 16.10.0(graphql@16.14.2)
       mermaid:
         specifier: ^11.0.0
         version: 11.16.1
@@ -444,7 +444,7 @@ importers:
         version: 8.2.0(supports-color@7.2.0)
       '@fastify/websocket':
         specifier: ^11.0.2
-        version: 11.3.0
+        version: 11.3.1
       '@platformatic/gateway':
         specifier: ^3.54.0
         version: 3.67.0(chokidar@3.6.0)(supports-color@7.2.0)
@@ -493,7 +493,7 @@ importers:
         version: 5.9.0
       mercurius:
         specifier: ^16.0.0
-        version: 16.9.0(graphql@16.14.2)
+        version: 16.10.0(graphql@16.14.2)
       nock:
         specifier: ^14.0.0
         version: 14.0.17
@@ -698,7 +698,7 @@ importers:
         version: 9.3.0
       '@fastify/websocket':
         specifier: ^11.1.0
-        version: 11.3.0
+        version: 11.3.1
       borp:
         specifier: ^1.0.0
         version: 1.0.0
@@ -1338,11 +1338,8 @@ packages:
   '@fastify/view@12.0.0':
     resolution: {integrity: sha512-Prcoim4yTwG6vPnIyGrWViDx6FFnchV0GQWeBgAgywlL1JflGhTLDhIsyd7EkOreYHyqALqxnmhhJhD4NrJTWw==}
 
-  '@fastify/websocket@11.2.0':
-    resolution: {integrity: sha512-3HrDPbAG1CzUCqnslgJxppvzaAZffieOVbLp1DAy1huCSynUWPifSvfdEDUR8HlJLp3sp1A36uOM2tJogADS8w==}
-
-  '@fastify/websocket@11.3.0':
-    resolution: {integrity: sha512-g89ag4BCcD9YP5wBZXixzoLnuf5j89p/sXFcfpCiv2pdEkYYukBEoK3heVzqsp0EAtszVDc2BBZG0KZqeAShIA==}
+  '@fastify/websocket@11.3.1':
+    resolution: {integrity: sha512-3117Fteg0MC9zRl0ilNAQelRb+PNDvNuWe0yJ+jnLthaPPZnlml+GraGpesNUEQvLl8+3C+W4aKZz10XmQ10Mg==}
 
   '@graphql-typed-document-node/core@3.2.0':
     resolution: {integrity: sha512-mB9oAsNCm9aM3/SOv4YtBMqZbYj10R7dkq8byBqxGY/ncFwhf2oQzMV+LCRlWoDSEBJ3COiR1yeDvMtsoOsuFQ==}
@@ -7529,16 +7526,7 @@ snapshots:
       fastify-plugin: 5.1.0
       toad-cache: 3.7.4
 
-  '@fastify/websocket@11.2.0':
-    dependencies:
-      duplexify: 4.1.3
-      fastify-plugin: 5.1.0
-      ws: 8.21.1
-    transitivePeerDependencies:
-      - bufferutil
-      - utf-8-validate
-
-  '@fastify/websocket@11.3.0':
+  '@fastify/websocket@11.3.1':
     dependencies:
       duplexify: 4.1.3
       fastify-plugin: 6.0.0
@@ -8680,7 +8668,7 @@ snapshots:
       '@fastify/accepts': 5.0.4
       '@fastify/basic-auth': 6.2.0
       '@fastify/error': 4.2.0
-      '@fastify/websocket': 11.2.0
+      '@fastify/websocket': 11.3.1
       '@opentelemetry/api': 1.9.1
       '@platformatic/basic': 3.59.0(supports-color@7.2.0)
       '@platformatic/foundation': 3.59.0(supports-color@7.2.0)
@@ -12273,7 +12261,7 @@ snapshots:
     dependencies:
       '@fastify/error': 4.2.0
       '@fastify/static': 10.1.3
-      '@fastify/websocket': 11.3.0
+      '@fastify/websocket': 11.3.1
       fastify-plugin: 6.0.0
       graphql: 16.14.2
       graphql-jit: 0.8.8(graphql@16.14.2)
@@ -12294,7 +12282,7 @@ snapshots:
     dependencies:
       '@fastify/error': 4.2.0
       '@fastify/static': 9.1.3
-      '@fastify/websocket': 11.2.0
+      '@fastify/websocket': 11.3.1
       fastify-plugin: 5.1.0
       graphql: 16.14.2
       graphql-jit: 0.8.7(graphql@16.14.2)
@@ -14103,7 +14091,7 @@ snapshots:
 
   wattpm@3.59.0(supports-color@7.2.0):
     dependencies:
-      '@fastify/websocket': 11.2.0
+      '@fastify/websocket': 11.3.1
       '@platformatic/control': 3.59.0(supports-color@7.2.0)
       '@platformatic/foundation': 3.59.0(supports-color@7.2.0)
       '@platformatic/globals': 3.59.0
