@@ -465,7 +465,7 @@ importers:
         version: 1.3.0
       mqemitter-redis:
         specifier: ^7.0.0
-        version: 7.2.0(supports-color@7.2.0)
+        version: 7.2.1(supports-color@7.2.0)
       platformatic:
         specifier: ^3.54.0
         version: 3.59.0(supports-color@7.2.0)
@@ -685,7 +685,7 @@ importers:
         version: 1.3.0
       mqemitter-redis:
         specifier: ^7.1.0
-        version: 7.2.0(supports-color@7.2.0)
+        version: 7.2.1(supports-color@7.2.0)
       rrule:
         specifier: ^2.8.1
         version: 2.8.1
@@ -5077,8 +5077,8 @@ packages:
   moment@2.30.1:
     resolution: {integrity: sha512-uEmtNhbDOrWPFS+hdjFCBfy9f2YoyzRpwcl+DqpC6taX21FzsTLQVbMV/W7PzNSX6x/bhC1zA3c2UQ5NzH6how==}
 
-  mqemitter-redis@7.2.0:
-    resolution: {integrity: sha512-YdYZgSab9kQsk6JXFYylJVctzAND6q7ps/g8PeqczSd0s+WKH7dXXfpiTrlUNDwmLkMpKPw0DyuQNeo2CeBxLg==}
+  mqemitter-redis@7.2.1:
+    resolution: {integrity: sha512-nsRIWaRVTAF4EEuiKMuLp6SFtKJkteKCK0anCJDMjyOrRTph+aHR6GH/68Evbiq3Va/OCkdc3WFpbCHZcELKAA==}
     engines: {node: '>=20'}
 
   mqemitter@7.1.0:
@@ -8809,7 +8809,7 @@ snapshots:
       camelcase: 6.3.0
       fastify-plugin: 5.1.0
       mqemitter: 7.1.0
-      mqemitter-redis: 7.2.0(supports-color@7.2.0)
+      mqemitter-redis: 7.2.1(supports-color@7.2.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -12390,7 +12390,7 @@ snapshots:
 
   moment@2.30.1: {}
 
-  mqemitter-redis@7.2.0(supports-color@7.2.0):
+  mqemitter-redis@7.2.1(supports-color@7.2.0):
     dependencies:
       hyperid: 3.3.0
       inherits: 2.0.4
