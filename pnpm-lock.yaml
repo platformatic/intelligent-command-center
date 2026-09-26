@@ -216,7 +216,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@10.7.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
 
   services/control-plane:
     dependencies:
@@ -256,7 +256,7 @@ importers:
         version: 5.9.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@10.7.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
 
   services/cron:
     dependencies:
@@ -302,7 +302,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@10.7.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
 
   services/frontend:
     dependencies:
@@ -323,7 +323,7 @@ importers:
         version: 2.4.1
       react-error-boundary:
         specifier: ^6.0.0
-        version: 6.1.5(@types/react@19.2.18)(react@19.2.8)
+        version: 6.1.6(@types/react@19.2.18)(react@19.2.8)
       react-pprof:
         specifier: ^1.1.1
         version: 1.5.1
@@ -399,7 +399,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@10.7.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
       tailwindcss:
         specifier: ^3.4.15
         version: 3.4.19(yaml@2.9.0)
@@ -502,7 +502,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@10.7.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
 
   services/metrics:
     dependencies:
@@ -542,7 +542,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@10.7.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
       undici-oidc-interceptor:
         specifier: ^0.9.0
         version: 0.9.0
@@ -600,7 +600,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@10.7.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
 
   services/risk-service:
     dependencies:
@@ -649,7 +649,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@10.7.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
       undici:
         specifier: ^7.1.0
         version: 7.28.0
@@ -716,7 +716,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@10.7.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
 
   services/traffic-inspector:
     dependencies:
@@ -744,7 +744,7 @@ importers:
         version: 1.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.62.1(eslint@10.7.0(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
 
   services/user-manager:
     dependencies:
@@ -5794,8 +5794,8 @@ packages:
     peerDependencies:
       react: ^19.2.8
 
-  react-error-boundary@6.1.5:
-    resolution: {integrity: sha512-l2nk+KhgM6e79tAiHEs3tXTdiTW4ARniKYMQN+cLY5vQFpDOkxuXKIC4uIwYuIKoMpFQ6jEbQz9wBArUmq7GWA==}
+  react-error-boundary@6.1.6:
+    resolution: {integrity: sha512-CDXPnXDGyFIbkwaaJ6u+xgsRmJhSi6YdgUDW1vnyKHfXp1a9pfAlM+ZET2CDu80/A+8iRcmXN0NSY9BCCoWP5A==}
     peerDependencies:
       '@types/react': ^18.0.0 || ^19.0.0
       react: ^18.0.0 || ^19.0.0
@@ -13262,7 +13262,7 @@ snapshots:
       react: 19.2.8
       scheduler: 0.27.0
 
-  react-error-boundary@6.1.5(@types/react@19.2.18)(react@19.2.8):
+  react-error-boundary@6.1.6(@types/react@19.2.18)(react@19.2.8):
     dependencies:
       react: 19.2.8
     optionalDependencies:
