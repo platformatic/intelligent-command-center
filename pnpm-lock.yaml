@@ -106,7 +106,7 @@ importers:
     devDependencies:
       '@platformatic/next':
         specifier: ^3.54.0
-        version: 3.63.0(supports-color@7.2.0)
+        version: 3.70.0(supports-color@7.2.0)
       '@platformatic/runtime':
         specifier: ^3.54.0
         version: 3.59.0(supports-color@7.2.0)
@@ -2162,8 +2162,8 @@ packages:
     resolution: {integrity: sha512-HpDMRVl+LSg7+2NiW2arOVAovpW6GlzP/28lnpfBVWU1EjZveNgiFXIUfE7IU2EssRJxGz5hXfKTY3BQiP/G4g==}
     engines: {node: '>=22.19.0'}
 
-  '@platformatic/next@3.63.0':
-    resolution: {integrity: sha512-UvtV2enKIY/hq99H72+CEdVp+d8/2pysGKcZzdVgkk13o8kdmwrq3usqRQLKq3ssheIul/w80wfKt2uVrHgUxw==}
+  '@platformatic/next@3.70.0':
+    resolution: {integrity: sha512-Nf+TeYhXf5r2oMPyI1BFtojyDqUK1WIERmaG/qSDU1wHfjAnEvf5+1YoOnZuvlUyNAt6HkdWtmNKPx4orwkhig==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/node@3.63.0':
@@ -3250,11 +3250,6 @@ packages:
   brorand@1.1.0:
     resolution: {integrity: sha512-cKV8tMCEpQs4hK/ik71d6LrPOnpkpGBR0wzxqr68g2m/LB2GxVYQroAjMJZRVM1Y4BCjCKc3vAamxSzOY2RP+w==}
 
-  browserslist@4.28.6:
-    resolution: {integrity: sha512-FQBYNK15VMslhLHpA7+n+n1GOlF1kId2xcCg7/j95f24AOF6VDYMNH4mFxF7KuaTdv627faazpOAjFzMrfJOUw==}
-    engines: {node: ^6 || ^7 || ^8 || ^9 || ^10 || ^11 || ^12 || >=13.7}
-    hasBin: true
-
   browserslist@4.29.1:
     resolution: {integrity: sha512-AUdjuRyCNGUYtqpqfTmWyM4fXay8yIQhmLnvYe/THMGfT9B/34X7xQd3ifKxwyNPPpowVBjLb+64BN9Rn1mizw==}
     engines: {node: ^6 || ^7 || ^8 || ^9 || ^10 || ^11 || ^12 || >=13.7}
@@ -3823,9 +3818,6 @@ packages:
     resolution: {integrity: sha512-e0GOtq/aTQhVdNyDU9e02+wz9oDDM+SIOQxWME2QRjzRX5yyLAuHDE+0aE8vHb9XRC8XD37eO2u57+F09JqFhw==}
     engines: {node: '>=14'}
     hasBin: true
-
-  electron-to-chromium@1.5.393:
-    resolution: {integrity: sha512-kiDJdIUawuEIcp9XoICKp1iTYDEbgguIPq526N1Q7jIQDeQ3CqoMx71025PI/7E48Ddtw2HuWsVjY7afEgNxmg==}
 
   electron-to-chromium@1.5.439:
     resolution: {integrity: sha512-qu6QIPXhsb+CRcAiTMNjR4A1y/7tCYKkKjr5CZXRVih6qkDf79peZ2BpEU3qoDBNCRrcy3Mra3X9nG5oruuA7Q==}
@@ -5342,10 +5334,6 @@ packages:
   node-int64@0.4.0:
     resolution: {integrity: sha512-O5lz91xSOeoXP6DulyHfllpq+Eg00MWitZIbtPfoSEvqIHdl5gfcY6hYzDWnj0qD5tz52PI08u9qUvSVeUBeHw==}
 
-  node-releases@2.0.51:
-    resolution: {integrity: sha512-wRNIrw4DmVLKQlbgOMdkMx27Wrpzes2hh5Jtbi2bjPd+4wJstWIqP5A+lscnqbm0xxmT5Bpg8Lec5ItEBwx6BQ==}
-    engines: {node: '>=18'}
-
   node-releases@2.0.57:
     resolution: {integrity: sha512-kQK9LGGFiHtrWiNhZtA7Qbw17AQz+dmsEKODRIVTXA9+e5MS/2gZEBhYJt13GrAz5/IOZKddH/0Z3TP/Zgo+yw==}
     engines: {node: '>=18'}
@@ -6581,12 +6569,6 @@ packages:
 
   unzipper@0.12.5:
     resolution: {integrity: sha512-tXYOi9R57Uj/2Z25SOs5RRSzq886MBQj2gY8dPL+xl/kv6s6SvByoKfAtvfVeEuhntWDgjd2o9p2lb4TVPAz0A==}
-
-  update-browserslist-db@1.2.3:
-    resolution: {integrity: sha512-Js0m9cx+qOgDxo0eMiFGEueWztz+d4+M3rGlmKPT+T4IS/jP4ylw3Nwpu6cpTTP8R1MAC1kF4VbdLt3ARf209w==}
-    hasBin: true
-    peerDependencies:
-      browserslist: '>= 4.21.0'
 
   update-browserslist-db@1.3.3:
     resolution: {integrity: sha512-pJ2sYawQS0R/WI928Gj5GlPhTGzbMelq0+4INtSYNDV9ErKJcX6xjGWkoG/VnB3dpUm00zALaqkrUD77pO5TDQ==}
@@ -8871,15 +8853,15 @@ snapshots:
       '@platformatic/prom-client': 1.0.0
       '@platformatic/promotel': 0.2.2
 
-  '@platformatic/next@3.63.0(supports-color@7.2.0)':
+  '@platformatic/next@3.70.0(supports-color@7.2.0)':
     dependencies:
       '@babel/generator': 7.29.7
       '@babel/parser': 7.29.7
       '@babel/traverse': 7.29.7(supports-color@7.2.0)
       '@babel/types': 7.29.7
-      '@platformatic/basic': 3.63.0(supports-color@7.2.0)
-      '@platformatic/foundation': 3.63.0(supports-color@7.2.0)
-      '@platformatic/globals': 3.63.0
+      '@platformatic/basic': 3.70.0(supports-color@7.2.0)
+      '@platformatic/foundation': 3.70.0(supports-color@7.2.0)
+      '@platformatic/globals': 3.70.0
       '@platformatic/image-optimizer': 0.2.1(supports-color@7.2.0)
       amaro: 1.1.11
       iovalkey: 0.3.3(supports-color@7.2.0)
@@ -10448,14 +10430,6 @@ snapshots:
 
   brorand@1.1.0: {}
 
-  browserslist@4.28.6:
-    dependencies:
-      baseline-browser-mapping: 2.11.8
-      caniuse-lite: 1.0.30001806
-      electron-to-chromium: 1.5.393
-      node-releases: 2.0.51
-      update-browserslist-db: 1.2.3(browserslist@4.28.6)
-
   browserslist@4.29.1:
     dependencies:
       baseline-browser-mapping: 2.11.26
@@ -11041,8 +11015,6 @@ snapshots:
       minimatch: 9.0.9
       semver: 7.8.5
     optional: true
-
-  electron-to-chromium@1.5.393: {}
 
   electron-to-chromium@1.5.439: {}
 
@@ -12948,8 +12920,6 @@ snapshots:
 
   node-int64@0.4.0: {}
 
-  node-releases@2.0.51: {}
-
   node-releases@2.0.57: {}
 
   nopt@7.2.1:
@@ -14424,12 +14394,6 @@ snapshots:
       fs-extra: 11.3.1
       graceful-fs: 4.2.11
       node-int64: 0.4.0
-
-  update-browserslist-db@1.2.3(browserslist@4.28.6):
-    dependencies:
-      browserslist: 4.28.6
-      escalade: 3.2.0
-      picocolors: 1.1.1
 
   update-browserslist-db@1.3.3(browserslist@4.29.1):
     dependencies:
