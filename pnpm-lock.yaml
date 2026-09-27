@@ -308,7 +308,7 @@ importers:
     dependencies:
       '@platformatic/vite':
         specifier: ^3.54.0
-        version: 3.63.0(supports-color@7.2.0)
+        version: 3.70.0(supports-color@7.2.0)
       cron-validator:
         specifier: ^1.3.1
         version: 1.4.0
@@ -1338,9 +1338,6 @@ packages:
   '@fastify/static@9.1.3':
     resolution: {integrity: sha512-aXrYtsiryLhRxRNaxNqsn7FUISeb7rB9q4eHUPIot5aeQBLNahnz1m6thzm7JWC1poSGXS9XrX8DvuMivp2hkQ==}
 
-  '@fastify/static@9.3.0':
-    resolution: {integrity: sha512-9YMYRpCOtMBrqKYWcqiw7ykOrn4D0jogHpJrFS0KGeSuOwzKMM5/mjj7B0CFLVoQ6htqKYw//Zs7APn9DBq05w==}
-
   '@fastify/swagger@9.7.0':
     resolution: {integrity: sha512-Vp1SC1GC2Hrkd3faFILv86BzUNyFz5N4/xdExqtCgkGASOzn/x+eMe4qXIGq7cdT6wif/P/oa6r1Ruqx19paZA==}
 
@@ -2099,10 +2096,6 @@ packages:
     resolution: {integrity: sha512-hQWukbcOi1SBSMlz4hr6Zah6E1urS+sYpeiHy4kQ9jczT6E+R6VE0PgsOhdv4SZuyPxgfvrEAdDrfcrWrUFT+w==}
     engines: {node: '>=22.19.0'}
 
-  '@platformatic/basic@3.63.0':
-    resolution: {integrity: sha512-Y+0aFl32lrBkEtkkdA+q7hYnHCuqBz47sLXNa8kgKR5NkjmHTRFAxaRAwKGhXb7mWkdeBG8Znwg+g/CL3RlFig==}
-    engines: {node: '>=22.19.0'}
-
   '@platformatic/basic@3.70.0':
     resolution: {integrity: sha512-VGhmpImd3zYfEwSA/B59yoCduegO7nhs6QZGQqsfgD1jOxfYJ/G0hCQSPsASukdYufslej3Km3G8/zfxeiqjBw==}
     engines: {node: '>=22.19.0'}
@@ -2134,10 +2127,6 @@ packages:
     resolution: {integrity: sha512-AuGyJrVXppf447jJOaSDiLfWr3dd/KzD2CKamQtsNZqR4fL5OJUwf7KllxxIeov4usY4Xb+gFRcfW1tkQogl6Q==}
     engines: {node: '>=22.19.0'}
 
-  '@platformatic/foundation@3.63.0':
-    resolution: {integrity: sha512-QpkgEP43b8A0XGgGmY76UCOWO3u6ROspAZykTAia1tLgy4zGZDg5TwVB0q5ykApaRNOJhKwoNG3ddZdqwsB2yw==}
-    engines: {node: '>=22.19.0'}
-
   '@platformatic/foundation@3.70.0':
     resolution: {integrity: sha512-t+fLuBj6KP1EZAE0sAYB8c2m1/NNw3j1RlzxriuMyvUwqGOdpB4tpshFmqSEOtmg3kqNzefxcf/r8+3WHLLNQQ==}
     engines: {node: '>=22.19.0'}
@@ -2150,20 +2139,12 @@ packages:
     resolution: {integrity: sha512-Eiqt7L3B9+Kgx8+F2sosCgmAeYsg4jnKWd/FXAR/xAtU+PcEvGvhkCXdVadH61wuILpgQZuCTc1p15GjNd35IQ==}
     engines: {node: '>=22.19.0'}
 
-  '@platformatic/generators@3.63.0':
-    resolution: {integrity: sha512-Ni1IcrJWEhZsc9FzPtYkfmuoB8OqqD+mtipG3UCYxtseDuCE2Swk6puKGBjIXtWHATsVrg1br898eM+dNhHBYQ==}
-    engines: {node: '>=22.19.0'}
-
   '@platformatic/generators@3.70.0':
     resolution: {integrity: sha512-qVZwjWicJmgMuE8LPPFyCQydTGqJ50W02NZW8x0WyWs/jgJvOZ6cQDut2Py3SPcfpSTD65/9YVO/HDZAyxc4rg==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/globals@3.59.0':
     resolution: {integrity: sha512-RjkmWTx4YFMPo8hxe+5m9BdA87584qBt0qCh4FJoit9GxQfZK9wNiWUaSVmWGeDcsbnMRCLx3SSWJAY6MzMxug==}
-    engines: {node: '>=22.19.0'}
-
-  '@platformatic/globals@3.63.0':
-    resolution: {integrity: sha512-ojGz5ar+OYrA/tzoWBpRPtkFb2+DvG5rDd3JeAY9Pr8uUlAKugX1G+Pxx4BLUi7t1hUJwHVS6ZaEB4XBtHTvqQ==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/globals@3.70.0':
@@ -2184,10 +2165,6 @@ packages:
     resolution: {integrity: sha512-Fo4wCpKOxibDJpU1ovzkI5LqVl+ewLcKGx0lwCzUGJlQYF1jy2wXpqTaN8ej77R4Pe4WOJL2lRCgR5LcKYkVHQ==}
     engines: {node: '>=22.19.0'}
 
-  '@platformatic/itc@3.63.0':
-    resolution: {integrity: sha512-p0uhmBlMbowMZpodsv0q2/fGkzuVrui/WM43eKF0B1o6UKkp6AQt2x8VHpy6sdevmKGM2fTTgvCLgTV4URfQ1w==}
-    engines: {node: '>=22.19.0'}
-
   '@platformatic/itc@3.70.0':
     resolution: {integrity: sha512-76qqtcuZiJzlUXQcE+48jF7mrJKT4QvKA3h7NX8b3FFqz8jIysFSk1yBF2X01zt905JWh6n+lVrtzYGslDPpcA==}
     engines: {node: '>=22.19.0'}
@@ -2200,10 +2177,6 @@ packages:
     resolution: {integrity: sha512-0GOjqO1HTzRroaWjtkbZ4Sd3dgAV2DXPHwKzlPtUmaxjsIPD7A1WNglMJXgp4QURzsfF5OWQsekpTIDQfz1nVA==}
     engines: {node: '>=22.19.0'}
 
-  '@platformatic/metrics@3.63.0':
-    resolution: {integrity: sha512-7W0RaEx6rRmPRzvWz5u/I6yEc87XHV3V24hSPvgUicVGyARhRpzazjQCGWTsg3aRwpXhTgEyG068L6rbXnvo8A==}
-    engines: {node: '>=22.19.0'}
-
   '@platformatic/metrics@3.70.0':
     resolution: {integrity: sha512-HpDMRVl+LSg7+2NiW2arOVAovpW6GlzP/28lnpfBVWU1EjZveNgiFXIUfE7IU2EssRJxGz5hXfKTY3BQiP/G4g==}
     engines: {node: '>=22.19.0'}
@@ -2212,8 +2185,8 @@ packages:
     resolution: {integrity: sha512-Nf+TeYhXf5r2oMPyI1BFtojyDqUK1WIERmaG/qSDU1wHfjAnEvf5+1YoOnZuvlUyNAt6HkdWtmNKPx4orwkhig==}
     engines: {node: '>=22.19.0'}
 
-  '@platformatic/node@3.63.0':
-    resolution: {integrity: sha512-V1YvNxJ5pKjFFriFY82wJhoU1K2T8V1AhHVrTuTHFkCCQ2ehvISyQRQOipJkzyJqtn6pgIFMWlE1MQqf7CUtYw==}
+  '@platformatic/node@3.70.0':
+    resolution: {integrity: sha512-+7awgy6KAeUBJJa/hVJK3m3yGeo0YaAdxQOZjW8OYkP4qHxkk+xqlZ/YNOZ2JDFCK8XOQBBOdPZWyAP3kzuKtw==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/openapi-schema-validator@3.0.0':
@@ -2279,10 +2252,6 @@ packages:
     resolution: {integrity: sha512-e3jK2J7n/i9uy8gt/j8MGt4QeQLFZ+pq8U+fLGYFdJNOWUqIWclcfRJz2Nr1pQoohOBk5O0VDjAKPRlbUC9Gcg==}
     engines: {node: '>=22.19.0'}
 
-  '@platformatic/telemetry@3.63.0':
-    resolution: {integrity: sha512-rF5vmsqCNVIarShs5/JTDAh2n62UrDg4832LF4D5gCUZYi7xJE284SfcTbyGar8LOlCK9XhfAGJSeG3xRBAWoQ==}
-    engines: {node: '>=22.19.0'}
-
   '@platformatic/telemetry@3.70.0':
     resolution: {integrity: sha512-pjyTf/IlQTA9fvXmvLGcYW6n+q2iTH1gTK/lLEXkttVMuGc2WHpz67UCgL3r3q0RpYw8kUQn12y+Bu1z4PUi5w==}
     engines: {node: '>=22.19.0'}
@@ -2293,8 +2262,8 @@ packages:
   '@platformatic/undici-cache-memory@0.9.0':
     resolution: {integrity: sha512-ub1oMcewDpZD5PLFyfXeZYVe3aQBZXVwZ3wUssjvErdavBex+aptvps9UGDDD0k6L1KNlCCJZE74WrxRNGiewg==}
 
-  '@platformatic/vite@3.63.0':
-    resolution: {integrity: sha512-LIGK4uMD1T1cSAB9BczLCKhBeWAOx+ZknGB6372sZBhcn1Y2ruJYS4JgMpRwXpOV6T+4dqG/P+9Z4sCJt3nl/g==}
+  '@platformatic/vite@3.70.0':
+    resolution: {integrity: sha512-FY86t1xxp8rPj2rFMGxH7Sl1Q5EU30sOErW47gufx9Jpr1e+UHo3FH9owf/u82g5bSN1xenVZQjECaWwafM7KA==}
     engines: {node: '>=22.19.0'}
 
   '@protobufjs/aspromise@1.1.2':
@@ -4211,9 +4180,6 @@ packages:
 
   fast-uri@3.1.3:
     resolution: {integrity: sha512-i70LwGWUduXqzicKXWshooq+sWL1K3WUU5rKZNG/0i3a1OSoX3HqhH5WbWwTmqWfor4urUakGPiRQcleRZTwOg==}
-
-  fast-uri@4.1.1:
-    resolution: {integrity: sha512-YPOs1zD5TG2+EZt+r88LwF6mclA7TPkpwMP7ZN3TO2HiHS8TXvq7QA/17iJsV9dubcLo/f8eEYqMBruyQV21hQ==}
 
   fast-uri@4.1.2:
     resolution: {integrity: sha512-TyGmBcbDTZXcb2cj5MV89DrF42DKvb3y5DDUNh95iO+IMeAzMkVSxK1PZRrRIpc9yg8U2GhGdbofNa0LS/a4Bw==}
@@ -7690,15 +7656,6 @@ snapshots:
       fastq: 1.20.1
       glob: 13.0.6
 
-  '@fastify/static@9.3.0':
-    dependencies:
-      '@fastify/accept-negotiator': 2.0.1
-      '@fastify/send': 4.1.0
-      content-disposition: 1.1.0
-      fastify-plugin: 6.0.0
-      fastq: 1.20.1
-      glob: 13.0.6
-
   '@fastify/swagger@9.7.0(supports-color@7.2.0)':
     dependencies:
       fastify-plugin: 5.1.0
@@ -8525,27 +8482,6 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@platformatic/basic@3.63.0(supports-color@7.2.0)':
-    dependencies:
-      '@fastify/error': 4.2.0
-      '@platformatic/foundation': 3.63.0(supports-color@7.2.0)
-      '@platformatic/globals': 3.63.0
-      '@platformatic/itc': 3.63.0
-      '@platformatic/metrics': 3.63.0
-      '@platformatic/telemetry': 3.63.0(supports-color@7.2.0)
-      execa: 9.6.1
-      fast-json-patch: 3.1.1
-      pino: 9.14.0
-      pino-abstract-transport: 2.0.0
-      semver: 7.8.5
-      split2: 4.2.0
-      undici: 7.29.0
-      ws: 8.21.1
-    transitivePeerDependencies:
-      - bufferutil
-      - supports-color
-      - utf-8-validate
-
   '@platformatic/basic@3.70.0(supports-color@7.2.0)':
     dependencies:
       '@fastify/error': 4.2.0
@@ -8684,27 +8620,6 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@platformatic/foundation@3.63.0(supports-color@7.2.0)':
-    dependencies:
-      '@fastify/deepmerge': 3.2.1
-      '@fastify/error': 4.2.0
-      '@iarna/toml': 2.2.5
-      '@watchable/unpromise': 1.0.2
-      ajv: 8.20.0
-      boring-name-generator: 1.0.3
-      colorette: 2.0.20
-      debug: 4.4.3(supports-color@7.2.0)
-      fast-json-patch: 3.1.1
-      json5: 2.2.3
-      leven: 3.1.0
-      pino: 9.14.0
-      pino-pretty: 13.1.3
-      semver: 7.8.5
-      undici: 7.28.0
-      yaml: 2.9.0
-    transitivePeerDependencies:
-      - supports-color
-
   '@platformatic/foundation@3.70.0(supports-color@7.2.0)':
     dependencies:
       '@fastify/deepmerge': 3.2.1
@@ -8786,18 +8701,6 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@platformatic/generators@3.63.0(supports-color@7.2.0)':
-    dependencies:
-      '@fastify/error': 4.2.0
-      '@platformatic/foundation': 3.63.0(supports-color@7.2.0)
-      change-case-all: 2.1.0
-      execa: 9.6.1
-      fastify: 5.10.0
-      pino: 9.14.0
-      undici: 7.29.0
-    transitivePeerDependencies:
-      - supports-color
-
   '@platformatic/generators@3.70.0(supports-color@7.2.0)':
     dependencies:
       '@fastify/error': 4.2.0
@@ -8811,12 +8714,6 @@ snapshots:
       - supports-color
 
   '@platformatic/globals@3.59.0':
-    dependencies:
-      '@opentelemetry/api': 1.9.1
-      '@platformatic/prom-client': 1.0.0
-      pino: 9.14.0
-
-  '@platformatic/globals@3.63.0':
     dependencies:
       '@opentelemetry/api': 1.9.1
       '@platformatic/prom-client': 1.0.0
@@ -8864,13 +8761,6 @@ snapshots:
       '@platformatic/globals': 3.59.0
       '@watchable/unpromise': 1.0.2
 
-  '@platformatic/itc@3.63.0':
-    dependencies:
-      '@fastify/error': 4.2.0
-      '@opentelemetry/api': 1.9.1
-      '@platformatic/globals': 3.63.0
-      '@watchable/unpromise': 1.0.2
-
   '@platformatic/itc@3.70.0':
     dependencies:
       '@fastify/error': 4.2.0
@@ -8890,13 +8780,6 @@ snapshots:
 
   '@platformatic/metrics@3.59.0':
     dependencies:
-      '@platformatic/http-metrics': 0.3.0
-      '@platformatic/prom-client': 1.0.0
-      '@platformatic/promotel': 0.2.2
-
-  '@platformatic/metrics@3.63.0':
-    dependencies:
-      '@platformatic/globals': 3.63.0
       '@platformatic/http-metrics': 0.3.0
       '@platformatic/prom-client': 1.0.0
       '@platformatic/promotel': 0.2.2
@@ -8928,12 +8811,12 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@platformatic/node@3.63.0(supports-color@7.2.0)':
+  '@platformatic/node@3.70.0(supports-color@7.2.0)':
     dependencies:
-      '@platformatic/basic': 3.63.0(supports-color@7.2.0)
-      '@platformatic/foundation': 3.63.0(supports-color@7.2.0)
-      '@platformatic/generators': 3.63.0(supports-color@7.2.0)
-      '@platformatic/globals': 3.63.0
+      '@platformatic/basic': 3.70.0(supports-color@7.2.0)
+      '@platformatic/foundation': 3.70.0(supports-color@7.2.0)
+      '@platformatic/generators': 3.70.0(supports-color@7.2.0)
+      '@platformatic/globals': 3.70.0
       '@watchable/unpromise': 1.0.2
       json5: 2.2.3
       light-my-request: 6.6.0
@@ -9239,28 +9122,6 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@platformatic/telemetry@3.63.0(supports-color@7.2.0)':
-    dependencies:
-      '@fastify/swagger': 9.8.1(supports-color@7.2.0)
-      '@opentelemetry/api': 1.9.1
-      '@opentelemetry/core': 2.8.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/exporter-trace-otlp-grpc': 0.219.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/exporter-trace-otlp-proto': 0.219.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/exporter-zipkin': 2.8.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/instrumentation': 0.219.0(@opentelemetry/api@1.9.1)(supports-color@7.2.0)
-      '@opentelemetry/instrumentation-http': 0.219.0(@opentelemetry/api@1.9.1)(supports-color@7.2.0)
-      '@opentelemetry/instrumentation-undici': 0.29.0(@opentelemetry/api@1.9.1)(supports-color@7.2.0)
-      '@opentelemetry/resources': 2.8.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/sdk-node': 0.219.0(@opentelemetry/api@1.9.1)(supports-color@7.2.0)
-      '@opentelemetry/sdk-trace-base': 2.8.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/semantic-conventions': 1.41.1
-      '@platformatic/foundation': 3.63.0(supports-color@7.2.0)
-      '@platformatic/globals': 3.63.0
-      fast-uri: 4.1.1
-      fastify-plugin: 5.1.0
-    transitivePeerDependencies:
-      - supports-color
-
   '@platformatic/telemetry@3.70.0(supports-color@7.2.0)':
     dependencies:
       '@fastify/swagger': 9.8.1(supports-color@7.2.0)
@@ -9294,14 +9155,14 @@ snapshots:
 
   '@platformatic/undici-cache-memory@0.9.0': {}
 
-  '@platformatic/vite@3.63.0(supports-color@7.2.0)':
+  '@platformatic/vite@3.70.0(supports-color@7.2.0)':
     dependencies:
-      '@fastify/static': 9.3.0
-      '@platformatic/basic': 3.63.0(supports-color@7.2.0)
-      '@platformatic/foundation': 3.63.0(supports-color@7.2.0)
-      '@platformatic/globals': 3.63.0
-      '@platformatic/node': 3.63.0(supports-color@7.2.0)
-      fastify: 5.10.0
+      '@fastify/static': 10.1.4
+      '@platformatic/basic': 3.70.0(supports-color@7.2.0)
+      '@platformatic/foundation': 3.70.0(supports-color@7.2.0)
+      '@platformatic/globals': 3.70.0
+      '@platformatic/node': 3.70.0(supports-color@7.2.0)
+      fastify: 5.11.2
       semver: 7.8.5
     transitivePeerDependencies:
       - bufferutil
@@ -11652,8 +11513,6 @@ snapshots:
   fast-uri@2.4.0: {}
 
   fast-uri@3.1.3: {}
-
-  fast-uri@4.1.1: {}
 
   fast-uri@4.1.2: {}
 
