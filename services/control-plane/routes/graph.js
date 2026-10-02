@@ -4,6 +4,40 @@
 
 const errors = require('../plugins/errors')
 
+// Narrows a graph to the applications the caller can read: nodes of hidden
+// applications are dropped, together with every link and service dependency
+// that points to one of them. A link endpoint without an application (outside
+// traffic) stays.
+function filterGraph (graph, allowed) {
+  if (allowed === '*' || graph === null) return graph
+
+  const visible = new Set(allowed)
+  const isVisible = (applicationId) => applicationId === null || applicationId === undefined || visible.has(applicationId)
+
+  const applications = []
+  for (const application of graph.applications || []) {
+    if (!visible.has(application.id)) continue
+    const services = []
+    for (const service of application.services || []) {
+      if (Array.isArray(service.dependencies)) {
+        services.push({ ...service, dependencies: service.dependencies.filter((dep) => isVisible(dep.applicationId)) })
+      } else {
+        services.push(service)
+      }
+    }
+    applications.push({ ...application, services })
+  }
+
+  const links = []
+  for (const link of graph.links || []) {
+    if (isVisible(link.source?.applicationId) && isVisible(link.target?.applicationId)) {
+      links.push(link)
+    }
+  }
+
+  return { applications, links }
+}
+
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = async function (app) {
   app.get('/graph', {
@@ -92,7 +126,7 @@ module.exports = async function (app) {
         generationId === undefined ||
         generationId === lastGeneration.id
       ) {
-        return app.getMainGraph(lastGeneration, ctx)
+        return filterGraph(await app.getMainGraph(lastGeneration, ctx), req.allowedApplicationIds())
       }
 
       const generation = await app.getGenerationById(generationId)
@@ -100,7 +134,7 @@ module.exports = async function (app) {
         throw errors.GenerationNotFound(generationId)
       }
 
-      return app.getHistoryGraph(generation)
+      return filterGraph(await app.getHistoryGraph(generation), req.allowedApplicationIds())
     }
   })
 }

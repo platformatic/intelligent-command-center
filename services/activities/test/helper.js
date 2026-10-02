@@ -14,7 +14,7 @@ function setUpEnvironment (env = {}) {
 
 async function startActivities (t, envOverride, activities = []) {
   setUpEnvironment(envOverride)
-  // load platofrmatic.json and use the "openapi" option from that file
+  // load platformatic.json and use its "openapi" and "graphql" options
   const platformaticJson = JSON.parse(fs.readFileSync(join(__dirname, '..', 'platformatic.json'), 'utf8'))
   const openapi = platformaticJson.db.openapi
   const capability = await platformaticDb.create(join(__dirname, '..'), {
@@ -25,9 +25,7 @@ async function startActivities (t, envOverride, activities = []) {
     },
     db: {
       connectionString: process.env.PLT_ACTIVITIES_DATABASE_URL,
-      graphql: {
-        graphiql: true
-      },
+      graphql: platformaticJson.db.graphql,
       events: false,
       openapi
     },
@@ -37,6 +35,8 @@ async function startActivities (t, envOverride, activities = []) {
     },
     plugins: {
       paths: [{
+        path: join(__dirname, '..', 'plugins')
+      }, {
         path: join(__dirname, '..', 'routes')
       }]
     }

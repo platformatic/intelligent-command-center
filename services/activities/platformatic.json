@@ -2,7 +2,7 @@
   "$schema": "https://schemas.platformatic.dev/@platformatic/db/3.54.0.json",
   "db": {
     "connectionString": "{PLT_ACTIVITIES_DATABASE_URL}",
-    "graphql": true,
+    "graphql": false,
     "openapi": {
       "ignoreRoutes": [
         {
@@ -45,6 +45,9 @@
   },
   "plugins": {
     "paths": [
+      {
+        "path": "./plugins"
+      },
       {
         "path": "./routes"
       }

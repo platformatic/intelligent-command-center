@@ -9,6 +9,51 @@ const errors = {
   ),
   MissingCredentialsError: createError(
     `${ERROR_PREFIX}_MISSING_CREDENTIALS`, 'Missing session cookie', 400
+  ),
+  SessionUserNotFoundError: createError(
+    `${ERROR_PREFIX}_SESSION_USER_NOT_FOUND`, 'The session user no longer exists', 401
+  ),
+  UserNotFoundError: createError(
+    `${ERROR_PREFIX}_USER_NOT_FOUND`, 'User %s not found', 404
+  ),
+  InternalRouteError: createError(
+    `${ERROR_PREFIX}_INTERNAL_ROUTE`, 'This route is reserved to ICC services', 403
+  ),
+  SuperAdminRequiredError: createError(
+    `${ERROR_PREFIX}_SUPER_ADMIN_REQUIRED`, 'Only a super-admin can %s', 403
+  ),
+  ForbiddenError: createError(
+    `${ERROR_PREFIX}_FORBIDDEN`, '%s', 403
+  ),
+  InvalidRoleError: createError(
+    `${ERROR_PREFIX}_INVALID_ROLE`, 'Invalid role %s, expected one of %s', 400
+  ),
+  LastSuperAdminError: createError(
+    `${ERROR_PREFIX}_LAST_SUPER_ADMIN`, 'Cannot remove or demote the last super-admin', 400
+  ),
+  SelfModificationError: createError(
+    `${ERROR_PREFIX}_SELF_MODIFICATION`, 'You cannot %s your own account', 400
+  ),
+  UserAlreadyExistsError: createError(
+    `${ERROR_PREFIX}_USER_ALREADY_EXISTS`, 'User with email %s already exists', 409
+  ),
+  InvalidTeamError: createError(
+    `${ERROR_PREFIX}_INVALID_TEAM`, 'Invalid team: %s', 400
+  ),
+  TeamNotFoundError: createError(
+    `${ERROR_PREFIX}_TEAM_NOT_FOUND`, 'Team %s not found', 404
+  ),
+  TeamNameConflictError: createError(
+    `${ERROR_PREFIX}_TEAM_NAME_CONFLICT`, 'A team named %s already exists', 409
+  ),
+  MembershipNotFoundError: createError(
+    `${ERROR_PREFIX}_MEMBERSHIP_NOT_FOUND`, 'User %s is not a member of team %s', 404
+  ),
+  InvalidApplicationError: createError(
+    `${ERROR_PREFIX}_INVALID_APPLICATION`, 'Application %s does not exist or is archived', 400
+  ),
+  InvalidEmailError: createError(
+    `${ERROR_PREFIX}_INVALID_EMAIL`, 'Invalid email %s', 400
   )
 }
 

@@ -90,6 +90,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const applicationId = req.params.id
+      req.assertCan('app:write', applicationId)
       const logger = req.log.child({ applicationId })
       const ctx = { req, logger }
 
@@ -139,6 +140,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const applicationId = req.params.id
+      req.assertCan('app:read', applicationId)
       const { limit, offset, sort = 'createdAt', order = 'desc' } = req.query
 
       const application = await app.getApplicationById(applicationId)
@@ -181,6 +183,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { id: applicationId, tokenId } = req.params
+      req.assertCan('app:write', applicationId)
       const logger = req.log.child({ applicationId, tokenId })
       const ctx = { req, logger }
 

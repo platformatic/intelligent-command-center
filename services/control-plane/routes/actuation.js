@@ -47,6 +47,7 @@ module.exports = async function (app) {
     schema: { operationId: 'getActuationMode', params: idParams, response: modeResponse },
     handler: async (req) => {
       const applicationId = req.params.id
+      req.assertCan('app:read', applicationId)
       await requireApplication(applicationId)
       return app.resolveActuationMode(applicationId)
     }
@@ -67,6 +68,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const applicationId = req.params.id
+      req.assertCan('app:write', applicationId)
       await requireApplication(applicationId)
       await app.saveActuationMode(applicationId, req.body.mode)
       req.log.info({ applicationId, mode: req.body.mode }, 'actuation mode updated')

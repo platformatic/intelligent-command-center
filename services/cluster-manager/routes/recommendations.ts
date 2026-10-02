@@ -1,6 +1,25 @@
 /// <reference path="../global.d.ts" />
 
 import { InvalidStatus, InvalidStatusFlow } from '../lib/errors.ts'
+import errors from '../../../lib/errors.js'
+
+// Generated routes pass `{ app, reply }` as the hook context. Internal entity
+// calls pass no context and are not restricted.
+function requestOf (ctx) {
+  return ctx?.reply?.request ?? ctx?.req ?? null
+}
+
+function assertCanReadAllApplications (req) {
+  if (req && req.allowedApplicationIds() !== '*') {
+    throw new errors.PermissionDeniedError('app:read', '*')
+  }
+}
+
+// Recommendations describe the whole cluster: changing them is a global
+// system write.
+function assertSystemWrite (opts) {
+  requestOf(opts?.ctx)?.assertCan('system:write')
+}
 
 /** @param {import('fastify').FastifyInstance} app */
 export default async function (app, opts) {
@@ -11,12 +30,34 @@ export default async function (app, opts) {
     return parseInt(res[0].count)
   })
 
-  app.get('/recommendations/count', async () => {
+  app.get('/recommendations/count', async (req) => {
+    assertCanReadAllApplications(req)
     return await app.getRecommendationsCount()
   })
 
   app.platformatic.addEntityHooks('recommendation', {
+    find: async (find, opts) => {
+      assertCanReadAllApplications(requestOf(opts?.ctx))
+      return find(opts)
+    },
+    count: async (count, opts) => {
+      assertCanReadAllApplications(requestOf(opts?.ctx))
+      return count(opts)
+    },
+    insert: async (insert, opts) => {
+      assertSystemWrite(opts)
+      return insert(opts)
+    },
+    updateMany: async (updateMany, opts) => {
+      assertSystemWrite(opts)
+      return updateMany(opts)
+    },
+    delete: async (del, opts) => {
+      assertSystemWrite(opts)
+      return del(opts)
+    },
     save: async (save, opts) => {
+      assertSystemWrite(opts)
       if (opts.input.id) {
         const recommendation = await app.getRecommendationById(opts.input.id)
         const newStatus = opts.input.status

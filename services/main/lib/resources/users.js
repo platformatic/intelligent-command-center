@@ -2,7 +2,7 @@
 
 const fp = require('fastify-plugin')
 const { request } = require('undici')
-const { LoginError, UserManagerError } = require('../errors')
+const { LoginError, UserManagerError, UnknownUserLoginError } = require('../errors')
 
 const PLT_USER_MANAGER_URL = 'http://user-manager.plt.local'
 
@@ -37,7 +37,7 @@ async function plugin (app) {
       }
     }
     if (res.statusCode === 403) {
-      throw new Error(output.message)
+      throw new UnknownUserLoginError(output.message)
     }
 
     if (output.message) {

@@ -7,6 +7,7 @@ const { once } = require('node:events')
 const { setGlobalDispatcher, Agent } = require('undici')
 const platformaticDb = require('@platformatic/db')
 const createConnectionPool = require('@databases/pg')
+const platformaticJson = require('../platformatic.json')
 
 const connectionString = 'postgres://postgres:postgres@127.0.0.1:5433/cron'
 
@@ -21,10 +22,12 @@ async function getConfig (enableMetrics) {
     port: 0,
     logger: { level: 'error' }
   }
+  // GraphQL is off in platformatic.json, but the tests drive the scheduler
+  // through it.
   config.db = {
     connectionString,
     graphql: true,
-    openapi: true
+    openapi: platformaticJson.db.openapi
   }
 
   config.migrations = {

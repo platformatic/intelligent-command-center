@@ -138,6 +138,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const applicationId = req.params.id
+      req.assertCan('app:read', applicationId)
       const { status, limit, offset } = req.query
 
       const application = await app.getApplicationById(applicationId)
@@ -196,6 +197,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const applicationId = req.params.id
+      req.assertCan('app:read', applicationId)
 
       const application = await app.getApplicationById(applicationId)
       if (application === null) {
@@ -271,6 +273,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { id: applicationId, versionLabel } = req.params
+      req.assertCan('app:write', applicationId)
       const logger = req.log.child({ applicationId, versionLabel })
       const ctx = { req, logger }
 
@@ -324,6 +327,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { id: applicationId, versionLabel } = req.params
+      req.assertCan('app:read', applicationId)
 
       const application = await app.getApplicationById(applicationId)
       if (application === null) {
@@ -375,6 +379,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { id: applicationId, versionLabel } = req.params
+      req.assertCan('app:read', applicationId)
 
       const application = await app.getApplicationById(applicationId)
       if (application === null) {
@@ -422,11 +427,13 @@ module.exports = async function (app) {
   // principal (token-scoped). The token is app-bound, so a CI can fetch the plan
   // without carrying the application UUID.
   async function planVersionActuationHandler (req) {
-    const applicationId = req.params.id ?? req.user?.applicationId
+    const tokenApplicationId = req.user?.type === 'deploy-token' ? req.user.applicationId : undefined
+    const applicationId = req.params.id ?? tokenApplicationId
     const { versionLabel } = req.params
     if (!applicationId) {
       throw new errors.DeployTokenScopeRequired()
     }
+    req.assertCan('app:read', applicationId)
     const logger = req.log.child({ applicationId })
     const ctx = { req, logger }
 
@@ -519,6 +526,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { id: applicationId, versionLabel } = req.params
+      req.assertCan('app:read', applicationId)
 
       const application = await app.getApplicationById(applicationId)
       if (application === null) {
@@ -548,6 +556,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { id: applicationId, versionLabel } = req.params
+      req.assertCan('app:write', applicationId)
       const logger = req.log.child({ applicationId, versionLabel })
       const ctx = { req, logger }
 
@@ -588,6 +597,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { id: applicationId, versionLabel } = req.params
+      req.assertCan('app:write', applicationId)
       const logger = req.log.child({ applicationId, versionLabel })
       const ctx = { req, logger }
 
@@ -628,6 +638,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { id: applicationId, versionLabel } = req.params
+      req.assertCan('app:write', applicationId)
       const logger = req.log.child({ applicationId, versionLabel })
       const ctx = { req, logger }
 
@@ -703,6 +714,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const applicationId = req.params.id
+      req.assertCan('app:write', applicationId)
       const { versionLabels } = req.body
       const logger = req.log.child({ applicationId })
       const ctx = { req, logger }
@@ -815,6 +827,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const applicationId = req.params.id
+      req.assertCan('app:read', applicationId)
 
       const application = await app.getApplicationById(applicationId)
       if (application === null) {
@@ -935,6 +948,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const applicationId = req.params.id
+      req.assertCan('app:write', applicationId)
       const logger = req.log.child({ applicationId })
       const ctx = { req, logger }
 

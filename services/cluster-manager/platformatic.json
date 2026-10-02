@@ -9,7 +9,23 @@
   },
   "db": {
     "connectionString": "{PLT_CLUSTER_MANAGER_DATABASE_URL}",
-    "openapi": true,
+    "graphql": false,
+    "openapi": {
+      "ignoreRoutes": [
+        {
+          "method": "POST",
+          "path": "/recommendations"
+        },
+        {
+          "method": "PUT",
+          "path": "/recommendations"
+        },
+        {
+          "method": "DELETE",
+          "path": "/recommendations/{id}"
+        }
+      ]
+    },
     "schemalock": true
   },
   "migrations": {

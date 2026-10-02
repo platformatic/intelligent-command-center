@@ -12,17 +12,21 @@ import useICCStore from '../../../useICCStore'
 
 import styles from './AutoscalerConfiguration.module.css'
 import DoubleRangeSlider from './DoubleRangeSlider'
+import ReadOnlyNotice from '~/components/common/ReadOnlyNotice'
+import { useCanWriteApp } from '~/hooks/usePermissions'
 export default function AutoscalerConfigration ({ applicationId }) {
   const { scaleConfig } = useLoaderData()
   const { showSplashScreen } = useICCStore()
   const [enableSaveButton, setEnableSaveButton] = useState(false)
   const [config, setConfig] = useState(scaleConfig)
+  const canWrite = useCanWriteApp(applicationId)
 
   async function reloadConfig () {
     const res = await callApi('scaler', `applications/${applicationId}/scale-configs`, 'GET')
     setConfig(res)
   }
   function handleInputChange (key, value) {
+    if (!canWrite) return
     setEnableSaveButton(true)
     setConfig(current => ({
       ...current,
@@ -63,8 +67,9 @@ export default function AutoscalerConfigration ({ applicationId }) {
                 <p className={`${typographyStyles.desktopBodySemibold} ${typographyStyles.textWhite}`}>Autoscaler Configuration</p>
               </div>
             </div>
-            <SaveButtons enabled={enableSaveButton} onSaveButtonClicked={updateScaleConfig} />
+            <SaveButtons enabled={enableSaveButton && canWrite} onSaveButtonClicked={updateScaleConfig} />
           </div>
+          {!canWrite && <ReadOnlyNotice />}
           <div className={styles.doubleRangeSlider}>
             <DoubleRangeSlider
               label='Number of usable pods'

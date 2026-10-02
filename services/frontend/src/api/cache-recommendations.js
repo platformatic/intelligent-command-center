@@ -39,6 +39,16 @@ export const callApiGetCacheRecommendationRoutes = async (recommendationId) => {
     return item
   })
 }
+export const callApiCanWriteCacheRecommendation = async (recommendationId) => {
+  const response = await fetch(`${baseUrl}/recommendations/${recommendationId}/write-access`, {
+    method: 'GET',
+    credentials: 'include'
+  })
+  if (!response.ok) throw new Error(`Failed to check recommendation access: ${response.status}`)
+  const payload = await response.json()
+  return payload.canWrite === true
+}
+
 export const callApiUpdateRecommendationStatus = async (recommendation, newStatus) => {
   const url = `${baseUrl}/recommendations/${recommendation.id}`
   const response = await fetch(url, {

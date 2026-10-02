@@ -13,7 +13,7 @@ import StatusPill from './StatusPill'
 import DetailView from './DetailView'
 import NoDataFound from '~/components/ui/NoDataFound'
 import { callApiGetRecommendations } from '../../api/recommendations'
-import { callApiGetCacheRecommendations, callApiUpdateRecommendationStatus, callApiTriggerTrafficInspector } from '../../api/cache-recommendations'
+import { callApiGetCacheRecommendations, callApiCanWriteCacheRecommendation, callApiUpdateRecommendationStatus, callApiTriggerTrafficInspector } from '../../api/cache-recommendations'
 
 /** @typedef Recommendation
  * @property {string} createdAt
@@ -24,6 +24,10 @@ import { callApiGetCacheRecommendations, callApiUpdateRecommendationStatus, call
 const VISIBLE_ROWS = 16
 export default function RecommendationsHistory () {
   const { showSplashScreen, config } = useICCStore()
+  const canReadAllApps = useICCStore((state) => state.canReadAllApps())
+  const canManageSystem = useICCStore((state) => state.isSuperAdmin())
+  const canManageAllApps = useICCStore((state) => state.isSuperAdmin() || state.user?.grants?.all === 'admin')
+  const accessVersion = useICCStore((state) => state.accessVersion)
   const typeFilterOptions = [
     { label: 'All recommendations', value: 'all' },
     { label: 'System Recommendations', value: 'system' },
@@ -33,6 +37,7 @@ export default function RecommendationsHistory () {
   const [pagesCount, setPagesCount] = useState(0)
   const [showRecommendationModal, setShowRecommendationModal] = useState(false)
   const [detailView, setDetailView] = useState(null)
+  const [canManageDetail, setCanManageDetail] = useState(null)
   const [showConfirmExitFromNewCacheRecommendationModal, setShowConfirmExitFromNewCacheRecommendationModal] = useState(false)
   /** @type {[Recommendation[], React.Dispatch<Recommendation[]>]} */
   const [visibleRows, setVisibleRows] = useState([])
@@ -81,7 +86,28 @@ export default function RecommendationsHistory () {
     if (detailView === null) {
       getRecommendationsHistory()
     }
-  }, [detailView])
+  }, [detailView, canReadAllApps])
+
+  useEffect(() => {
+    if (!canReadAllApps && detailView?.type === 'system') {
+      setShowRecommendationModal(false)
+      setDetailView(null)
+    }
+  }, [canReadAllApps, detailView?.type])
+
+  useEffect(() => {
+    setCanManageDetail(null)
+    if (!detailView) return
+    if (detailView.type === 'system') {
+      setCanManageDetail(canManageSystem)
+      return
+    }
+    let current = true
+    callApiCanWriteCacheRecommendation(detailView.id)
+      .then((canWrite) => { if (current) setCanManageDetail(canWrite) })
+      .catch(() => { if (current) setCanManageDetail(false) })
+    return () => { current = false }
+  }, [detailView?.id, detailView?.type, canManageSystem, accessVersion])
 
   async function getCacheRecommendations () {
     if (!config['cache-recommendations']) {
@@ -94,6 +120,7 @@ export default function RecommendationsHistory () {
   }
 
   async function getSystemRecommendations () {
+    if (!canReadAllApps) return []
     const systemRecommendations = await callApiGetRecommendations()
     return systemRecommendations.map((r) => {
       return { ...r, type: 'system' }
@@ -105,7 +132,8 @@ export default function RecommendationsHistory () {
     const systemRecommendations = await getSystemRecommendations()
     const cacheRecommendations = await getCacheRecommendations()
 
-    const allRecommendations = [...systemRecommendations, ...cacheRecommendations]
+    const currentSystemRecommendations = useICCStore.getState().canReadAllApps() ? systemRecommendations : []
+    const allRecommendations = [...currentSystemRecommendations, ...cacheRecommendations]
 
     // sort by createdAt descending
     allRecommendations.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
@@ -186,7 +214,7 @@ export default function RecommendationsHistory () {
           <Icons.AppOptimizedIcon color={WHITE} size={MEDIUM} />
           <p className={`${typographyStyles.desktopBodyLargeSemibold} ${typographyStyles.textWhite}`}>Recommendations History</p>
         </div>
-        {config['cache-recommendations'] && (
+        {config['cache-recommendations'] && canManageAllApps && (
           <div className={styles.filter}>
             <Button
               textClass={typographyStyles.desktopButtonSmall}
@@ -271,8 +299,23 @@ export default function RecommendationsHistory () {
         <Modal
           key='recommendationDetail'
           layout={MODAL_FULL_RICH_BLACK_V2}
-          setIsOpen={(value) => {
-            if (detailView?.type === 'cache' && detailView?.status === 'new') {
+          setIsOpen={async (value) => {
+            if (!value && canManageDetail === null && detailView?.type === 'cache' && detailView?.status === 'new') {
+              let canWrite = false
+              try {
+                canWrite = await callApiCanWriteCacheRecommendation(detailView.id)
+              } catch {
+                setShowRecommendationModal(value)
+                return
+              }
+              if (canWrite) {
+                setShowConfirmExitFromNewCacheRecommendationModal(true)
+              } else {
+                setShowRecommendationModal(value)
+              }
+              return
+            }
+            if (!value && canManageDetail && detailView?.type === 'cache' && detailView?.status === 'new') {
               setShowConfirmExitFromNewCacheRecommendationModal(true)
             } else {
               setShowRecommendationModal(value)
@@ -283,6 +326,7 @@ export default function RecommendationsHistory () {
         >
           <DetailView
             recommendation={detailView}
+            canManage={canManageDetail}
             onRecommendationUpdate={(newStatus) => {
               setDetailView({
                 ...detailView,

@@ -6,6 +6,7 @@ const { randomUUID } = require('node:crypto')
 const { buildServerWithPlugins } = require('./helper')
 
 const envPlugin = require('../plugins/env')
+const authPlugin = require('../plugins/auth')
 const storePlugin = require('../plugins/store')
 const patternConfigPlugin = require('../plugins/planner/pattern-config')
 const timeWindowCategoriesPlugin = require('../plugins/planner/time-window-categories')
@@ -24,6 +25,7 @@ const HOUR = 60 * 60 * 1000
 
 const PLUGINS = [
   envPlugin,
+  authPlugin,
   storePlugin,
   patternConfigPlugin,
   timeWindowCategoriesPlugin,

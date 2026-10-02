@@ -21,6 +21,14 @@ test('should get activities\' types', async (t) => {
     SCALED_UP: 'Application Scaled Up',
     SCALED_DOWN: 'Application Scaled Down',
     CONFIG_UPDATE: 'Application Configuration Update',
-    VERSION_REGISTRY_UPDATE: 'Version Registry Update'
+    VERSION_REGISTRY_UPDATE: 'Version Registry Update',
+    TEAM_CREATE: 'Team Create',
+    TEAM_UPDATE: 'Team Update',
+    TEAM_DELETE: 'Team Delete',
+    TEAM_MEMBER_ADD: 'Team Member Add',
+    TEAM_MEMBER_REMOVE: 'Team Member Remove',
+    TEAM_MEMBER_ROLE_CHANGE: 'Team Member Role Change',
+    TEAM_APPLICATION_ASSIGN: 'Team Watt Assign',
+    TEAM_APPLICATION_UNASSIGN: 'Team Watt Unassign'
   })
 })

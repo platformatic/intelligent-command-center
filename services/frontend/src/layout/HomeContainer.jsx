@@ -20,6 +20,8 @@ export default function HomeContainer () {
   const navigation = useNavigation()
   const globalState = useICCStore()
   const { enableSidebarFirstLevel, config } = globalState
+  // Settings (users, teams, sync, system jobs) is super-admin only.
+  const superAdmin = useICCStore((state) => state.isSuperAdmin())
 
   const defaultTopItems = [{
     link: '/recommendations-history',
@@ -103,11 +105,13 @@ export default function HomeContainer () {
             link: '/profile',
             label: 'My Profile',
             iconName: 'UserIcon'
-          }, {
-            link: '/settings',
-            label: 'Settings',
-            iconName: 'GearIcon'
-          }]}
+          }, ...(superAdmin
+            ? [{
+                link: '/settings',
+                label: 'Settings',
+                iconName: 'GearIcon'
+              }]
+            : [])]}
         />
         <Outlet />
       </div>

@@ -77,6 +77,8 @@ Migrations are handled by individual services using `@platformatic/sql-mapper`.
 
 Uses `@fastify/secure-session` with encrypted cookies and OAuth2 providers (GitHub, Google). The session encryption key must be generated before development.
 
+Authorization uses global roles (`super-admin`, `user`) and team memberships (`admin`, `viewer`) on Watts; see `docs/teams-and-permissions.md`. The gateway calls user-manager `POST /authorize`, which reloads the user and its grant set, and forwards the principal to services in the `x-user` header (`{ id, email, username, role, grants }`, or `grantsRef` when too large). Services register `lib/permissions-plugin.js` for `req.can`, `req.assertCan`, `req.allowedApplicationIds` and `req.applicationFilter`.
+
 ## Testing
 
 - Backend services use Borp testing framework

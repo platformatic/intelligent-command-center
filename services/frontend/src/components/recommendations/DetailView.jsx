@@ -29,6 +29,7 @@ import useICCStore from '../../useICCStore'
 
 export default function DetailView ({
   recommendation = null,
+  canManage = false,
   onRecommendationUpdate = (newStatus) => {}
 }) {
   const [currentStatus, setCurrentStatus] = useState(recommendation?.status)
@@ -37,6 +38,7 @@ export default function DetailView ({
 
   const [modalCurrentPage, setModalCurrentPage] = useState(CACHE_RECOMMENDATION_DETAIL_PAGE)
   const [selectedRoute, setSelectedRoute] = useState(null)
+  const canWriteSelectedRoute = useICCStore((state) => state.canWriteApp(selectedRoute?.applicationId))
   const [history, setHistory] = useState([])
   const { showSplashScreen } = useICCStore()
 
@@ -101,6 +103,7 @@ export default function DetailView ({
               setSelectedRoute(route)
             }}
             onOptimizationDone={async (allRoutesOptimized = false) => {
+              if (!canManage) return
               if (recommendation.status === 'done') {
                 return
               }
@@ -134,27 +137,29 @@ export default function DetailView ({
                 <span>Cache Tags</span>
               </div>
               <div>
-                <Button
-                  label='Apply Changes'
-                  size={SMALL}
-                  onClick={async () => {
-                    const payload = {
-                      recommendationId: recommendation.id,
-                      routeId: selectedRoute.id,
-                      cacheTag,
-                      ttl: selectedRoute.ttl,
-                      varyHeaders: selectedRoute.varyHeaders
-                    }
-                    await callApiUpdateRecommendationRoute(payload)
-                    showSplashScreen({
-                      title: 'Cache Tag Applied',
-                      content: 'You successfully edited this Cache Tag',
-                      type: 'success'
-                    })
-                  }}
-                  color={RICH_BLACK}
-                  backgroundColor={WHITE}
-                />
+                {canWriteSelectedRoute && (
+                  <Button
+                    label='Apply Changes'
+                    size={SMALL}
+                    onClick={async () => {
+                      const payload = {
+                        recommendationId: recommendation.id,
+                        routeId: selectedRoute.id,
+                        cacheTag,
+                        ttl: selectedRoute.ttl,
+                        varyHeaders: selectedRoute.varyHeaders
+                      }
+                      await callApiUpdateRecommendationRoute(payload)
+                      showSplashScreen({
+                        title: 'Cache Tag Applied',
+                        content: 'You successfully edited this Cache Tag',
+                        type: 'success'
+                      })
+                    }}
+                    color={RICH_BLACK}
+                    backgroundColor={WHITE}
+                  />
+                )}
               </div>
             </div>
             <div className={styles.subPageSecondaryText}>
@@ -240,12 +245,14 @@ export default function DetailView ({
           )}
           {title}
           <StatusPill status={currentStatus} />
-          <ActionSelector
-            status={currentStatus}
-            changeStatus={handleChangeStatus}
-            onAbort={(status) => onAbort(recommendation, status)}
-            onConfirm={(status) => onConfirm(recommendation, status)}
-          />
+          {canManage && (
+            <ActionSelector
+              status={currentStatus}
+              changeStatus={handleChangeStatus}
+              onAbort={(status) => onAbort(recommendation, status)}
+              onConfirm={(status) => onConfirm(recommendation, status)}
+            />
+          )}
         </div>
       )
     }

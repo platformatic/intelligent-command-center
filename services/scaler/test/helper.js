@@ -21,6 +21,7 @@ const fp = require('fastify-plugin')
 const createConnectionPool = require('@databases/pg')
 const Redis = require('iovalkey')
 const { scanKeys } = require('../../../lib/redis-utils')
+const serviceConfig = require('../platformatic.json')
 
 const connectionString = 'postgres://postgres:postgres@127.0.0.1:5433/scaler'
 const valkeyConnectionString = 'redis://localhost:6343'
@@ -38,29 +39,10 @@ async function getConfig () {
   }
   config.db = {
     connectionString,
+    // Same generated routes as production
+    graphql: serviceConfig.db.graphql,
     openapi: {
-      ignoreRoutes: [
-        {
-          method: 'POST',
-          path: '/controllers'
-        },
-        {
-          method: 'POST',
-          path: '/alerts'
-        },
-        {
-          method: 'POST',
-          path: '/flamegraphs'
-        },
-        {
-          method: 'GET',
-          path: '/flamegraphs'
-        },
-        {
-          method: 'POST',
-          path: '/signals'
-        }
-      ]
+      ignoreRoutes: serviceConfig.db.openapi.ignoreRoutes
     },
     limit: {
       default: 100,

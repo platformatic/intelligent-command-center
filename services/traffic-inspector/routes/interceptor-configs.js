@@ -20,6 +20,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { recommendationId, applicationId } = req.params
+      req.assertCan('app:read', applicationId)
 
       const logger = req.log.child({ recommendationId, applicationId })
       const ctx = { logger, req }
@@ -51,6 +52,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { recommendationId, applicationId } = req.params
+      req.assertCan('app:write', applicationId)
 
       const logger = req.log.child({ recommendationId, applicationId })
       const ctx = { logger, req }

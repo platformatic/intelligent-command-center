@@ -11,6 +11,8 @@ import Paginator from '~/components/ui/Paginator'
 import { getFormattedTimeAndDate } from '~/utilities/dates'
 import { getDeployTokens, createDeployToken, revokeDeployToken } from '~/api'
 import styles from './DeployTokensConfiguration.module.css'
+import ReadOnlyNotice from '~/components/common/ReadOnlyNotice'
+import { useCanWriteApp } from '~/hooks/usePermissions'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const LIMIT = 10
@@ -65,6 +67,8 @@ export default function DeployTokensConfiguration ({ applicationId }) {
   const [revealed, setRevealed] = useState(null)
   const [notice, setNotice] = useState(null)
   const [busy, setBusy] = useState(false)
+  // Creating and revoking tokens has no read-only use: viewers see the list.
+  const canWrite = useCanWriteApp(applicationId)
 
   async function loadTokens (targetPage = page, sortCol = sort, sortOrder = order) {
     const { deployTokens, totalCount: count } = await getDeployTokens(applicationId, {
@@ -186,37 +190,41 @@ export default function DeployTokensConfiguration ({ applicationId }) {
             </div>
           )}
 
-          <div className={`${commonStyles.tinyFlexRow} ${commonStyles.fullWidth} ${commonStyles.itemsCenter}`}>
-            <Forms.Input
-              name='deployTokenName'
-              placeholder='Token label'
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              backgroundColor={RICH_BLACK}
-              borderColor={WHITE}
-            />
-            <Forms.Select
-              options={EXPIRY_OPTIONS}
-              value={EXPIRY_OPTIONS.find((option) => option.value === expiryDays)?.label ?? 'Never'}
-              onSelect={(event) => setExpiryDays(event.detail.value)}
-              backgroundColor={RICH_BLACK}
-              borderColor={WHITE}
-              mainColor={WHITE}
-              borderListColor={WHITE}
-              optionsBorderedBottom={false}
-              defaultContainerClassName={styles.expirySelect}
-              defaultOptionsClassName={typographyStyles.desktopButtonSmall}
-            />
-            <Button
-              textClass={typographyStyles.desktopButtonSmall}
-              paddingClass={commonStyles.smallButtonPadding}
-              label='New token'
-              onClick={create}
-              disabled={busy}
-              color={RICH_BLACK}
-              backgroundColor={WHITE}
-            />
-          </div>
+          {!canWrite && <ReadOnlyNotice />}
+
+          {canWrite && (
+            <div className={`${commonStyles.tinyFlexRow} ${commonStyles.fullWidth} ${commonStyles.itemsCenter}`}>
+              <Forms.Input
+                name='deployTokenName'
+                placeholder='Token label'
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                backgroundColor={RICH_BLACK}
+                borderColor={WHITE}
+              />
+              <Forms.Select
+                options={EXPIRY_OPTIONS}
+                value={EXPIRY_OPTIONS.find((option) => option.value === expiryDays)?.label ?? 'Never'}
+                onSelect={(event) => setExpiryDays(event.detail.value)}
+                backgroundColor={RICH_BLACK}
+                borderColor={WHITE}
+                mainColor={WHITE}
+                borderListColor={WHITE}
+                optionsBorderedBottom={false}
+                defaultContainerClassName={styles.expirySelect}
+                defaultOptionsClassName={typographyStyles.desktopButtonSmall}
+              />
+              <Button
+                textClass={typographyStyles.desktopButtonSmall}
+                paddingClass={commonStyles.smallButtonPadding}
+                label='New token'
+                onClick={create}
+                disabled={busy}
+                color={RICH_BLACK}
+                backgroundColor={WHITE}
+              />
+            </div>
+          )}
 
           {totalCount > 0 && (
             <>
@@ -245,7 +253,7 @@ export default function DeployTokensConfiguration ({ applicationId }) {
                         <td>{token.lastUsedAt ? getFormattedTimeAndDate(token.lastUsedAt) : 'Never used'}</td>
                         <td><StatusPill status={state} backgroundColor={STATE_COLORS[state] ?? WARNING_YELLOW} /></td>
                         <td>
-                          {state === 'active' && (
+                          {state === 'active' && canWrite && (
                             <Button
                               textClass={typographyStyles.desktopButtonSmall}
                               paddingClass={commonStyles.smallButtonPadding}

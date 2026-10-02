@@ -27,6 +27,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const applicationId = req.params.id
+      req.assertCan('app:write', applicationId)
 
       const logger = req.log.child({ applicationId })
       const ctx = { req, logger }

@@ -7,6 +7,7 @@ const fp = require('fastify-plugin')
 const deployRoute = require('../routes/deploy')
 const { buildDeployment } = require('../lib/deployment-builder')
 const { deriveVersion } = require('../lib/version')
+const authPlugin = require('../plugins/auth')
 
 function buildApp (opts = {}) {
   const app = fastify({ logger: false })
@@ -16,12 +17,6 @@ function buildApp (opts = {}) {
     // Mirror the env plugin: routes read the cluster apps domain off app.env to
     // derive an application's public hostname on deploy.
     app.decorate('env', opts.env ?? {})
-    // Mimic auth-context-plugin: the gateway injects the resolved principal as
-    // x-user, and control-plane exposes it as req.user. Token-scoped routes read
-    // the application from it.
-    app.addHook('onRequest', async (req) => {
-      if (req.headers['x-user']) req.user = JSON.parse(req.headers['x-user'])
-    })
     app.decorate('getApplicationById', async (id) => opts.applications?.[id] ?? null)
     // The deploy API no longer gates on the mode, but /deploy/plan still reports it.
     app.decorate('resolveActuationMode', async () => ({ mode: opts.mode ?? 'observe' }))
@@ -54,6 +49,7 @@ function buildApp (opts = {}) {
     }
   }, { name: 'mocks' }))
 
+  app.register(authPlugin)
   app.register(deployRoute)
   return { app, calls }
 }
@@ -394,4 +390,38 @@ test('the deploy plan still uses the plain name on kubernetes', async (t) => {
   })
 
   assert.strictEqual(calls.getDesiredRouting[0].prospective.serviceName, 'leads-demo-v3')
+})
+
+// ── permissions: personas forged through x-user ──
+
+const viewer = { id: 'u1', role: 'user', grants: { all: null, apps: { [APP_ID]: 'viewer' } } }
+const admin = { id: 'u2', role: 'user', grants: { all: null, apps: { [APP_ID]: 'admin' } } }
+const none = { id: 'u3', role: 'user', grants: { all: null, apps: {} } }
+
+test('deploy: only an app admin (or its deploy token) can deploy or plan', async (t) => {
+  const { app, calls } = buildApp({ applications: { ...apps, other: { id: 'other', name: 'other' } }, latestDeployment: { namespace: 'platformatic' } })
+  await app.ready()
+  t.after(() => app.close())
+
+  const payload = { image: 'reg/leads-demo:abc', version: 'v3' }
+  for (const user of [viewer, none]) {
+    for (const url of [`/applications/${APP_ID}/deploy`, `/applications/${APP_ID}/deploy/plan`]) {
+      const res = await app.inject({ method: 'POST', url, headers: { 'x-user': JSON.stringify(user) }, payload })
+      assert.strictEqual(res.statusCode, 403, url)
+    }
+  }
+  assert.strictEqual(calls.applyWorkload.length, 0)
+
+  const ok = await app.inject({ method: 'POST', url: `/applications/${APP_ID}/deploy`, headers: { 'x-user': JSON.stringify(admin) }, payload })
+  assert.strictEqual(ok.statusCode, 200)
+  assert.strictEqual(calls.applyWorkload.length, 1)
+
+  const token = { 'x-user': JSON.stringify({ type: 'deploy-token', applicationId: APP_ID }) }
+  const otherApp = await app.inject({ method: 'POST', url: '/applications/other/deploy', headers: token, payload })
+  assert.strictEqual(otherApp.statusCode, 403)
+
+  // The token-scoped route takes the application from a deploy token only.
+  const userScoped = await app.inject({ method: 'POST', url: '/deploy', headers: { 'x-user': JSON.stringify({ ...admin, applicationId: APP_ID }) }, payload })
+  assert.strictEqual(userScoped.statusCode, 400)
+  assert.strictEqual(calls.applyWorkload.length, 1)
 })

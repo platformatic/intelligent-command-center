@@ -7,6 +7,7 @@ import { WHITE, TRANSPARENT, ERROR_RED, ACTIVE_AND_INACTIVE_STATUS } from '@plat
 import { Button } from '@platformatic/ui-components'
 
 import callApi from '~/api/common'
+import { useCanWriteApp } from '~/hooks/usePermissions'
 
 import typographyStyles from '~/styles/Typography.module.css'
 import commonStyles from '~/styles/CommonStyles.module.css'
@@ -33,6 +34,8 @@ export default function RunActions ({ appId, runId, runStatus, events, onSuccess
   const [cancelling, setCancelling] = useState(false)
   const [message, setMessage] = useState(null)
   const [showReplayConfirm, setShowReplayConfirm] = useState(false)
+  // Replay, wake-up and cancel change the Watt: app:write only.
+  const canWrite = useCanWriteApp(appId)
 
   const { hasPendingSleeps } = useMemo(() => analyzeEvents(events), [events])
   const isRunActive = runStatus === 'pending' || runStatus === 'running'
@@ -106,7 +109,7 @@ export default function RunActions ({ appId, runId, runStatus, events, onSuccess
           paddingClass={commonStyles.smallButtonPadding}
           textClass={`${typographyStyles.desktopButtonSmall} ${typographyStyles.textWhite}`}
           onClick={() => setShowReplayConfirm(true)}
-          disabled={rerunning || isRunActive || versionExpired}
+          disabled={!canWrite || rerunning || isRunActive || versionExpired}
           bordered
         />
         <Button
@@ -118,7 +121,7 @@ export default function RunActions ({ appId, runId, runStatus, events, onSuccess
           paddingClass={commonStyles.smallButtonPadding}
           textClass={`${typographyStyles.desktopButtonSmall} ${typographyStyles.textWhite}`}
           onClick={handleWakeUp}
-          disabled={wakingUp || !hasPendingSleeps || versionExpired}
+          disabled={!canWrite || wakingUp || !hasPendingSleeps || versionExpired}
           bordered
         />
         <Button
@@ -130,7 +133,7 @@ export default function RunActions ({ appId, runId, runStatus, events, onSuccess
           paddingClass={commonStyles.smallButtonPadding}
           textClass={`${typographyStyles.desktopButtonSmall} ${typographyStyles.textErrorRed}`}
           onClick={handleCancel}
-          disabled={cancelling || !isRunActive || versionExpired}
+          disabled={!canWrite || cancelling || !isRunActive || versionExpired}
           bordered
         />
       </div>

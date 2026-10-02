@@ -7,6 +7,8 @@ import SaveButtons from './SaveButtons'
 import useICCStore from '~/useICCStore'
 import { getSkewProtectionPolicy, putSkewProtectionPolicy } from '~/api'
 import styles from './SkewProtectionConfiguration.module.css'
+import ReadOnlyNotice from '~/components/common/ReadOnlyNotice'
+import { useCanWriteApp } from '~/hooks/usePermissions'
 
 // Each mode is a segmented option with a one-line caption of who owns what.
 // Manage is hidden while its ICC-owned deploy path is being reworked.
@@ -33,6 +35,7 @@ export default function SkewProtectionConfiguration ({ applicationId }) {
   const [requiresApproval, setRequiresApproval] = useState(false)
   const [routingMode, setRoutingMode] = useState('query')
   const [cookieRoutingSupported, setCookieRoutingSupported] = useState(true)
+  const canWrite = useCanWriteApp(applicationId)
 
   async function loadPolicy () {
     const policy = await getSkewProtectionPolicy(applicationId)
@@ -58,7 +61,7 @@ export default function SkewProtectionConfiguration ({ applicationId }) {
   // (observe/manage). In advise ICC returns a plan and never flips the route, so
   // approval can't be enforced -- it's forced off and read-only there. All the
   // controls except the Enabled toggle are read-only while skew protection is off.
-  const controlsDisabled = !enabled
+  const controlsDisabled = !enabled || !canWrite
   const approvalDisabled = controlsDisabled || mode === 'advise'
   const approvalChecked = mode === 'advise' ? false : requiresApproval
 
@@ -89,8 +92,9 @@ export default function SkewProtectionConfiguration ({ applicationId }) {
               <Icons.AppSettingsIcon color={WHITE} size={MEDIUM} />
               <p className={`${typographyStyles.desktopBodySemibold} ${typographyStyles.textWhite}`}>Skew Protection</p>
             </div>
-            <SaveButtons enabled={enableSaveButton} onSaveButtonClicked={save} />
+            <SaveButtons enabled={enableSaveButton && canWrite} onSaveButtonClicked={save} />
           </div>
+          {!canWrite && <ReadOnlyNotice />}
 
           <p className={`${typographyStyles.desktopBodySmall} ${typographyStyles.opacity70} ${typographyStyles.textWhite}`}>
             Version routing and draining for this Watt. Available because the cluster skew-protection feature is enabled.
@@ -106,6 +110,7 @@ export default function SkewProtectionConfiguration ({ applicationId }) {
                 name='enabled'
                 checked={enabled}
                 size={SMALL}
+                disabled={!canWrite}
                 onChange={() => { setEnabled((value) => !value); setEnableSaveButton(true) }}
               />
             </div>

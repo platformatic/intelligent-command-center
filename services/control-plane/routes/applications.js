@@ -54,6 +54,8 @@ module.exports = async function (app) {
       }
     },
     handler: async (req) => {
+      req.assertCan('app:create')
+
       const name = req.body.name.trim()
       const logger = req.log.child({ name })
       const ctx = { req, logger }
@@ -101,6 +103,8 @@ module.exports = async function (app) {
     },
     handler: async (req, reply) => {
       const applicationId = req.params.id
+      req.assertCan('app:write', applicationId)
+
       const logger = req.log.child({ applicationId })
       const ctx = { req, logger }
 
@@ -165,6 +169,8 @@ module.exports = async function (app) {
     },
     handler: async (req, reply) => {
       const applicationId = req.params.id
+      req.assertCan('app:write', applicationId)
+
       const logger = req.log.child({ applicationId })
       const ctx = { req, logger }
 

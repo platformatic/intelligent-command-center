@@ -6,6 +6,8 @@ const { randomUUID } = require('node:crypto')
 
 const userLoginEvent = require('../events/user-login-event')
 const createApplicationEvent = require('../events/create-application-event')
+const teamEvent = require('../events/team-event')
+const { getPayloadForEventType, getTypes } = require('../events')
 
 const testUser = {
   id: randomUUID(),
@@ -37,4 +39,36 @@ test('create application event helper', async (t) => {
     objectId: applicationId,
     objectType: 'application'
   })
+})
+
+test('team event helper', async (t) => {
+  const teamId = randomUUID()
+  const applicationId = randomUUID()
+
+  assert.deepEqual(teamEvent('TEAM_MEMBER_ADD', {
+    userId: testUser.id,
+    username: testUser.username,
+    targetId: teamId,
+    data: { teamName: 'ops', memberEmail: 'a@b.c', role: 'viewer' }
+  }), {
+    userId: testUser.id,
+    username: 'testuser',
+    applicationId: null,
+    objectId: teamId,
+    objectType: 'team',
+    event: 'TEAM_MEMBER_ADD',
+    description: 'added a@b.c to team "ops" as viewer',
+    data: { teamName: 'ops', memberEmail: 'a@b.c', role: 'viewer' }
+  })
+
+  const payload = getPayloadForEventType('TEAM_APPLICATION_ASSIGN', {
+    userId: testUser.id,
+    username: testUser.username,
+    targetId: teamId,
+    applicationId,
+    data: { teamName: 'ops' }
+  })
+  assert.strictEqual(payload.applicationId, applicationId)
+  assert.strictEqual(payload.description, 'assigned a Watt to team "ops"')
+  assert.strictEqual(getTypes().TEAM_CREATE, 'Team Create')
 })

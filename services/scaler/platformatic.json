@@ -5,28 +5,268 @@
   },
   "db": {
     "connectionString": "{PLT_SCALER_DATABASE_URL}",
-    "graphql": true,
+    "graphql": false,
     "openapi": {
       "ignoreRoutes": [
         {
           "method": "POST",
+          "path": "/applicationScaleConfigs"
+        },
+        {
+          "method": "PUT",
+          "path": "/applicationScaleConfigs"
+        },
+        {
+          "method": "PUT",
+          "path": "/applicationScaleConfigs/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/applicationScaleConfigs/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/flamegraphs"
+        },
+        {
+          "method": "PUT",
+          "path": "/flamegraphs"
+        },
+        {
+          "method": "PUT",
+          "path": "/flamegraphs/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/flamegraphs/{id}"
+        },
+        {
+          "method": "POST",
           "path": "/controllers"
+        },
+        {
+          "method": "PUT",
+          "path": "/controllers"
+        },
+        {
+          "method": "PUT",
+          "path": "/controllers/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/controllers/{id}"
         },
         {
           "method": "POST",
           "path": "/alerts"
         },
         {
-          "method": "POST",
-          "path": "/flamegraphs"
+          "method": "PUT",
+          "path": "/alerts"
         },
         {
-          "method": "GET",
-          "path": "/flamegraphs"
+          "method": "PUT",
+          "path": "/alerts/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/alerts/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/scaleEvents"
+        },
+        {
+          "method": "PUT",
+          "path": "/scaleEvents"
+        },
+        {
+          "method": "PUT",
+          "path": "/scaleEvents/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/scaleEvents/{id}"
         },
         {
           "method": "POST",
           "path": "/signals"
+        },
+        {
+          "method": "PUT",
+          "path": "/signals"
+        },
+        {
+          "method": "PUT",
+          "path": "/signals/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/signals/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/metricSnapshots"
+        },
+        {
+          "method": "PUT",
+          "path": "/metricSnapshots"
+        },
+        {
+          "method": "PUT",
+          "path": "/metricSnapshots/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/metricSnapshots/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/countSnapshots"
+        },
+        {
+          "method": "PUT",
+          "path": "/countSnapshots"
+        },
+        {
+          "method": "PUT",
+          "path": "/countSnapshots/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/countSnapshots/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/applicationPatternConfigs"
+        },
+        {
+          "method": "PUT",
+          "path": "/applicationPatternConfigs"
+        },
+        {
+          "method": "PUT",
+          "path": "/applicationPatternConfigs/{applicationId}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/applicationPatternConfigs/{applicationId}"
+        },
+        {
+          "method": "POST",
+          "path": "/timeWindowPredictions"
+        },
+        {
+          "method": "PUT",
+          "path": "/timeWindowPredictions"
+        },
+        {
+          "method": "PUT",
+          "path": "/timeWindowPredictions/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/timeWindowPredictions/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/timeSlotStats"
+        },
+        {
+          "method": "PUT",
+          "path": "/timeSlotStats"
+        },
+        {
+          "method": "PUT",
+          "path": "/timeSlotStats/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/timeSlotStats/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/timeWindowStats"
+        },
+        {
+          "method": "PUT",
+          "path": "/timeWindowStats"
+        },
+        {
+          "method": "PUT",
+          "path": "/timeWindowStats/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/timeWindowStats/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/schedules"
+        },
+        {
+          "method": "PUT",
+          "path": "/schedules"
+        },
+        {
+          "method": "PUT",
+          "path": "/schedules/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/schedules/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/suggestions"
+        },
+        {
+          "method": "PUT",
+          "path": "/suggestions"
+        },
+        {
+          "method": "PUT",
+          "path": "/suggestions/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/suggestions/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/userSchedules"
+        },
+        {
+          "method": "PUT",
+          "path": "/userSchedules"
+        },
+        {
+          "method": "PUT",
+          "path": "/userSchedules/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/userSchedules/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/scheduledSlots"
+        },
+        {
+          "method": "PUT",
+          "path": "/scheduledSlots"
+        },
+        {
+          "method": "PUT",
+          "path": "/scheduledSlots/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/scheduledSlots/{id}"
+        },
+        {
+          "method": "GET",
+          "path": "/flamegraphs"
         },
         {
           "method": "GET",

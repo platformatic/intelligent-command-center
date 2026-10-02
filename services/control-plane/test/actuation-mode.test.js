@@ -7,6 +7,7 @@ const fp = require('fastify-plugin')
 const actuationRoutes = require('../routes/actuation')
 const actuationPolicyPlugin = require('../plugins/actuation-policy')
 const deployRoute = require('../routes/deploy')
+const authPlugin = require('../plugins/auth')
 
 const APP_ID = 'app-1'
 const apps = { [APP_ID]: { id: APP_ID, name: 'leads-demo' } }
@@ -25,6 +26,7 @@ function buildRouteApp (opts = {}) {
       store.mode = mode
     })
   }, { name: 'mocks' }))
+  app.register(authPlugin)
   app.register(actuationRoutes)
   return { app, calls, store }
 }
@@ -102,9 +104,6 @@ function buildSkewOffApp () {
     }
   })
   app.register(fp(async (app) => {
-    app.addHook('onRequest', async (req) => {
-      if (req.headers['x-user']) req.user = JSON.parse(req.headers['x-user'])
-    })
     app.decorate('getApplicationById', async (id) => apps[id] ?? null)
     app.decorate('getLatestDeployment', async () => ({ namespace: 'platformatic' }))
     app.decorate('applyWorkload', async (o) => {
@@ -117,6 +116,7 @@ function buildSkewOffApp () {
 
   // Real plugins/routes under test.
   app.register(actuationPolicyPlugin)
+  app.register(authPlugin)
   app.register(actuationRoutes)
   app.register(deployRoute)
   return { app, calls }

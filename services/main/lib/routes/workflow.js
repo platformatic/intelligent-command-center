@@ -2,6 +2,7 @@
 'use strict'
 
 const { request } = require('undici')
+const { PermissionDeniedError } = require('../../../../lib/errors')
 
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = async function (app) {
@@ -14,6 +15,22 @@ module.exports = async function (app) {
 
   // getK8SJWTToken reloads the projected SA token when it expires; a token
   // cached once at startup expires within a day and the workflow service 401s.
+  // Workflow routes address a Watt by name, so the gateway cannot scope them.
+  // Reads need app:read and run actions need app:write on that Watt.
+  async function checkAccess (req, permission) {
+    if (!req.user) return
+    const applicationId = await app.applicationIdByName(req.params.appId)
+    if (!applicationId) {
+      throw new PermissionDeniedError(permission, req.params.appId)
+    }
+    req.assertCan(permission, applicationId)
+  }
+
+  app.addHook('preHandler', async (req) => {
+    if (!req.params?.appId) return
+    await checkAccess(req, req.method === 'GET' ? 'app:read' : 'app:write')
+  })
+
   async function authHeaders () {
     const token = await app.getK8SJWTToken()
     return token ? { authorization: `Bearer ${token}` } : {}

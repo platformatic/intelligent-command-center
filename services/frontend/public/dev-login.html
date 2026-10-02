@@ -1,18 +1,70 @@
-<html>
+<!doctype html>
+<html lang="en">
   <head>
-    <script type="text/javascript">
-      <!--
-      function delayer(){
-          location.href = '{{REDIRECT_URL}}'
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ICC</title>
+    <link rel="icon" href="/favicon.svg">
+    <style>
+      @font-face {
+        font-family: 'Inter';
+        src: url('/fonts/Inter/Inter-VariableFont_slnt,wght.ttf');
       }
-      //-->
-      </script>
+      html, body {
+        height: 100%;
+        margin: 0;
+      }
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 20px;
+        background: #00050b;
+        color: #ffffff;
+        font-family: 'Inter', system-ui, sans-serif;
+      }
+      img {
+        width: 56px;
+        height: 56px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 600;
+      }
+      p {
+        margin: 0;
+        font-size: 14px;
+        color: rgba(255, 255, 255, 0.7);
+      }
+      a {
+        color: #21fa90;
+      }
+      .spinner {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        border: 3px solid rgba(255, 255, 255, 0.2);
+        border-top-color: #21fa90;
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to { transform: rotate(360deg); }
+      }
+    </style>
   </head>
-  <body onLoad="setTimeout('delayer()', 1000)">
-    
-    <h1>Login Successful!</h1>
-
-    <p>Please wait to be redirected....</p>
-
+  <body>
+    <img src="/favicon.svg" alt="">
+    <div class="spinner" role="status" aria-label="Loading"></div>
+    <h1>You are logged in</h1>
+    <!-- The gateway fills in the address. It appears once: only the first
+         occurrence is replaced. -->
+    <p>Opening the Intelligent Command Center. <a id="continue" href="{{REDIRECT_URL}}">Continue</a> if nothing happens.</p>
+    <script>
+      setTimeout(function () {
+        location.href = document.getElementById('continue').href
+      }, 400)
+    </script>
   </body>
 </html>

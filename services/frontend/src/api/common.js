@@ -21,7 +21,10 @@ export async function callApiPaginated (service, url) {
 
   if (response.status !== 200) {
     const message = output?.message || output?.error || response.statusText
-    throw new Error(`Failed to call GET ${service}${url}: ${message}`)
+    const error = new Error(`Failed to call GET ${service}${url}: ${message}`)
+    error.status = response.status
+    error.code = output?.code
+    throw error
   }
 
   const items = Array.isArray(output) ? output : []
@@ -63,7 +66,11 @@ export default async function callApi (service, url, method, body, headers) {
 
   if (response.status !== 200) {
     console.error(`Failed to call ${method} ${service}${url}: ${output.message || output.error}`)
-    throw new Error(`Failed to call ${method} ${service}${url}: ${output.message || output.error}`)
+    const error = new Error(`Failed to call ${method} ${service}${url}: ${output.message || output.error}`)
+    // Callers (and the route error page) use these to detect a 403.
+    error.status = response.status
+    error.code = output?.code
+    throw error
   }
   // if output is an array return it
   if (Array.isArray(output)) {

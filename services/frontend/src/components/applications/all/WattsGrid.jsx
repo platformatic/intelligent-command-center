@@ -9,12 +9,18 @@ import { MEDIUM, WHITE } from '@platformatic/ui-components/src/components/consta
 import Icons from '@platformatic/ui-components/src/components/icons'
 import { getApplicationsWithMetadata } from '../../../api'
 import useSubscribeToUpdates from '~/hooks/useSubscribeToUpdates'
+import useICCStore from '~/useICCStore'
 
 export default function WattsGrid () {
   const [allApplications, setAllApplications] = useState([])
   const [innerLoading, setInnerLoading] = useState(true)
   const [filteredApplications, setFilteredApplications] = useState([])
   const [search, setSearch] = useState('')
+  // Bumped when a refresh finds different grants: reload the visible Watts.
+  const accessVersion = useICCStore((state) => state.accessVersion)
+  // Watts that just answered 403 leave the grid before the reload completes.
+  const forbiddenApplicationIds = useICCStore((state) => state.forbiddenApplicationIds)
+  const canReadAllApps = useICCStore((state) => state.canReadAllApps())
 
   const { readyState, lastMessage } = useSubscribeToUpdates('applications')
 
@@ -36,6 +42,8 @@ export default function WattsGrid () {
   }, [lastMessage, readyState])
 
   async function loadApplications () {
+    // The backend returns only the Watts the user can read; no second
+    // client-side grant filter here.
     const applications = await getApplicationsWithMetadata()
     setAllApplications([...applications])
     setInnerLoading(false)
@@ -44,27 +52,51 @@ export default function WattsGrid () {
   }
   useEffect(() => {
     loadApplications()
-  }, [])
+  }, [accessVersion])
 
   // apply filters to the loaded applications
   useEffect(() => {
     if (allApplications.length > 0) {
       setInnerLoading(false)
     }
-    if (search && search !== '') {
-      setFilteredApplications(allApplications.filter(application => application.name.toLowerCase().includes(search.toLowerCase())))
-    } else {
-      setFilteredApplications([...allApplications])
-    }
-  }, [allApplications, search])
+    setFilteredApplications(filterWatts(allApplications, forbiddenApplicationIds, search))
+  }, [allApplications, search, forbiddenApplicationIds])
 
-  function onClearFilterApplicationName () {
-    setSearch('')
-  }
+  return (
+    <WattsGridView
+      loading={innerLoading}
+      applications={allApplications}
+      filteredApplications={filteredApplications}
+      canReadAllApps={canReadAllApps}
+      onClearSearch={() => setSearch('')}
+      onChangeSearch={(value) => setSearch(value)}
+    />
+  )
+}
 
-  function onChangeFilterApplicationName (value) {
-    setSearch(value)
+// The backend already returns only the Watts the user can read. This drops
+// the ones that just answered 403 (until the reload) and applies the search.
+export function filterWatts (applications, forbiddenApplicationIds = [], search = '') {
+  const query = (search ?? '').toLowerCase()
+  const out = []
+  for (const application of applications) {
+    if (forbiddenApplicationIds.includes(application.id)) continue
+    if (query && !application.name.toLowerCase().includes(query)) continue
+    out.push(application)
   }
+  return out
+}
+
+export function WattsGridView ({
+  loading = false,
+  applications = [],
+  filteredApplications = [],
+  canReadAllApps = true,
+  onClearSearch = () => {},
+  onChangeSearch = () => {}
+}) {
+  const innerLoading = loading
+  const allApplications = applications
 
   function renderComponent () {
     if (innerLoading) {
@@ -88,6 +120,16 @@ export default function WattsGrid () {
     }
 
     if (allApplications.length === 0) {
+      // A user without an all-Watts grant sees only the Watts assigned to
+      // their teams, so an empty list usually means no assignment yet.
+      if (!canReadAllApps) {
+        return (
+          <NoDataFound
+            title='No Watts assigned to your teams'
+            subTitle={<span>You can see a Watt once it is assigned to one of your teams.<br />Ask a super-admin to add you to a team or to assign Watts to your teams.</span>}
+          />
+        )
+      }
       return (
         <NoDataFound title='No watts found' subTitle={<span>There are no existing watts yet.</span>} />
       )
@@ -97,8 +139,8 @@ export default function WattsGrid () {
         <div className={styles.filtersContainer}>
           <SearchBarV2
             placeholder='Search by Watt name'
-            onClear={onClearFilterApplicationName}
-            onChange={onChangeFilterApplicationName}
+            onClear={onClearSearch}
+            onChange={onChangeSearch}
             inputTextClassName={`${typographyStyles.desktopBodySmall} ${typographyStyles.textWhite}`}
             paddingClass={styles.searchBarPaddingClass}
           />

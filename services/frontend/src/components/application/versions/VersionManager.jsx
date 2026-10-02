@@ -13,6 +13,8 @@ import StatusPill from '~/components/common/StatusPill'
 import NoDataFound from '~/components/ui/NoDataFound'
 import PlanView from './PlanView'
 import { previewUrl } from './versionPreview'
+import ReadOnlyNotice from '~/components/common/ReadOnlyNotice'
+import { useCanWriteApp } from '~/hooks/usePermissions'
 import Paginator from '~/components/ui/Paginator'
 import { getFormattedTimeAndDate } from '~/utilities/dates'
 import {
@@ -85,6 +87,9 @@ function formatRps (value) {
 
 export default function VersionManager () {
   const { application } = useRouteLoaderData('appRoot')
+  // Approve, reject, promote and expire need app:write; viewers still see
+  // the versions, their audit and advised plans.
+  const canWrite = useCanWriteApp(application.id)
   const [versions, setVersions] = useState([])
   const [totalCount, setTotalCount] = useState(0)
   const [page, setPage] = useState(0)
@@ -247,6 +252,8 @@ export default function VersionManager () {
           )}
         </div>
 
+        {!canWrite && <ReadOnlyNotice />}
+
         {notice && (
           <div className={`${styles.notice} ${notice.type === 'error' ? styles.noticeError : notice.type === 'info' ? styles.noticeInfo : styles.noticeSuccess} ${commonStyles.tinyFlexRow} ${commonStyles.fullWidth} ${commonStyles.itemsCenter} ${commonStyles.justifyBetween}`}>
             <p className={`${typographyStyles.desktopBodySmall} ${typographyStyles.textWhite}`}>{notice.text}</p>
@@ -342,7 +349,7 @@ export default function VersionManager () {
                                     paddingClass={commonStyles.smallButtonPadding}
                                     label='Expire'
                                     onClick={() => runAction('expire', version.versionLabel)}
-                                    disabled={busy === `expire:${version.versionLabel}`}
+                                    disabled={!canWrite || busy === `expire:${version.versionLabel}`}
                                     color={ERROR_RED}
                                     backgroundColor={TRANSPARENT}
                                     bordered
@@ -357,7 +364,7 @@ export default function VersionManager () {
                                 paddingClass={commonStyles.smallButtonPadding}
                                 label={ACTION_LABELS[action]}
                                 onClick={() => runAction(action, version.versionLabel)}
-                                disabled={busy === `${action}:${version.versionLabel}`}
+                                disabled={!canWrite || busy === `${action}:${version.versionLabel}`}
                                 color={isDestructive(action) ? ERROR_RED : RICH_BLACK}
                                 backgroundColor={isDestructive(action) ? TRANSPARENT : WHITE}
                                 bordered

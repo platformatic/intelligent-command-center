@@ -1,40 +1,74 @@
-import React, { useEffect, useState } from 'react'
-import { WHITE, RICH_BLACK, DULLS_BACKGROUND_COLOR, TRANSPARENT, MODAL_POPUP_V2, MEDIUM, BLACK_RUSSIAN, SMALL } from '@platformatic/ui-components/src/components/constants'
+import React, { useEffect, useMemo, useState } from 'react'
+import { WHITE, RICH_BLACK, DULLS_BACKGROUND_COLOR, TRANSPARENT, MODAL_POPUP_V2, MEDIUM, BLACK_RUSSIAN } from '@platformatic/ui-components/src/components/constants'
 import typographyStyles from '~/styles/Typography.module.css'
 import commonStyles from '~/styles/CommonStyles.module.css'
 import styles from './Users.module.css'
+import teamsStyles from '~/components/settings/teams/Teams.module.css'
 import Icons from '@platformatic/ui-components/src/components/icons'
-import { BorderedBox, Button, Modal } from '@platformatic/ui-components'
-import TableUsers from './TableUsers'
-import {
-  getApiUsers,
-  callApiRemoveUser,
-  callApiChangeRoleUser,
-  callApiInviteUser
-} from '~/api'
+import { BorderedBox, Button, Modal, SearchBarV2 } from '@platformatic/ui-components'
 import Forms from '@platformatic/ui-components/src/components/forms'
+import TableUsers from './TableUsers'
 import RemoveUser from './RemoveUser'
-import ChangeRoleUser from './ChangeRoleUser'
 import InviteUser from './InviteUser'
+import UserAccessPanel from './UserAccessPanel'
+import {
+  callApiRemoveUser,
+  getApplicationsRaw,
+  getTeams,
+  getUsersGrantsSummary
+} from '~/api'
 import useICCStore from '~/useICCStore'
-import { isSuperAdmin } from '../../../utils'
+import { retryOnce } from '~/utilities/retry'
+import { countSuperAdmins, userStatus } from '~/permissions'
 
+const STATUS_OPTIONS = [
+  { label: 'All statuses', value: 'all' },
+  { label: 'Active', value: 'Active' },
+  { label: 'Pending', value: 'Pending' }
+]
+
+export function filterUsers (users, search, status) {
+  const query = (search ?? '').trim().toLowerCase()
+  const out = []
+  for (const user of users) {
+    if (status && status !== 'all' && userStatus(user) !== status) continue
+    if (query) {
+      const haystack = `${user.username ?? ''} ${user.email ?? ''}`.toLowerCase()
+      if (!haystack.includes(query)) continue
+    }
+    out.push(user)
+  }
+  return out
+}
+
+// Settings > Users, super-admin only (the Settings route is guarded).
 function Users () {
-  const globalState = useICCStore()
-  const { showSplashScreen, user: loggedUser, config } = globalState
+  const showSplashScreen = useICCStore((state) => state.showSplashScreen)
+  const loggedUser = useICCStore((state) => state.user)
+  const config = useICCStore((state) => state.config)
+  // Bumped when anyone changes users, teams or memberships (see AccessWatcher).
+  const accessVersion = useICCStore((state) => state.accessVersion)
+  const refreshAccess = useICCStore((state) => state.refreshAccess)
   const [users, setUsers] = useState([])
-  const [filteredUsers, setFilteredUsers] = useState([])
-  const [showOnlyJoinedUsers, setShowOnlyJoinedUsers] = useState(false)
+  const [teams, setTeams] = useState([])
+  const [applicationNames, setApplicationNames] = useState({})
+  const [loading, setLoading] = useState(true)
+  const [search, setSearch] = useState('')
+  const [status, setStatus] = useState('all')
   const [selectedUser, setSelectedUser] = useState(null)
+  const [userToRemove, setUserToRemove] = useState(null)
   const [showModalInviteUser, setShowModalInviteUser] = useState(false)
-  const [showModalRemoveUser, setShowModalRemoveUser] = useState(false)
-  const [showModalChangeRole, setShowModalChangeRole] = useState(false)
+
+  const canInvite = Boolean(config['invite-users'])
+  const superAdminCount = countSuperAdmins(users)
+  const filteredUsers = useMemo(() => filterUsers(users, search, status), [users, search, status])
 
   async function loadUsers () {
     try {
-      const users = await getApiUsers()
-      setUsers([...users])
-      setFilteredUsers([...users])
+      const summaries = await retryOnce(() => getUsersGrantsSummary())
+      setUsers(summaries)
+      // Keep the open access panel in sync with the refreshed row.
+      setSelectedUser(current => current ? (summaries.find(u => u.id === current.id) ?? null) : null)
     } catch (error) {
       console.error(`Error on loadUsers ${error}`)
       showSplashScreen({
@@ -42,128 +76,46 @@ function Users () {
         message: `Failed to load users: ${error.message}`,
         type: 'error'
       })
+    } finally {
+      setLoading(false)
     }
   }
+
+  async function loadTeamsAndWatts () {
+    try {
+      const [teamList, applications] = await Promise.all([
+        getTeams(),
+        getApplicationsRaw().catch(() => [])
+      ])
+      setTeams(teamList)
+      const names = {}
+      for (const application of applications ?? []) names[application.id] = application.name
+      setApplicationNames(names)
+    } catch (error) {
+      console.error(`Error on loadTeams ${error}`)
+    }
+  }
+
   useEffect(() => {
     loadUsers()
-  }, [])
-
-  useEffect(() => {
-    if (showOnlyJoinedUsers) {
-      setFilteredUsers([...users.filter(user => user.joined)])
-    } else {
-      setFilteredUsers([...users])
-    }
-  }, [showOnlyJoinedUsers])
-
-  // Invite User
-  function handleOnClickAddUser () {
-    setShowModalInviteUser(true)
-  }
-
-  function handleCloseModalInviteUser () {
-    setShowModalInviteUser(false)
-  }
-
-  async function handleModalConfirmInviteUser (emails) {
-    try {
-      await callApiInviteUser(emails)
-      showSplashScreen({
-        title: `User${emails.length > 1 ? 's' : ''} added`,
-        message: `You added new member${emails.length > 1 ? 's' : ''} to the organization successfully`,
-        type: 'success',
-        onDismiss () {
-          loadUsers()
-        }
-      })
-    } catch (error) {
-      console.error(`Error on callApiInviteUser ${error}`)
-      showSplashScreen({
-        title: 'Error',
-        message: `Failed to add user: ${error.message}`,
-        type: 'error'
-      })
-    } finally {
-      handleCloseModalInviteUser()
-    }
-  }
-
-  // CHANGE ROLE
-  function handleOnClickChangeRole (user) {
-    setSelectedUser(user)
-    setShowModalChangeRole(true)
-  }
-
-  function handleCloseModalChangeRole () {
-    setSelectedUser(null)
-    setShowModalChangeRole(false)
-  }
-
-  async function handleModalConfirmChangeRole (newRole) {
-    try {
-      const res = await callApiChangeRoleUser(selectedUser.id, newRole)
-      if (!res.ok) {
-        const body = await res.json()
-        showSplashScreen({
-          title: 'Error',
-          message: `Failed to update role: ${body.message}`,
-          type: 'error'
-        })
-      } else {
-        showSplashScreen({
-          title: 'New role assigned',
-          message: 'You assigned a new role successfully.',
-          type: 'success',
-          onDismiss () {
-            loadUsers()
-          }
-        })
-      }
-      handleCloseModalChangeRole()
-    } catch (error) {
-      console.error(`Error on callApiChangeRoleUser ${error}`)
-      showSplashScreen({
-        title: 'Error',
-        message: `Failed to update role: ${error.message}`,
-        type: 'error'
-      })
-    } finally {
-      handleCloseModalChangeRole()
-    }
-  }
-
-  // REMOVE USER
-  function handleOnClickRemove (user) {
-    setSelectedUser(user)
-    setShowModalRemoveUser(true)
-  }
-
-  function handleCloseModalRemoveUser () {
-    setSelectedUser(null)
-    setShowModalRemoveUser(false)
-  }
+    loadTeamsAndWatts()
+  }, [accessVersion])
 
   async function handleModalConfirmRemoveUser () {
     try {
-      const res = await callApiRemoveUser(selectedUser.id)
+      const res = await callApiRemoveUser(userToRemove.id)
       if (res.ok) {
         showSplashScreen({
           title: 'User removed',
-          message: 'You removed the user from the organization successfully.',
-          type: 'success',
-          onDismiss () {
-            loadUsers()
-          }
+          message: 'You removed the user successfully.',
+          type: 'success'
         })
       } else {
-        const body = await res.json()
+        const body = await res.json().catch(() => ({}))
         showSplashScreen({
           title: 'Error',
-          message: `Failed to remove user: ${body.message}`,
-          type: 'error',
-          onDismiss () {
-            loadUsers()
-          }
+          message: `Failed to remove user: ${body.message ?? res.statusText}`,
+          type: 'error'
         })
       }
     } catch (error) {
@@ -174,102 +126,138 @@ function Users () {
         type: 'error'
       })
     } finally {
-      handleCloseModalRemoveUser()
+      setUserToRemove(null)
+      loadUsers()
     }
   }
+
   return (
     <>
       <BorderedBox color={TRANSPARENT} backgroundColor={BLACK_RUSSIAN}>
         <div className={styles.container}>
           <div className={styles.header}>
             <div className={styles.headerTitle}>
-              <Icons.TeamsIcon color={WHITE} size={MEDIUM} />
+              <Icons.UserIcon color={WHITE} size={MEDIUM} />
               <p className={`${typographyStyles.desktopBodyLargeSemibold} ${typographyStyles.textWhite}`}>Users</p>
-
               {users.length > 0 && <span className={`${typographyStyles.desktopBodySmallest} ${typographyStyles.textWhite} ${typographyStyles.opacity70}`}>({users.length} user{users.length > 1 ? 's' : ''})</span>}
             </div>
-
           </div>
+          {canInvite && (
+            <Button
+              label='Invite users'
+              onClick={() => setShowModalInviteUser(true)}
+              color={RICH_BLACK}
+              backgroundColor={WHITE}
+              hoverEffect={DULLS_BACKGROUND_COLOR}
+              paddingClass={commonStyles.smallButtonPadding}
+              textClass={typographyStyles.desktopButtonSmall}
+              platformaticIcon={{ iconName: 'AddUserIcon', color: RICH_BLACK }}
+              bordered={false}
+            />
+          )}
+        </div>
 
-          <div className={`${commonStyles.smallFlexRow} ${commonStyles.fullWidth} ${commonStyles.justifyEnd}`}>
-            <div>
-              <Forms.ToggleSwitch
-                label='Hide pending users'
-                labelClassName={`${typographyStyles.desktopBodySmall} ${typographyStyles.textWhite}`}
-                name='showOnlyJoinedUsers'
-                onChange={() => setShowOnlyJoinedUsers(!showOnlyJoinedUsers)}
-                checked={showOnlyJoinedUsers}
-                size={SMALL}
-              />
-            </div>
-            {isSuperAdmin(loggedUser) && config['invite-users'] && (
-              <Button
-                label='Add new User'
-                onClick={() => handleOnClickAddUser()}
-                color={RICH_BLACK}
-                backgroundColor={WHITE}
-                hoverEffect={DULLS_BACKGROUND_COLOR}
-                paddingClass={commonStyles.smallButtonPadding}
-                textClass={typographyStyles.desktopButtonSmall}
-                platformaticIcon={{ iconName: 'AddUserIcon', color: RICH_BLACK }}
-                bordered={false}
-              />
-            )}
+        <div className={teamsStyles.toolbar}>
+          <div className={teamsStyles.search}>
+            <SearchBarV2
+              placeholder='Search name or email'
+              onClear={() => setSearch('')}
+              onChange={(value) => setSearch(value)}
+              inputTextClassName={`${typographyStyles.desktopBodySmall} ${typographyStyles.textWhite}`}
+            />
           </div>
+          <Forms.Select
+            options={STATUS_OPTIONS}
+            value={STATUS_OPTIONS.find(option => option.value === status)?.label}
+            onSelect={(event) => setStatus(event.detail.value)}
+            backgroundColor={RICH_BLACK}
+            borderColor={WHITE}
+            mainColor={WHITE}
+            borderListColor={WHITE}
+            optionsBorderedBottom={false}
+            defaultOptionsClassName={typographyStyles.desktopButtonSmall}
+            inputTextClassName={`${typographyStyles.desktopButtonSmall} ${typographyStyles.textWhite}`}
+            handleClickOutside
+          />
         </div>
 
         <TableUsers
           users={filteredUsers}
-          onClickAddUser={handleOnClickAddUser}
-          onClickChangeRole={handleOnClickChangeRole}
-          onClickRemove={handleOnClickRemove}
+          loading={loading}
+          loggedUser={loggedUser}
+          superAdminCount={superAdminCount}
+          canInvite={canInvite}
+          onClickAddUser={() => setShowModalInviteUser(true)}
+          onClickOpen={(user) => setSelectedUser(user)}
+          onClickRemove={(user) => setUserToRemove(user)}
         />
       </BorderedBox>
-      {showModalRemoveUser && (
+      {selectedUser && (
+        <Modal
+          key='ModalUserAccess'
+          setIsOpen={() => setSelectedUser(null)}
+          title='User access'
+          titleClassName={`${typographyStyles.desktopBodyLargeSemibold} ${typographyStyles.textWhite}`}
+          layout={MODAL_POPUP_V2}
+          size={MEDIUM}
+          permanent
+        >
+          <UserAccessPanel
+            key={selectedUser.id}
+            user={selectedUser}
+            loggedUser={loggedUser}
+            superAdminCount={superAdminCount}
+            teams={teams}
+            applicationNames={applicationNames}
+            onChanged={() => {
+              loadUsers()
+              loadTeamsAndWatts()
+            }}
+            onRemoved={() => {
+              setSelectedUser(null)
+              showSplashScreen({ title: 'User removed', message: 'You removed the user successfully.', type: 'success' })
+            }}
+          />
+        </Modal>
+      )}
+      {userToRemove && (
         <Modal
           key='ModalRemoveUser'
-          setIsOpen={() => handleCloseModalRemoveUser()}
+          setIsOpen={() => setUserToRemove(null)}
           title='Remove user'
           titleClassName={`${typographyStyles.desktopBodyLargeSemibold} ${typographyStyles.textWhite}`}
           layout={MODAL_POPUP_V2}
           permanent
         >
           <RemoveUser
-            username={selectedUser.username}
-            email={selectedUser.email}
-            onClickCancel={() => handleCloseModalRemoveUser()}
+            username={userToRemove.username}
+            email={userToRemove.email}
+            onClickCancel={() => setUserToRemove(null)}
             onClickConfirm={() => handleModalConfirmRemoveUser()}
-          />
-        </Modal>
-      )}
-      {showModalChangeRole && (
-        <Modal
-          key='ModalChangeRole'
-          setIsOpen={() => handleCloseModalChangeRole()}
-          title={'Change member\'s role'}
-          titleClassName={`${typographyStyles.desktopBodyLargeSemibold} ${typographyStyles.textWhite}`}
-          layout={MODAL_POPUP_V2}
-          permanent
-        >
-          <ChangeRoleUser
-            username={selectedUser.username}
-            onClickCancel={() => handleCloseModalChangeRole()}
-            onClickConfirm={(newRole) => handleModalConfirmChangeRole(newRole)}
           />
         </Modal>
       )}
       {showModalInviteUser && (
         <Modal
           key='ModalInviteUser'
-          setIsOpen={() => handleCloseModalInviteUser()}
-          title='Add users'
+          setIsOpen={() => setShowModalInviteUser(false)}
+          title='Invite users'
           titleClassName={`${typographyStyles.desktopBodyLargeSemibold} ${typographyStyles.textWhite}`}
           layout={MODAL_POPUP_V2}
+          size={MEDIUM}
           permanent
         >
           <InviteUser
-            onClickCancel={() => handleCloseModalInviteUser()}
-            onClickConfirm={(emails) => handleModalConfirmInviteUser(emails)}
+            teams={teams}
+            onClickCancel={() => setShowModalInviteUser(false)}
+            onDone={(changed) => {
+              setShowModalInviteUser(false)
+              if (changed) {
+                loadUsers()
+                loadTeamsAndWatts()
+                refreshAccess()
+              }
+            }}
           />
         </Modal>
       )}

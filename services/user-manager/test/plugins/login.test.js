@@ -107,3 +107,16 @@ test('do not duplicate users on second login', async (t) => {
   assert.equal(firstLoggedInUser.id, secondLoggedInUser.id)
   assert.equal(foundUser.length, 1) // only one user saved
 })
+
+test('login matches the email after trim and case folding', async (t) => {
+  const server = await getServer(t, [{ email: 'john@doe.com', joined: false }])
+  const res = await server.inject({
+    method: 'POST',
+    path: '/login',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: ' John@Doe.COM', externalId: 'gh|1', username: 'JohnDoe' })
+  })
+  assert.equal(res.statusCode, 200)
+  assert.equal(res.json().email, 'john@doe.com')
+  assert.equal(res.json().joined, true)
+})

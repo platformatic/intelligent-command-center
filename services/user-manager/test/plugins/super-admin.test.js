@@ -2,7 +2,7 @@
 
 const { test } = require('node:test')
 const assert = require('node:assert')
-const { getServer } = require('../helper')
+const { getServer, createUser } = require('../helper')
 
 test('should store the super admin on boot', async (t) => {
   const superAdminEmail = 'john@doe.com'
@@ -47,4 +47,25 @@ test('add multiple super admins', async (t) => {
   assert.equal(foundUsers[2].joined, false)
   assert.equal(foundUsers[2].username, null)
   assert.equal(foundUsers[2].role, 'super-admin')
+})
+
+test('promotes an existing account and is idempotent', async (t) => {
+  const first = await getServer(t)
+  await createUser(first, { email: 'Admin@Doe.com'.toLowerCase(), role: 'user' })
+  await createUser(first, { email: 'other@doe.com', role: 'user' })
+
+  process.env.PLT_USER_MANAGER_SUPER_ADMIN_EMAIL = ' ADMIN@doe.com , new@doe.com'
+  const second = await getServer(t)
+  process.env.PLT_USER_MANAGER_SUPER_ADMIN_EMAIL = ' ADMIN@doe.com , new@doe.com'
+  const third = await getServer(t)
+
+  const users = await third.platformatic.entities.user.find({ orderBy: [{ field: 'email', direction: 'asc' }] })
+  assert.deepEqual(users.map((u) => [u.email, u.role]), [
+    ['admin@doe.com', 'super-admin'],
+    ['new@doe.com', 'super-admin'],
+    ['other@doe.com', 'user']
+  ])
+
+  const promoted = users[0]
+  assert.deepEqual(await second.getGrants(promoted), { all: 'admin', apps: {} })
 })

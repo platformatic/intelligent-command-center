@@ -1,8 +1,8 @@
 'use strict'
 
-const authContextPlugin = require('../../../lib/auth-context-plugin')
 const fp = require('fastify-plugin')
+const permissionsPlugin = require('../../../lib/permissions-plugin')
 
 module.exports = fp(async function (app) {
-  await app.register(authContextPlugin)
+  await app.register(permissionsPlugin)
 })

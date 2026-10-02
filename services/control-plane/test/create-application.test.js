@@ -8,6 +8,7 @@ const applicationsPlugin = require('../plugins/applications')
 const generationsPlugin = require('../plugins/generations')
 const deployTokensPlugin = require('../plugins/deploy-tokens')
 const applicationsRoute = require('../routes/applications')
+const authPlugin = require('../plugins/auth')
 
 function buildApp (opts = {}) {
   const app = fastify({ logger: false })
@@ -88,6 +89,7 @@ function buildApp (opts = {}) {
   app.register(generationsPlugin)
   app.register(applicationsPlugin)
   app.register(deployTokensPlugin)
+  app.register(authPlugin)
   app.register(applicationsRoute)
 
   return { app, applications, configs, tokens, emitted }

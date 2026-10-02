@@ -1,4 +1,4 @@
-import { ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_USER } from './ui-constants.js'
+import { can, canReadAllApps, isSuperAdmin } from './permissions.js'
 
 // Regular Expression for Application paths (must end with a trailing slash)
 export const pathRegExp = /^((\/|(\\?))[\w\-_.]+)+\/$/i
@@ -67,16 +67,12 @@ export function generateUUID () {
   })
 }
 
-export function isSuperAdmin (user) {
-  return user.role === ROLE_SUPER_ADMIN
-}
+// Grant-based helpers. The global `admin` role no longer exists: access to
+// a Watt comes from team memberships (see permissions.js).
+export { isSuperAdmin, can, canReadAllApps }
 
-export function isAdmin (user) {
-  return user.role === ROLE_ADMIN
-}
-
-export function isRegularUser (user) {
-  return user.role === ROLE_USER
+export function canWriteApp (user, applicationId) {
+  return can(user, 'app:write', applicationId)
 }
 
 export function toPercentage (value, max = 1, fixed = 1) {

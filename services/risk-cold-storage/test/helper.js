@@ -25,6 +25,7 @@ function dbConfig () {
     },
     db: {
       connectionString,
+      openapi: require('../platformatic.json').db.openapi,
       ignore: {
         versions: true
       },
@@ -38,6 +39,7 @@ function dbConfig () {
     plugins: {
       paths: [
         resolve(__dirname, '..', 'plugins', 'env.js'),
+        resolve(__dirname, '..', 'plugins', 'auth.js'),
         resolve(__dirname, '..', 'plugins', 'storage', 's3.js'),
         resolve(__dirname, '..', 'plugins', 'import.js'),
         resolve(__dirname, '..', 'plugins', 'export.js'),

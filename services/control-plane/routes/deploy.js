@@ -155,11 +155,15 @@ module.exports = async function (app) {
   // Resolve the target application from the URL id (app-scoped route) or, when
   // there is none, from the deploy-token principal (token-scoped route). The
   // token is app-bound, so the CI never has to carry the application UUID.
+  // Both the plan and the deploy are POSTs that a deploy token or an app admin
+  // may call, so both need app:write on the resolved application.
   async function resolveApplication (req) {
-    const applicationId = req.params.id ?? req.user?.applicationId
+    const tokenApplicationId = req.user?.type === 'deploy-token' ? req.user.applicationId : undefined
+    const applicationId = req.params.id ?? tokenApplicationId
     if (!applicationId) {
       throw new errors.DeployTokenScopeRequired()
     }
+    req.assertCan('app:write', applicationId)
     const application = await app.getApplicationById(applicationId)
     if (application === null) {
       throw new errors.ApplicationNotFound(applicationId)

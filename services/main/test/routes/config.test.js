@@ -93,3 +93,16 @@ test('should return the config with scaler algorithm version v2', async (t) => {
   assert.equal(config['scaler-algorithm-version'], 'v2')
   await server.close()
 })
+
+test('the invite users flag is read from the environment', async (t) => {
+  process.env.PLT_FEATURE_INVITE_USERS = 'true'
+  t.after(() => { delete process.env.PLT_FEATURE_INVITE_USERS })
+
+  const server = Fastify()
+  await server.register(require('../../lib/plugins/config'))
+  await server.register(configRoutes)
+  t.after(() => server.close())
+
+  const { body } = await server.inject({ method: 'GET', url: '/config' })
+  assert.equal(JSON.parse(body)['invite-users'], true)
+})

@@ -11,17 +11,36 @@ import SystemJobs from './system-jobs/SystemJobs'
 import { Button, HorizontalSeparator } from '@platformatic/ui-components'
 import { callApiGetSyncConfig } from '~/api'
 import BuildInfo from '~/components/ui/BuildInfo'
+import { useSearchParams } from 'react-router-dom'
+import { useIsSuperAdmin } from '~/hooks/usePermissions'
 
+const TABS = ['users', 'sync', 'systemjobs']
+
+// Every tab here (users, sync, system jobs) is super-admin only; the route is
+// guarded too.
 const Settings = React.forwardRef(({ _ }, ref) => {
-  const [component, setComponent] = useState(<Users key='users' />)
+  const superAdmin = useIsSuperAdmin()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedTab = searchParams.get('tab')
+  const [tab, setTab] = useState(TABS.includes(requestedTab) ? requestedTab : 'users')
   const [syncConfig, setSyncConfig] = useState({})
   const [syncEnabled, setSyncEnabled] = useState(false)
+
+  useEffect(() => {
+    if (TABS.includes(requestedTab)) setTab(requestedTab)
+  }, [requestedTab])
+
+  function selectTab (key) {
+    setTab(key)
+    setSearchParams({ tab: key }, { replace: true })
+  }
 
   // sync might be not configured (so we don't show the button).
   // If it is configured, we show the button that redirect to import
   // or export depending on the configuration
   useEffect(() => {
     const fetchSyncConfig = async () => {
+      if (!superAdmin) return
       const response = await callApiGetSyncConfig()
       setSyncConfig(response)
       const syncEnabled = response?.enabled || false
@@ -41,7 +60,20 @@ const Settings = React.forwardRef(({ _ }, ref) => {
     iconName = 'ImportIcon'
   }
 
+  function renderComponent () {
+    if (!superAdmin) return null
+    switch (tab) {
+      case 'sync':
+        return syncEnabled ? <SyncPanel key='sync' config={syncConfig} /> : <Users key='users' />
+      case 'systemjobs':
+        return <SystemJobs key='systemjobs' />
+      default:
+        return <Users key='users' />
+    }
+  }
+
   function renderComponents () {
+    if (!superAdmin) return null
     return (
       <div className={`${commonStyles.tinyFlexBlock} ${commonStyles.fullWidth}`}>
         <Button
@@ -49,12 +81,12 @@ const Settings = React.forwardRef(({ _ }, ref) => {
           type='button'
           color={WHITE}
           backgroundColor={TRANSPARENT}
-          hoverEffect={component.key === 'users' ? '' : ACTIVE_AND_INACTIVE_STATUS}
+          hoverEffect={tab === 'users' ? '' : ACTIVE_AND_INACTIVE_STATUS}
           paddingClass={commonStyles.smallButtonPaddingNoVerticalPadding}
           textClass={`${typographyStyles.desktopButtonSmall} ${typographyStyles.textWhite}`}
-          onClick={() => setComponent(<Users key='users' />)}
+          onClick={() => selectTab('users')}
           bordered={false}
-          platformaticIcon={{ iconName: 'TeamsIcon', color: WHITE, size: SMALL }}
+          platformaticIcon={{ iconName: 'UserIcon', color: WHITE, size: SMALL }}
         />
 
         {syncEnabled && (
@@ -63,10 +95,10 @@ const Settings = React.forwardRef(({ _ }, ref) => {
             type='button'
             color={WHITE}
             backgroundColor={TRANSPARENT}
-            hoverEffect={component.key === 'sync' ? '' : ACTIVE_AND_INACTIVE_STATUS}
+            hoverEffect={tab === 'sync' ? '' : ACTIVE_AND_INACTIVE_STATUS}
             paddingClass={commonStyles.smallButtonPaddingNoVerticalPadding}
             textClass={`${typographyStyles.desktopButtonSmall} ${typographyStyles.textWhite}`}
-            onClick={() => setComponent(<SyncPanel key='sync' config={syncConfig} />)}
+            onClick={() => selectTab('sync')}
             bordered={false}
             platformaticIcon={{ iconName, color: WHITE, size: SMALL }}
           />)}
@@ -76,10 +108,10 @@ const Settings = React.forwardRef(({ _ }, ref) => {
           type='button'
           color={WHITE}
           backgroundColor={TRANSPARENT}
-          hoverEffect={component.key === 'systemjobs' ? '' : ACTIVE_AND_INACTIVE_STATUS}
+          hoverEffect={tab === 'systemjobs' ? '' : ACTIVE_AND_INACTIVE_STATUS}
           paddingClass={commonStyles.smallButtonPaddingNoVerticalPadding}
           textClass={`${typographyStyles.desktopButtonSmall} ${typographyStyles.textWhite}`}
-          onClick={() => setComponent(<SystemJobs key='systemjobs' />)}
+          onClick={() => selectTab('systemjobs')}
           bordered={false}
           platformaticIcon={{ iconName: 'ScheduledJobSettingsIcon', color: WHITE, size: SMALL }}
         />
@@ -101,7 +133,7 @@ const Settings = React.forwardRef(({ _ }, ref) => {
             {renderComponents()}
             <BuildInfo className={styles.version} />
           </div>
-          {component}
+          {renderComponent()}
         </div>
       </div>
     </div>

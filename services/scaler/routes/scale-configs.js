@@ -7,6 +7,7 @@ module.exports = fp(async function (app) {
     operationId: 'getScaleConfig',
     handler: async (req) => {
       const applicationId = req.params.applicationId
+      req.assertCan('app:read', applicationId)
       return app.getScaleConfig(applicationId)
     }
   })
@@ -24,6 +25,7 @@ module.exports = fp(async function (app) {
     },
     handler: async (req) => {
       const applicationId = req.params.applicationId
+      req.assertCan('app:write', applicationId)
       const scalerConfig = req.body
 
       await app.saveScaleConfig(applicationId, scalerConfig)

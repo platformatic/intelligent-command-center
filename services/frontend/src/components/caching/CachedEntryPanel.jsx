@@ -26,7 +26,8 @@ function KeyValue ({ label, value }) {
 export default function CachedEntryPanel ({
   entry,
   onClose = () => {},
-  onInvalidate = () => {}
+  onInvalidate = () => {},
+  canInvalidate = true
 }) {
   const [valueCopied, setValueCopied] = useState(false)
   function copyValue (value) {
@@ -162,6 +163,7 @@ export default function CachedEntryPanel ({
                 type='button'
                 label='Invalidate Cache'
                 onClick={onInvalidateClicked}
+                disabled={!canInvalidate}
                 color={ERROR_RED}
                 backgroundColor={TRANSPARENT}
                 textClass={typographyStyles.desktopButtonSmall}

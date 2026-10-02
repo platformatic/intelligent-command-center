@@ -88,6 +88,7 @@ module.exports = fp(async function (app) {
       }
 
       const { applicationId } = req.params
+      req.assertCan('app:read', applicationId)
       const { search, limit, offset } = req.query
 
       const logger = req.log.child({ applicationId })
@@ -125,6 +126,7 @@ module.exports = fp(async function (app) {
       }
 
       const { applicationId, id: entryId } = req.params
+      req.assertCan('app:read', applicationId)
       const { kind } = req.query
 
       const logger = req.log.child({ applicationId, id: entryId })
@@ -171,13 +173,21 @@ module.exports = fp(async function (app) {
       }
 
       const { applicationId, id: entryId } = req.params
+      req.assertCan('app:read', applicationId)
 
       const logger = req.log.child({ applicationId, id: entryId })
-      const dependents = await app.getDependentEntries(
+      const entries = await app.getDependentEntries(
         applicationId,
         entryId,
         { req, logger }
       )
+
+      // Dependents can live in other applications' caches: only the ones the
+      // caller can read are returned.
+      const dependents = []
+      for (const entry of entries) {
+        if (req.can('app:read', entry.applicationId)) dependents.push(entry)
+      }
       return { dependents }
     }
   })
@@ -214,6 +224,7 @@ module.exports = fp(async function (app) {
       }
 
       const { applicationId } = req.params
+      req.assertCan('app:write', applicationId)
       const { httpCacheIds, nextCacheIds } = req.body
       const logger = req.log.child({ applicationId })
       const entryValue = await app.invalidateCache(

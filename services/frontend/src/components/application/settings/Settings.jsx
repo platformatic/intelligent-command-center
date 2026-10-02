@@ -12,6 +12,7 @@ import SkewProtectionConfiguration from './SkewProtectionConfiguration'
 import ActuationModeConfiguration from './ActuationModeConfiguration'
 import DeployTokensConfiguration from './DeployTokensConfiguration'
 import RemoveApplication from './RemoveApplication'
+import { useCanWriteApp } from '~/hooks/usePermissions'
 import { useRouteLoaderData } from 'react-router-dom'
 import useICCStore from '~/useICCStore'
 
@@ -19,6 +20,7 @@ export default function Settings () {
   const { application } = useRouteLoaderData('appRoot')
   const { config } = useICCStore()
   const isDeployed = application.isDeployed
+  const canWrite = useCanWriteApp(application.id)
 
   const sections = []
   // Autoscaler, skew and actuation config all describe a running workload, so
@@ -37,7 +39,10 @@ export default function Settings () {
   }
   // Deploy Tokens are a general "deploy to ICC" capability, independent of skew.
   sections.push({ label: 'Deploy Tokens', component: <DeployTokensConfiguration applicationId={application.id} />, icon: Icons.KeyIcon })
-  sections.push({ label: 'Danger Zone', component: <RemoveApplication applicationId={application.id} />, icon: Icons.TrashIcon })
+  // Removing a Watt has no read-only use, so viewers do not see it.
+  if (canWrite) {
+    sections.push({ label: 'Danger Zone', component: <RemoveApplication applicationId={application.id} />, icon: Icons.TrashIcon })
+  }
 
   const [currentSection, setCurrentSection] = useState(isDeployed ? 'Autoscaler Configuration' : 'Deploy Tokens')
   return (

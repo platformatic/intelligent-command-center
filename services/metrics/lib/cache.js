@@ -5,12 +5,18 @@ const { queryRangePrometheus } = require('./prom')
 const step = '3'
 
 // For the cache the timeWindow is 15 minutes
-const getCacheStats = async ({ applicationId = null, timeWindow = 15 } = {}) => {
+// `applicationMatcher` is a PromQL label matcher narrowing the totals to some
+// applications: `null` means no restriction and `''` that none is visible.
+const getCacheStats = async ({ applicationId = null, applicationMatcher = null, timeWindow = 15 } = {}) => {
   let missQuery, hitQuery
+  if (applicationMatcher === '') return []
   if (applicationId) {
     // We sum up otherwise we have the hit/cache per service
     missQuery = `sum(http_cache_miss_count{applicationId="${applicationId}"})`
     hitQuery = `sum(http_cache_hit_count{applicationId="${applicationId}"})`
+  } else if (applicationMatcher) {
+    missQuery = `sum(http_cache_miss_count{${applicationMatcher}})`
+    hitQuery = `sum(http_cache_hit_count{${applicationMatcher}})`
   } else {
     missQuery = 'sum(http_cache_miss_count)'
     hitQuery = 'sum(http_cache_hit_count)'

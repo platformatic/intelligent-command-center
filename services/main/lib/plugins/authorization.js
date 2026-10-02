@@ -13,11 +13,32 @@ const {
 const PLT_USER_MANAGER_URL = 'http://user-manager.plt.local'
 const PLT_CONTROL_PLANE_URL = 'http://control-plane.plt.local'
 
+// Headers that only the gateway may set. A client-supplied value would be
+// trusted by every service behind the proxy.
+const TRUSTED_HEADERS = ['x-user', 'x-plt-machine-id', 'x-plt-machine-namespace']
+
+// Budget for the `x-user` header, well below Node's usual 16 KiB total
+// header limit so cookies and other headers still fit. A principal with a
+// larger grant map is sent as a reference that services resolve through
+// user-manager.
+const X_USER_HEADER_BUDGET = 8 * 1024
+
+function principalHeader (principal) {
+  const inline = JSON.stringify(principal)
+  if (!principal.grants || Buffer.byteLength(inline, 'utf8') <= X_USER_HEADER_BUDGET) {
+    return inline
+  }
+  const { grants, ...identity } = principal
+  return JSON.stringify({ ...identity, grantsRef: principal.id })
+}
+
 async function getWhitelistedPaths () {
   const routes = [
     ['/api/login/google', '*'],
     ['/api/login/github', '*'],
     ['/api/login/demo', '*'],
+    // Refuses every request unless PLT_DEV_LOGIN_AS=true (see dev-login.js).
+    ['/api/login/dev', ['GET']],
     ['/api/logout', ['GET']],
     ['/api/status', ['GET']],
     ['/hello', '*'],
@@ -130,7 +151,7 @@ async function authorizeRouteWithCookie (req) {
       req.user = payload.user
 
       // this is for all requests that could be proxied to other internal services
-      req.headers['x-user'] = JSON.stringify(payload.user)
+      req.headers['x-user'] = principalHeader(payload.user)
       return true
     }
   } else if (res.statusCode === 400) {
@@ -189,6 +210,9 @@ async function plugin (app) {
   // and if it's a browser call, the call MUST use the cookie
   // TODO:: now @fastify/auth is proably useless, as we are deciding
     // which auth method to use depending on the route
+    for (const header of TRUSTED_HEADERS) {
+      delete req.headers[header]
+    }
     if (isInternalICCRequest(req)) {
       return true
     }
@@ -200,6 +224,19 @@ async function plugin (app) {
     }
     return authorizeRouteWithCookie(req)
   }
+
+  // Reloads the principal of a session, for long-lived connections such as
+  // the updates websocket. Returns null when the session is no longer valid.
+  app.decorate('reauthorizeUser', async (cookie) => {
+    const res = await request(`${PLT_USER_MANAGER_URL}/authorize`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', cookie },
+      body: JSON.stringify({ method: 'GET', path: '/api/updates/icc' })
+    })
+    const payload = await res.body.json()
+    if (res.statusCode !== 200 || payload.authorized !== true) return null
+    return payload.user
+  })
 
   await app.register(require('@fastify/auth'))
   app.decorateRequest('toUserHeader', function () {
@@ -219,3 +256,5 @@ module.exports = fp(plugin, {
   name: 'authorization',
   dependencies: ['cookie', 'config', 'machine-authentication']
 })
+module.exports.principalHeader = principalHeader
+module.exports.X_USER_HEADER_BUDGET = X_USER_HEADER_BUDGET

@@ -6,6 +6,7 @@ const http = require('node:http')
 const { once } = require('node:events')
 const platformaticDb = require('@platformatic/db')
 const { flushall } = require('../../../lib/redis-utils')
+const config = require('../platformatic.json')
 
 const defaultEnv = {
   PLT_TRAFFIC_INSPECTOR_DATABASE_URL: 'postgres://postgres:postgres@127.0.0.1:5433/traffic_inspector',
@@ -71,12 +72,8 @@ async function startTrafficInspector (t, entities = {}, env = {}) {
     db: {
       connectionString: process.env.PLT_TRAFFIC_INSPECTOR_DATABASE_URL,
       events: false,
-      openapi: {
-        ignoreRoutes: [
-          { method: 'POST', path: '/recommendations' },
-          { method: 'POST', path: '/requests' }
-        ]
-      }
+      graphql: config.db.graphql,
+      openapi: config.db.openapi
     },
     migrations: {
       dir: join(__dirname, '..', 'migrations'),

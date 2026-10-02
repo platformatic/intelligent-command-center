@@ -6,6 +6,7 @@ const store = require('../../plugins/store')
 const dump = require('../../routes/dump')
 const latencies = require('../../routes/latencies')
 const env = require('../../plugins/env')
+const auth = require('../../plugins/auth')
 const Fastify = require('fastify')
 const fp = require('fastify-plugin')
 
@@ -15,6 +16,7 @@ const setupServer = async (t, plugins = []) => {
   process.env.PLT_ICC_VALKEY_CONNECTION_STRING = 'redis://localhost:6343'
   const fastify = Fastify()
   await fastify.register(env)
+  await fastify.register(auth)
   await fastify.register(store)
   await fastify.register(dump)
   await fastify.register(latencies)

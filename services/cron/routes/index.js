@@ -3,8 +3,11 @@
 const errors = require('../lib/errors')
 
 module.exports = async function (app) {
+  // ICC system jobs. Every user can read their schedule (Settings > System
+  // jobs); only super-admins change it.
   app.get('/icc-jobs/:name', {
     handler: async (request) => {
+      request.assertCan('system:read')
       const { name } = request.params
       return app.iccJobAPIs.getICCJob(name)
     }
@@ -12,6 +15,7 @@ module.exports = async function (app) {
 
   app.get('/icc-jobs', {
     handler: async (request) => {
+      request.assertCan('system:read')
       return app.iccJobAPIs.getICCJobs()
     }
   })
@@ -28,6 +32,7 @@ module.exports = async function (app) {
       }
     },
     handler: async (request) => {
+      request.assertCan('system:write')
       const { name } = request.params
       const { schedule } = request.body
       return app.iccJobAPIs.changeICCJobSchedule(name, schedule)
@@ -43,6 +48,7 @@ module.exports = async function (app) {
       }
     },
     handler: async (request) => {
+      request.assertCan('system:write')
       const names = Object.keys(request.body)
       const updates = []
       for (const name of names) {
@@ -56,6 +62,7 @@ module.exports = async function (app) {
   app.get('/jobs/:id/run', {
     handler: async (request) => {
       const { id } = request.params
+      await app.jobPermissions.assertCanWriteJob(request, Number(id))
       app.log.info({ id }, 'Triggered schedule manually')
       return app.runNow(Number(id))
     }
@@ -64,6 +71,7 @@ module.exports = async function (app) {
   app.get('/jobs/:id/pause', {
     handler: async (request) => {
       const { id } = request.params
+      await app.jobPermissions.assertCanWriteJob(request, Number(id))
       app.log.info({ id }, 'Pausing job')
       return app.pause(Number(id))
     }
@@ -72,6 +80,7 @@ module.exports = async function (app) {
   app.get('/jobs/:id/resume', {
     handler: async (request) => {
       const { id } = request.params
+      await app.jobPermissions.assertCanWriteJob(request, Number(id))
       app.log.info({ id }, 'Resuming job')
       return app.resume(Number(id))
     }
@@ -80,6 +89,7 @@ module.exports = async function (app) {
   app.get('/messages/:id/cancel', {
     handler: async (request) => {
       const { id } = request.params
+      await app.jobPermissions.assertCanWriteMessage(request, Number(id))
       app.log.info({ id }, 'Cancel retrying message')
       return app.cancelRetryingMessage(Number(id))
     }

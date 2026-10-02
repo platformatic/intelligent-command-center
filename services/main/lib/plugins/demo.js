@@ -8,13 +8,14 @@ async function demoLogin (app, opts) {
   app.get('/api/login/demo', async (req, res) => {
     if (!process.env.VITE_SUPPORTED_LOGINS?.includes('demo')) throw new DemoLoginError()
 
+    // The demo account logs in like any other user: it must exist in
+    // user-manager, and its role and teams come from the database.
     const demoUser = {
       email: 'demo@platformatic.dev',
       username: 'test-user',
       full_name: 'Test User',
       externalId: 'plt|12345',
-      image: 'https://avatar.iran.liara.run/public',
-      role: 'admin'
+      image: 'https://avatar.iran.liara.run/public'
     }
 
     await app.afterOAuth2Flow(demoUser, req, res)

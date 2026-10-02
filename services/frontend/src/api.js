@@ -31,6 +31,7 @@ import extractScalingEvents from './utilities/extract-scaling-events'
 import { sortCollection, sortCollectionByDate } from './utilitySorting'
 
 import callApi from './api/common'
+import { AccessDeniedError } from './api/errors'
 import { getScalingHistorySummary } from './api/autoscaler'
 const baseUrl = `${import.meta.env.VITE_API_BASE_URL}`
 const baseApiUrl = `${baseUrl}/api`
@@ -136,7 +137,10 @@ export const getApiApplication = async (id) => {
   let pltVersion = null
   let latestDeployment = {}
   let state = {}
-  const { body: application } = await getApplicationById({ id })
+  const { statusCode, body: application } = await getApplicationById({ id })
+  if (statusCode === 403) {
+    throw new AccessDeniedError(application?.message, id)
+  }
   const { body: arrayState } = await getApplicationStates({
     'where.applicationId.eq': id,
     'orderby.createdAt': DESC,
@@ -457,94 +461,6 @@ export const getApiPod = async (applicationId, podId) => {
   return { ...dataValuesMem, ...dataValuesCpu }
 }
 
-export const callApiRevokeKey = async (applicationId, id) => {
-  const url = `${baseUrl}/user-manager/appApiKeys`
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: getHeaders(),
-    credentials: 'include',
-    body: JSON.stringify({
-      applicationId,
-      id,
-      key: '',
-      revoked: true
-    })
-  })
-
-  const { revoked } = await response.json()
-
-  return {
-    id,
-    revoked,
-    applicationId
-  }
-}
-
-export const callApiRegenerateKey = async (applicationId, id) => {
-  const url = `${baseUrl}/user-manager/appApiKeys/${id}/regenerate`
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: getHeaders(),
-    credentials: 'include',
-    body: JSON.stringify({
-      applicationId,
-      key: ''
-    })
-  })
-
-  const { key } = await response.json()
-
-  return {
-    key,
-    regenerated: true,
-    applicationId
-  }
-}
-
-export const getApiAPIKeys = async (applicationId) => {
-  const response = await fetch((`${baseUrl}/user-manager/appApiKeys?` + new URLSearchParams({ 'where.applicationId.eq': applicationId }).toString()), {
-    method: 'GET',
-    headers: getHeaders(),
-    credentials: 'include'
-  })
-
-  const apiKeys = await response.json()
-
-  return apiKeys.map(apikey => ({
-    name: apikey.name,
-    id: apikey.id,
-    value: apikey.suffix,
-    createdOn: apikey?.createdAt,
-    usedOn: apikey?.usedOn,
-    revoked: apikey?.revoked
-  }))
-}
-
-export const callApiAddKey = async (id, name) => {
-  const url = `${baseUrl}/user-manager/appApiKeys`
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: getHeaders(),
-    credentials: 'include',
-    body: JSON.stringify({
-      applicationId: id,
-      key: '',
-      name
-    })
-  })
-
-  const { key: apiSecretsKey } = await response.json()
-
-  return {
-    id,
-    name,
-    apiSecretsKey
-  }
-}
-
 /* COMPLIANCY */
 export const getApiCompliancy = async (applicationId) => {
   return await getReports({
@@ -660,15 +576,77 @@ export const callApiChangeRoleUser = async (userId, role) => {
   })
 }
 
-export const callApiInviteUser = async (emails) => {
-  const promises = [emails.map(email => fetch(`${baseUrl}/user-manager/users`, {
-    method: 'POST',
-    headers: getHeaders(),
-    body: JSON.stringify({
-      email
-    })
-  }))]
-  return await Promise.all(promises)
+/* TEAMS, GRANTS AND INVITATIONS (user-manager) */
+
+// JSON call to user-manager. Throws an Error carrying the HTTP `status` and
+// the service error `code`, so callers can tell a 403 or a conflict apart.
+async function callUserManager (method, path, body) {
+  const options = { method, credentials: 'include' }
+  // No content-type without a body: Fastify rejects an empty JSON body.
+  if (body !== undefined) {
+    options.headers = getHeaders()
+    options.body = JSON.stringify(body)
+  }
+  const response = await fetch(`${baseUrl}/user-manager${path}`, options)
+  const contentType = response.headers.get('content-type') ?? ''
+  const output = contentType.includes('application/json')
+    ? await response.json()
+    : await response.text()
+  if (!response.ok) {
+    const message = output?.message || output?.error || response.statusText || `HTTP ${response.status}`
+    const error = new Error(message)
+    error.status = response.status
+    error.code = output?.code
+    throw error
+  }
+  return output
+}
+
+export const getTeams = () => callUserManager('GET', '/teams')
+export const getTeam = (teamId) => callUserManager('GET', `/teams/${teamId}`)
+export const createTeam = ({ name, description = null, allApplications = false, applicationIds = [] }) => {
+  const body = { name, description, allApplications }
+  if (!allApplications) body.applicationIds = applicationIds
+  return callUserManager('POST', '/teams', body)
+}
+export const updateTeam = (teamId, changes) => callUserManager('PUT', `/teams/${teamId}`, changes)
+export const deleteTeam = (teamId) => callUserManager('DELETE', `/teams/${teamId}`)
+
+export const getTeamMembers = (teamId) => callUserManager('GET', `/teams/${teamId}/members`)
+export const addTeamMember = (teamId, userId, role) => callUserManager('POST', `/teams/${teamId}/members`, { userId, role })
+export const updateTeamMember = (teamId, userId, role) => callUserManager('PUT', `/teams/${teamId}/members/${userId}`, { role })
+export const removeTeamMember = (teamId, userId) => callUserManager('DELETE', `/teams/${teamId}/members/${userId}`)
+
+export const getTeamApplications = (teamId) => callUserManager('GET', `/teams/${teamId}/applications`)
+export const setTeamApplications = (teamId, applicationIds) => callUserManager('PUT', `/teams/${teamId}/applications`, { applicationIds })
+export const addTeamApplication = (teamId, applicationId) => callUserManager('POST', `/teams/${teamId}/applications/${applicationId}`)
+export const removeTeamApplication = (teamId, applicationId) => callUserManager('DELETE', `/teams/${teamId}/applications/${applicationId}`)
+
+export const getUsersGrantsSummary = () => callUserManager('GET', '/users/grants-summary')
+export const getUserGrants = (userId) => callUserManager('GET', `/users/${userId}/grants`)
+export const getApplicationTeams = (applicationId) => callUserManager('GET', `/applications/${applicationId}/teams`)
+
+export const inviteUser = (email) => callUserManager('POST', '/users/invitations', { email })
+export const inviteUserToTeam = (teamId, email, role) => callUserManager('POST', `/teams/${teamId}/invitations`, { email, role })
+export const resendInvitation = (userId) => callUserManager('POST', `/users/${userId}/invitation/resend`)
+
+// One request per email, so a partial failure reports each address. With a
+// team the membership is created in the same request; without one the user
+// is invited with no access. Retrying an email is safe: the backend reuses
+// the user and the membership.
+export const inviteUsers = async (emails, { teamId = null, role = null } = {}) => {
+  const results = []
+  for (const email of emails) {
+    try {
+      const result = teamId
+        ? await inviteUserToTeam(teamId, email, role)
+        : await inviteUser(email)
+      results.push({ email, ok: true, result })
+    } catch (error) {
+      results.push({ email, ok: false, error: error.message })
+    }
+  }
+  return results
 }
 
 export const callApiGetApplicationHttpCache = async (appId, options) => {

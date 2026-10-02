@@ -26,8 +26,8 @@ function RemoveUser ({
   return (
     <div className={`${commonStyles.mediumFlexBlock} ${commonStyles.fullWidth}`}>
       <p className={`${typographyStyles.desktopBody} ${typographyStyles.textWhite} ${commonStyles.fullWidth}`}>
-        <span className={`${typographyStyles.opacity70}`}>You are about to remove </span>{username || email}<span className={`${typographyStyles.opacity70}`}> from this organization.</span><br /><br />
-        <span className={`${typographyStyles.opacity70}`}>You can add this users again anytime in the future from the settings page.</span>
+        <span className={`${typographyStyles.opacity70}`}>You are about to remove </span>{username || email}<span className={`${typographyStyles.opacity70}`}>.</span><br /><br />
+        <span className={`${typographyStyles.opacity70}`}>The account and all its team memberships are deleted, so it loses the access those teams grant. You can invite the user again later.</span>
       </p>
       <HorizontalSeparator marginBottom={MARGIN_0} marginTop={MARGIN_0} color={WHITE} opacity={OPACITY_30} />
       <form onSubmit={handleSubmit} className={`${commonStyles.mediumFlexBlock} ${commonStyles.fullWidth}`}>

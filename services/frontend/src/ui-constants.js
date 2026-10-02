@@ -23,7 +23,15 @@ export const K8S_KEY_ELU = 'elu'
 
 export const ROLE_SUPER_ADMIN = 'super-admin'
 export const ROLE_USER = 'user'
-export const ROLE_ADMIN = 'admin'
+
+// Membership roles inside a team. The global `admin` role was retired: write
+// access to a Watt comes from an `admin` membership in a team that covers it.
+export const TEAM_ROLE_ADMIN = 'admin'
+export const TEAM_ROLE_VIEWER = 'viewer'
+
+// Grant and visible Watt list refreshes (navigation, focus, 403) are
+// coalesced to at most one network refresh in this window.
+export const ACCESS_REFRESH_INTERVAL = 5000
 
 // eslint-disable-next-line no-control-regex
 export const EMAIL_PATTERN = /(?:[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*|"(?:[\x01-\x08\x0b\x0c\x0e-\x1f\x21\x23-\x5b\x5d-\x7f]|\\[\x01-\x09\x0b\x0c\x0e-\x7f])*")@(?:(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]*[a-z0-9])?|\[(?:(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(?:25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?|[a-z0-9-]*[a-z0-9]:(?:[\x01-\x08\x0b\x0c\x0e-\x1f\x21-\x5a\x53-\x7f]|\\[\x01-\x09\x0b\x0c\x0e-\x7f])+)\])/

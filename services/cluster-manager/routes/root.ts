@@ -135,6 +135,9 @@ export default async function (app, opts) {
       }
     },
     handler: async (req) => {
+      // Called by the cron job without a user. It stores a new recommendation.
+      req.assertCan('system:write')
+
       const { composerCosts, podBudget } = req.params
       const result = await app.optimizeAndRecommend({
         composerCosts,

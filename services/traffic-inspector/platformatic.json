@@ -5,6 +5,7 @@
   },
   "db": {
     "connectionString": "{PLT_TRAFFIC_INSPECTOR_DATABASE_URL}",
+    "graphql": false,
     "openapi": {
       "ignoreRoutes": [
         {
@@ -14,6 +15,66 @@
         {
           "method": "POST",
           "path": "/requests"
+        },
+        {
+          "method": "PUT",
+          "path": "/recommendations"
+        },
+        {
+          "method": "PUT",
+          "path": "/recommendations/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/recommendations/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/interceptorConfigs"
+        },
+        {
+          "method": "PUT",
+          "path": "/interceptorConfigs"
+        },
+        {
+          "method": "PUT",
+          "path": "/interceptorConfigs/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/interceptorConfigs/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/recommendationsRoutes"
+        },
+        {
+          "method": "PUT",
+          "path": "/recommendationsRoutes"
+        },
+        {
+          "method": "PUT",
+          "path": "/recommendationsRoutes/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/recommendationsRoutes/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/routeExamples"
+        },
+        {
+          "method": "PUT",
+          "path": "/routeExamples"
+        },
+        {
+          "method": "PUT",
+          "path": "/routeExamples/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/routeExamples/{id}"
         }
       ]
     },

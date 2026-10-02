@@ -3,13 +3,14 @@ import Account from './Account'
 import commonStyles from '~/styles/CommonStyles.module.css'
 import typographyStyles from '~/styles/Typography.module.css'
 import styles from './Profile.module.css'
-import { HorizontalSeparator, LoadingSpinnerV2 } from '@platformatic/ui-components'
+import { HorizontalSeparator } from '@platformatic/ui-components'
 import useICCStore from '~/useICCStore'
 import { MARGIN_0, WHITE, OPACITY_15 } from '@platformatic/ui-components/src/components/constants'
 import { KEY_PROFILE } from '~/ui-constants'
 import ErrorComponent from '~/components/errors/ErrorComponent'
 import AccountMenu from '~/components/profile/lateralMenu/AccountMenu'
 import { getGithubUserInfo } from '~/api'
+import MyAccess from './MyAccess'
 
 function Profile () {
   const sectionSelected = KEY_PROFILE
@@ -19,7 +20,6 @@ function Profile () {
   const [components, setComponents] = useState([])
   const [currentComponent, setCurrentComponent] = useState(null)
   const [showErrorComponent, setShowErrorComponent] = useState(false)
-  const [innerLoading] = useState(false)
   const [gravatarUrl, setGravatarUrl] = useState('./githubUser.png')
 
   useEffect(() => {
@@ -84,26 +84,6 @@ function Profile () {
   }
 
   function renderContent () {
-    if (innerLoading) {
-      return (
-        <LoadingSpinnerV2
-          loading={innerLoading}
-          applySentences={{
-            containerClassName: `${commonStyles.mediumFlexBlock} ${commonStyles.itemsCenter}`,
-            sentences: [{
-              style: `${typographyStyles.desktopBodySmall} ${typographyStyles.textWhite}`,
-              text: 'Loading your organizations...'
-            }, {
-              style: `${typographyStyles.desktopBodySmall} ${typographyStyles.textWhite} ${typographyStyles.opacity70}`,
-              text: 'This process will just take a few seconds.'
-            }]
-          }}
-          containerClassName={styles.loadingSpinner}
-          spinnerProps={{ size: 40, thickness: 3 }}
-        />
-      )
-    }
-
     if (showErrorComponent) {
       return <ErrorComponent />
     }
@@ -115,7 +95,10 @@ function Profile () {
           <AccountMenu onClickAccount={(key) => evaluateSectionSelected(key)} />
         </div>
         <div className={styles.right}>
-          {currentComponent}
+          <div className={commonStyles.largeFlexBlock}>
+            {currentComponent}
+            <MyAccess />
+          </div>
         </div>
       </div>
     )

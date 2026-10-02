@@ -10,7 +10,7 @@
     "start": "platformatic start",
     "test:server": "npm run lint && borp --ignore='./src/**/*test.js'",
     "test": "npm run test:server && npm run test:unit && npm run test:ui",
-    "test:ui": "echo \"No UI test implemented, yet!\"",
+    "test:ui": "vitest run",
     "test:unit": "borp 'src/**/*.test.js'"
   },
   "type": "module",

@@ -359,3 +359,72 @@ test('should not notify scaler when runtimeId is not provided', async (t) => {
   // No events should be recorded since runtimeId is not provided
   assert.strictEqual(scalerEvents.length, 0)
 })
+
+test('icc updates are filtered by the grants of each connection', async (t) => {
+  const APP_A = '6f0c2b4e-8f56-4a2b-9a57-1a2f6c1f4b10'
+  const APP_B = '0b8f5d3c-2e4a-4c7b-8f1d-9a6e5c4b3a21'
+  const principals = {
+    'auth-cookie-name=user-a': { id: 'a', role: 'user', grants: { all: null, apps: { [APP_A]: 'viewer' } } },
+    'auth-cookie-name=all-viewer': { id: 'b', role: 'user', grants: { all: 'viewer', apps: {} } }
+  }
+  agent
+    .get('http://user-manager.plt.local')
+    .intercept({ method: 'POST', path: '/authorize' })
+    .reply((opts) => {
+      const cookie = opts.headers.cookie
+      return { statusCode: 200, data: { authorized: true, user: principals[cookie] } }
+    })
+    .persist()
+
+  const server = await getServer(t)
+  const wsUrl = server.url.replace('http', 'ws') + '/api/updates/icc'
+
+  async function connect (cookie) {
+    const socket = new WebSocket(wsUrl, { headers: { cookie } })
+    await once(socket, 'open')
+    t.after(() => socket.close())
+    const received = []
+    socket.on('message', (data) => {
+      const message = JSON.parse(data)
+      if (message.command !== 'ack') received.push(message)
+    })
+    socket.send(JSON.stringify({ command: 'subscribe', topic: 'ui-updates/flamegraphs' }))
+    return received
+  }
+
+  const appUser = await connect('auth-cookie-name=user-a')
+  const allViewer = await connect('auth-cookie-name=all-viewer')
+  await sleep(200)
+
+  async function emit (message) {
+    const { statusCode } = await request(`${server.url}/api/updates/icc`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-plt-icc-session-secret': 'test-secret' },
+      body: JSON.stringify({ topic: 'ui-updates/flamegraphs', ...message })
+    })
+    assert.strictEqual(statusCode, 204)
+  }
+
+  await emit({ type: 'flamegraph-created', applicationId: APP_A, data: { id: 1 } })
+  await emit({ type: 'flamegraph-created', applicationId: APP_B, data: { id: 2 } })
+  await emit({ type: 'profiling-state-changed', data: { applicationId: APP_B, id: 3 } })
+  await emit({ type: 'cluster-changed', scope: 'global', data: { id: 4 } })
+  await emit({ type: 'unclassified', data: { id: 5 } })
+  await sleep(300)
+
+  assert.deepStrictEqual(appUser.map((m) => m.data.id), [1])
+  assert.deepStrictEqual(allViewer.map((m) => m.data.id), [1, 2, 3, 4])
+})
+
+test('canReceive', () => {
+  const { canReceive } = require('../../lib/plugins/updates')
+  const superAdmin = { role: 'super-admin' }
+  const viewer = { role: 'user', grants: { all: null, apps: { a: 'viewer' } } }
+  assert.strictEqual(canReceive(superAdmin, { scope: 'global' }), true)
+  assert.strictEqual(canReceive(superAdmin, {}), false)
+  assert.strictEqual(canReceive(viewer, { applicationId: 'a' }), true)
+  assert.strictEqual(canReceive(viewer, { data: { applicationId: 'b' } }), false)
+  assert.strictEqual(canReceive(viewer, { scope: 'global' }), false)
+  assert.strictEqual(canReceive(viewer, { scope: 'authenticated' }), true)
+  assert.strictEqual(canReceive({ role: 'user', grants: { all: null, apps: {} } }, { scope: 'authenticated' }), true)
+})

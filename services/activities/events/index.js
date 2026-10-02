@@ -9,6 +9,8 @@ const scaleUpEvent = require('./scale-up-event')
 const scaleDownEvent = require('./scale-down-event')
 const configUpdateEvent = require('./config-update-event')
 const versionRegistryEvent = require('./version-registry-event')
+const teamEvent = require('./team-event')
+const { TEAM_EVENT_TYPES } = teamEvent
 
 module.exports.getPayloadForEventType = function (type, data) {
   let payload = {}
@@ -74,6 +76,10 @@ module.exports.getPayloadForEventType = function (type, data) {
       break
 
     default:
+      if (TEAM_EVENT_TYPES[type]) {
+        payload = teamEvent(type, data)
+        break
+      }
       throw new UnknownEventTypeError(type)
   }
   if (data.success !== undefined && data.success !== null) {
@@ -91,6 +97,7 @@ module.exports.getTypes = function () {
     SCALED_UP: 'Application Scaled Up',
     SCALED_DOWN: 'Application Scaled Down',
     CONFIG_UPDATE: 'Application Configuration Update',
-    VERSION_REGISTRY_UPDATE: 'Version Registry Update'
+    VERSION_REGISTRY_UPDATE: 'Version Registry Update',
+    ...TEAM_EVENT_TYPES
   }
 }

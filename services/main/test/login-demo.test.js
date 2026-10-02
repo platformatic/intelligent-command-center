@@ -45,7 +45,7 @@ test('should enable demo login', async (t) => {
         email: 'demo@platformatic.dev',
         externalId: 'plt|12345',
         username: 'test-user',
-        role: 'admin'
+        role: 'user'
       })
       return {
         statusCode: 200,

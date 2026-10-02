@@ -27,6 +27,7 @@ import {
 import useSubscribeToUpdates from '~/hooks/useSubscribeToUpdates'
 import ExperimentalTag from '@platformatic/ui-components/src/components/ExperimentalTag'
 import useRefreshData from '~/hooks/useRefreshData'
+import { useCanWriteApp } from '~/hooks/usePermissions'
 
 export const PAGE_SIZE = 10
 
@@ -37,6 +38,8 @@ export default function Flamegraphs () {
   const [currentPage, setCurrentPage] = useState(0)
   const currentPageRef = useRef(0)
   const { application } = useRouteLoaderData('appRoot')
+  // Profiling triggers change the running pods: app:write only.
+  const canWrite = useCanWriteApp(application.id)
   const [rows, setRows] = useState([])
   const [scaleEventId] = useState(null) // TODO: add setScaleEventId function when needed.
   const [pods, setPods] = useState(initialPods ?? [])
@@ -238,7 +241,7 @@ export default function Flamegraphs () {
             paddingClass={commonStyles.smallButtonPadding}
             label='Get CPU profile'
             onClick={() => collectPodProfile(machineId, 'cpu')}
-            disabled={!enabled || status === PROFILING_STATUS.UNSUPPORTED}
+            disabled={!canWrite || !enabled || status === PROFILING_STATUS.UNSUPPORTED}
             color={WHITE}
             backgroundColor={RICH_BLACK}
             hoverEffect={DULLS_BACKGROUND_COLOR}
@@ -248,7 +251,7 @@ export default function Flamegraphs () {
             paddingClass={commonStyles.smallButtonPadding}
             label='Get Heap profile'
             onClick={() => collectPodProfile(machineId, 'heap')}
-            disabled={!enabled || status === PROFILING_STATUS.UNSUPPORTED}
+            disabled={!canWrite || !enabled || status === PROFILING_STATUS.UNSUPPORTED}
             color={WHITE}
             backgroundColor={RICH_BLACK}
             hoverEffect={DULLS_BACKGROUND_COLOR}
@@ -258,7 +261,7 @@ export default function Flamegraphs () {
             paddingClass={commonStyles.smallButtonPadding}
             label={enabled ? 'Deactivate profiling' : 'Activate profiling'}
             onClick={() => toggleProfiling(machineId)}
-            disabled={togglingPods[machineId] === true || status === PROFILING_STATUS.UNSUPPORTED}
+            disabled={!canWrite || togglingPods[machineId] === true || status === PROFILING_STATUS.UNSUPPORTED}
             color={WHITE}
             backgroundColor={RICH_BLACK}
             hoverEffect={DULLS_BACKGROUND_COLOR}

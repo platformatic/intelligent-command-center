@@ -3,6 +3,7 @@
 
 const { MissingTargetError, MissingObjectTypeError } = require('../lib/errors')
 const { getPayloadForEventType } = require('../events')
+const { PermissionDeniedError } = require('../../../lib/errors')
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = async function (app) {
   app.post('/events', {
@@ -23,6 +24,11 @@ module.exports = async function (app) {
       }
     }
   }, async (req, reply) => {
+    // Audit events are recorded by ICC services, which call without x-user.
+    // A user request could forge the actor and event fields.
+    if (req.isUserRequest()) {
+      throw new PermissionDeniedError('system:events', '*')
+    }
     const body = req.body
     const eventType = body.type
     if (!body.applicationId && !body.targetId) {
@@ -83,6 +89,25 @@ module.exports = async function (app) {
 
     if (event) {
       wheres.push(sql`event = ${event}`)
+    }
+
+    // A restricted user sees the activities of the Watts they can read.
+    // Activities without an application (logins, user and team management)
+    // are for super-admins only.
+    const allowed = req.allowedApplicationIds()
+    if (req.user && !req.can('system:write')) {
+      wheres.push(sql`application_id IS NOT NULL`)
+    }
+    if (allowed !== '*') {
+      if (allowed.length === 0) {
+        wheres.push(sql`FALSE`)
+      } else {
+        const ids = []
+        for (const id of allowed) {
+          ids.push(sql`${id}`)
+        }
+        wheres.push(sql`application_id IN (${sql.join(ids, sql`, `)})`)
+      }
     }
     if (wheres.length > 0) {
       query = sql`${query} WHERE ${sql.join(wheres, sql` AND `)}`

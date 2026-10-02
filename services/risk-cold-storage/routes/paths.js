@@ -19,6 +19,8 @@ module.exports = async function (app) {
       }
     },
     handler: async (req) => {
+      req.assertCanReadAllApplications()
+
       const { days = 30 } = req.query
       const { sql, db } = app.platformatic
       const paths = await db.query(sql`SELECT path, SUM(counter) AS counter 
@@ -52,6 +54,9 @@ module.exports = async function (app) {
       }
     },
     handler: async (req) => {
+      // Called by risk-service without a user
+      req.assertCan('system:write')
+
       const payload = req.body
       const { path } = app.platformatic.entities
       const dump = payload?.dump || []

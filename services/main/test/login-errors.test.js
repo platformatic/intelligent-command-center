@@ -85,6 +85,8 @@ test('unkown user error (403)', async (t) => {
   } catch (err) {
     assert.ok(err instanceof Error)
     assert.equal(err.message, 'Unkown user test@user.com')
+    assert.equal(err.code, 'PLT_MAIN_UNKNOWN_USER')
+    assert.equal(err.statusCode, 403)
   }
 })
 

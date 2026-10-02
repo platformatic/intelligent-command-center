@@ -9,12 +9,24 @@ const { MissingSessionCookie } = require('../errors')
 
 async function plugin (app) {
   app.decorate('afterOAuth2Flow', async (user, req, res) => {
-    const loginData = await app.loginUser({
-      email: user.email,
-      username: user.username,
-      externalId: user.externalId,
-      role: user.role || 'user'
-    })
+    let loginData
+    try {
+      loginData = await app.loginUser({
+        email: user.email,
+        username: user.username,
+        externalId: user.externalId,
+        role: user.role || 'user'
+      })
+    } catch (err) {
+      // Not invited: back to the login page with a reason instead of an
+      // error response. The email shows which address the provider returned.
+      if (err.code === 'PLT_MAIN_UNKNOWN_USER' && res) {
+        req?.log.info({ email: user.email }, 'login refused: no ICC account for this email')
+        const query = new URLSearchParams({ error: 'unknown_user', email: user.email ?? '' })
+        return res.redirect(`${app.config.PLT_MAIN_URL}/?${query}`)
+      }
+      throw err
+    }
     app.log.info({ loggedInUser: loginData.user })
 
     if (req) {

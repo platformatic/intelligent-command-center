@@ -17,6 +17,7 @@ const { getEntrypoint } = require('../lib/control-plane')
 const { createVersionSelector } = require('../lib/version-selector')
 
 const { getServiceThreadMetrics, getThreadCountByPod } = require('../lib/services')
+const { checkAppIdParam, checkPodInApplication } = require('../lib/access')
 
 const applicationTimeWindow = 2
 const timeWindow = '2m'
@@ -31,6 +32,8 @@ module.exports = async function (app) {
   // than an empty panel.
   const selectVersion = createVersionSelector({ provider: app.env.PLT_MACHINIST_PROVIDER, log: app.log })
   const versionSelector = (req, appId, versionLabel) => selectVersion(req.controlPlane, appId, versionLabel)
+
+  app.addHook('preHandler', checkAppIdParam)
 
   app.get('/apps/:appId/mem', {
     handler: async (req) => {
@@ -80,6 +83,7 @@ module.exports = async function (app) {
 
   app.get('/apps/:appId/pods/:podId/mem', {
     handler: async (req) => {
+      await checkPodInApplication(req)
       const { podId } = req.params
       app.log.info({ podId }, 'Getting pod memory metrics')
       return getPodMemMetrics({ podId, timeWindow })
@@ -88,6 +92,7 @@ module.exports = async function (app) {
 
   app.get('/apps/:appId/pods/:podId/cpu', {
     handler: async (req) => {
+      await checkPodInApplication(req)
       const { podId } = req.params
       app.log.info({ podId }, 'Getting pod cpu metrics')
       return getPodCpuEventMetrics({ podId, timeWindow })
@@ -97,6 +102,7 @@ module.exports = async function (app) {
   // Chart API for the podId
   app.get('/apps/:appId/pods/:podId', {
     handler: async (req) => {
+      await checkPodInApplication(req)
       const { appId, podId } = req.params
       const { controlPlane } = req
       const entrypoint = await getEntrypoint(controlPlane, appId, app.log)
@@ -109,6 +115,7 @@ module.exports = async function (app) {
   // Chart API for the service in pod
   app.get('/apps/:appId/pods/:podId/services/:serviceId', {
     handler: async (req) => {
+      await checkPodInApplication(req)
       const { podId, serviceId } = req.params
       const chart = await getPodChartsMetrics({ podId, serviceId })
       const latency = await getPodLatencyMetrics({ podId, serviceId })
@@ -224,6 +231,9 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { applications } = req.body
+      for (const { applicationId } of applications) {
+        req.assertCan('app:read', applicationId)
+      }
       const {
         // if start is not provided, use the 24h time window
         start = new Date() - 24 * 60 * 60 * 1000,

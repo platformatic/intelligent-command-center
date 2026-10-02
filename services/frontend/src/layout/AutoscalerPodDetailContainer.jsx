@@ -2,10 +2,16 @@ import React from 'react'
 import styles from './HomeContainer.module.css'
 import SideBar from '~/components/ui/SideBar'
 import { generatePath, Outlet, useParams, useLoaderData } from 'react-router-dom'
+import useICCStore from '~/useICCStore'
+import NoAccess from '~/components/errors/NoAccess'
 
 function AutoscalerPodDetailContainer () {
   const params = useParams()
   const { application } = useLoaderData()
+  const noAccess = useICCStore((state) => state.isApplicationForbidden(application?.id) || !state.can('app:read', application?.id))
+  if (noAccess) {
+    return <NoAccess />
+  }
   return (
     <div className={styles.content}>
       <SideBar

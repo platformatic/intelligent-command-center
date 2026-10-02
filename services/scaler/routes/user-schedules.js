@@ -27,6 +27,7 @@ module.exports = fp(async function userSchedulesRoutes (app) {
     },
     handler: async (request) => {
       const applicationId = request.params.applicationId
+      request.assertCan('app:read', applicationId)
       return app.getUserSchedules(applicationId)
     }
   })
@@ -63,6 +64,7 @@ module.exports = fp(async function userSchedulesRoutes (app) {
     },
     handler: async (request) => {
       const applicationId = request.params.applicationId
+      request.assertCan('app:write', applicationId)
       const userSchedule = request.body
 
       const { id } = await app.createUserSchedule(applicationId, userSchedule)
@@ -84,6 +86,7 @@ module.exports = fp(async function userSchedulesRoutes (app) {
     },
     handler: async (request) => {
       const { applicationId, userScheduleId } = request.params
+      request.assertCan('app:read', applicationId)
       return app.getUserScheduleDetails(applicationId, userScheduleId)
     }
   })
@@ -104,6 +107,7 @@ module.exports = fp(async function userSchedulesRoutes (app) {
       },
       handler: async (request) => {
         const { applicationId, userScheduleId } = request.params
+        request.assertCan('app:write', applicationId)
         return app.cancelUserSchedule(applicationId, userScheduleId)
       }
     }

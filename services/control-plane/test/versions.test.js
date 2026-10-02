@@ -5,6 +5,7 @@ const { test } = require('node:test')
 const fastify = require('fastify')
 const fp = require('fastify-plugin')
 const versionsRoute = require('../routes/versions')
+const authPlugin = require('../plugins/auth')
 
 function buildApp (opts = {}) {
   const app = fastify({ logger: false })
@@ -14,12 +15,6 @@ function buildApp (opts = {}) {
   const applyHTTPRouteCalls = []
 
   app.register(fp(async (app) => {
-    // Mimic auth-context-plugin: the gateway injects the principal as x-user and
-    // control-plane exposes it as req.user (token-scoped routes read the app id).
-    app.addHook('onRequest', async (req) => {
-      if (req.headers['x-user']) req.user = JSON.parse(req.headers['x-user'])
-    })
-
     app.decorate('getApplicationById', async (id) => {
       return applications[id] || null
     })
@@ -107,6 +102,7 @@ function buildApp (opts = {}) {
     })
   }, { name: 'mocks' }))
 
+  app.register(authPlugin)
   app.register(versionsRoute)
 
   return { app, applyHTTPRouteCalls: () => applyHTTPRouteCalls }
@@ -612,6 +608,7 @@ function buildPolicyApp (opts = {}) {
     })
   }, { name: 'mocks' }))
 
+  app.register(authPlugin)
   app.register(versionsRoute)
 
   return { app, policyStore, disableCalls }
@@ -796,6 +793,7 @@ function buildManagerApp (opts = {}) {
     })
   }, { name: 'manager-mocks' }))
 
+  app.register(authPlugin)
   app.register(versionsRoute)
 
   return { app, calls, versionStore }
@@ -1173,4 +1171,91 @@ test('PUT policy does not trigger the disable transition while staying enabled',
   })
 
   assert.deepStrictEqual(disableCalls, [])
+})
+
+// ── permissions: personas forged through x-user ──
+
+const viewer = { id: 'u1', role: 'user', grants: { all: null, apps: { [APP_ID]: 'viewer' } } }
+const admin = { id: 'u2', role: 'user', grants: { all: null, apps: { [APP_ID]: 'admin' } } }
+const none = { id: 'u3', role: 'user', grants: { all: null, apps: {} } }
+
+function asUser (user) {
+  return { 'x-user': JSON.stringify(user) }
+}
+
+test('versions: a viewer reads but cannot run lifecycle actions or change the policy', async (t) => {
+  const { app } = buildApp({ applications: { [APP_ID]: { id: APP_ID, name: 'my-app' } }, versions: makeVersions() })
+  await app.ready()
+  t.after(() => app.close())
+
+  const list = await app.inject({ url: `/applications/${APP_ID}/versions`, headers: asUser(viewer) })
+  assert.strictEqual(list.statusCode, 200)
+
+  const writes = [
+    ['POST', `/applications/${APP_ID}/versions/v1/expire`],
+    ['POST', `/applications/${APP_ID}/versions/v1/promote`],
+    ['POST', `/applications/${APP_ID}/versions/v1/approve`],
+    ['POST', `/applications/${APP_ID}/versions/v1/reject`],
+    ['POST', `/applications/${APP_ID}/versions/expire`, { versionLabels: ['v1'] }]
+  ]
+  for (const [method, url, body] of writes) {
+    const res = await app.inject({ method, url, headers: asUser(viewer), body })
+    assert.strictEqual(res.statusCode, 403, `${method} ${url}`)
+    assert.strictEqual(JSON.parse(res.body).code, 'PLT_ICC_PERMISSION_DENIED')
+  }
+})
+
+test('versions: an app admin can expire, a user without grants cannot read', async (t) => {
+  const { app } = buildApp({ applications: { [APP_ID]: { id: APP_ID, name: 'my-app' } }, versions: makeVersions() })
+  await app.ready()
+  t.after(() => app.close())
+
+  const expire = await app.inject({ method: 'POST', url: `/applications/${APP_ID}/versions/v1/expire`, headers: asUser(admin) })
+  assert.strictEqual(expire.statusCode, 200)
+
+  for (const url of [`/applications/${APP_ID}/versions`, `/applications/${APP_ID}/versions/v1`, `/applications/${APP_ID}/versions/v1/audit`]) {
+    const res = await app.inject({ url, headers: asUser(none) })
+    assert.strictEqual(res.statusCode, 403, url)
+  }
+})
+
+test('versions: a deploy token reads its own application only', async (t) => {
+  const { app } = buildApp({
+    applications: { [APP_ID]: { id: APP_ID, name: 'my-app' }, other: { id: 'other', name: 'other' } },
+    versions: makeVersions(),
+    actuationPlan: expirePlan
+  })
+  await app.ready()
+  t.after(() => app.close())
+
+  const token = asUser({ type: 'deploy-token', applicationId: APP_ID })
+  const own = await app.inject({ url: `/applications/${APP_ID}/versions`, headers: token })
+  assert.strictEqual(own.statusCode, 200)
+  const other = await app.inject({ url: '/applications/other/versions', headers: token })
+  assert.strictEqual(other.statusCode, 403)
+  const promote = await app.inject({ method: 'POST', url: '/applications/other/versions/v1/promote', headers: token })
+  assert.strictEqual(promote.statusCode, 403)
+
+  // A user principal never supplies the token-scoped application.
+  const userScoped = await app.inject({ url: '/versions/v1/actuation-plan', headers: asUser({ ...admin, applicationId: APP_ID }) })
+  assert.strictEqual(userScoped.statusCode, 400)
+})
+
+test('skew policy: a viewer reads it, only an app admin changes it', async (t) => {
+  const { app, policyStore } = buildPolicyApp({ applications: { [APP_ID]: { id: APP_ID, name: 'my-app' } } })
+  await app.ready()
+  t.after(() => app.close())
+
+  const url = `/applications/${APP_ID}/skew-protection/policy`
+  const read = await app.inject({ url, headers: asUser(viewer) })
+  assert.strictEqual(read.statusCode, 200)
+  const denied = await app.inject({ url, headers: asUser(none) })
+  assert.strictEqual(denied.statusCode, 403)
+
+  const viewerPut = await app.inject({ method: 'PUT', url, headers: asUser(viewer), body: { autoCleanup: true } })
+  assert.strictEqual(viewerPut.statusCode, 403)
+  assert.strictEqual(policyStore.length, 0)
+
+  const adminPut = await app.inject({ method: 'PUT', url, headers: asUser(admin), body: { autoCleanup: true } })
+  assert.strictEqual(adminPut.statusCode, 200)
 })

@@ -25,7 +25,7 @@ function setUpEnvironment (env = {}) {
   Object.assign(process.env, defaultEnv, env)
 }
 
-async function startCompliance (t, envOverride, rulesData) {
+async function startCompliance (t, envOverride, rulesData, dbOptions = {}) {
   setUpEnvironment(envOverride)
 
   const capability = await platformaticDb.create(join(__dirname, '..'), {
@@ -37,7 +37,8 @@ async function startCompliance (t, envOverride, rulesData) {
     db: {
       connectionString: process.env.PLT_COMPLIANCE_DATABASE_URL,
       openapi: false,
-      events: false
+      events: false,
+      ...dbOptions
     },
     migrations: {
       dir: join(__dirname, '..', 'migrations'),

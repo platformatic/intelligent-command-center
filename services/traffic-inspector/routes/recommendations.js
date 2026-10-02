@@ -6,6 +6,31 @@ const errors = require('../plugins/errors')
 
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = async function (app) {
+  app.get('/recommendations/:id/write-access', {
+    schema: {
+      params: {
+        type: 'object',
+        properties: { id: { type: 'string' } },
+        required: ['id']
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: { canWrite: { type: 'boolean' } },
+          required: ['canWrite']
+        }
+      }
+    }
+  }, async (req) => {
+    const { id } = req.params
+    const recommendations = await app.platformatic.entities.recommendation.find({
+      where: { id: { eq: id } },
+      ctx: { req }
+    })
+    if (recommendations.length === 0) throw new errors.RecommendationNotFound(id)
+    return { canWrite: await req.canWriteRecommendation(id) }
+  })
+
   app.patch('/recommendations/:id', {
     schema: {
       operationId: 'updateRecommendationStatus',
@@ -32,6 +57,7 @@ module.exports = async function (app) {
       if (recommendation === null) {
         throw new errors.RecommendationNotFound(id)
       }
+      await req.assertCanWriteRecommendation(id)
 
       const logger = req.log.child({ id })
       const ctx = { logger, req }
@@ -45,6 +71,10 @@ module.exports = async function (app) {
       operationId: 'generateRecommendation'
     },
     handler: async (req) => {
+      // Called by the cron job without a user. A recommendation covers every
+      // application.
+      req.assertCanWriteAllApplications()
+
       const ctx = { logger: req.log, req }
       return app.generateRecommendation(ctx)
     }
@@ -64,6 +94,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { applicationId, saveInterceptorConfig } = req.query
+      req.assertCan('app:write', applicationId)
       const ctx = { logger: req.log, req }
 
       const recommendation = await app.getLatestRecommendation()
@@ -106,9 +137,10 @@ module.exports = async function (app) {
       }
 
       const route = await app.getRecommendationRouteById(routeId)
-      if (route === null) {
-        throw new errors.RecommendationRouteNotFound(recommendationId)
+      if (route === null || route.recommendationId !== recommendationId) {
+        throw new errors.RecommendationRouteNotFound(routeId)
       }
+      req.assertCan('app:write', route.applicationId)
 
       const logger = req.log.child({ recommendationId, routeId })
       const ctx = { logger, req }

@@ -25,6 +25,8 @@ module.exports = async function (app) {
       }
     },
     handler: async (req) => {
+      req.assertCanReadAllApplications()
+
       const { days = 30 } = req.query
       const { sql, db } = app.platformatic
       return db.query(sql`SELECT service_from as "from", service_to as "to", count, mean    
@@ -55,6 +57,9 @@ module.exports = async function (app) {
       }
     },
     handler: async (req) => {
+      // Called by risk-service without a user
+      req.assertCan('system:write')
+
       const payload = req.body
       const { latency } = app.platformatic.entities
       const dump = payload?.dump || []

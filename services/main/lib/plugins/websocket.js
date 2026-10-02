@@ -4,6 +4,8 @@ const { request, getGlobalDispatcher, interceptors } = require('undici')
 const fp = require('fastify-plugin')
 const { FailedToGetMachineDetailsError } = require('../errors')
 
+const UI_KEEP_ALIVE_MS = 30_000
+
 /** @param {import('fastify').FastifyInstance} fastify */
 module.exports = fp(async function (fastify, opts) {
   const controlPlaneUrl = fastify.config.PLT_CONTROL_PLANE_URL
@@ -11,9 +13,11 @@ module.exports = fp(async function (fastify, opts) {
   const scalerAlgorithmVersion = fastify.config.PLT_SCALER_ALGORITHM_VERSION
   const iccSessionSecret = process.env.PLT_ICC_SESSION_SECRET
 
+  fastify.decorate('getMachineDetails', getDetectedMachineDetails)
+
   fastify.register(require('@fastify/websocket'))
   fastify.register(async (fastify, opts) => {
-    fastify.get('/api/updates/icc', { websocket: true }, async (connection) => {
+    fastify.get('/api/updates/icc', { websocket: true }, async (connection, req) => {
       connection.on('open', () => {
         connection.send(JSON.stringify({ command: 'welcome', message: 'Welcome to the updates service' }))
       })
@@ -22,7 +26,23 @@ module.exports = fp(async function (fastify, opts) {
         connection.close()
       })
 
-      await fastify.registerUpdates(connection, { namespace: 'icc' })
+      // A quiet connection is closed by the proxy in front of ICC after about
+      // 90 seconds. A ping keeps it open; browsers answer it on their own.
+      const keepAlive = setInterval(() => {
+        if (connection.readyState === connection.OPEN) connection.ping()
+      }, UI_KEEP_ALIVE_MS)
+      keepAlive.unref()
+      connection.on('close', () => clearInterval(keepAlive))
+
+      // A user connection only receives updates for Watts its user can read,
+      // and is re-authorized periodically with the same cookie. A connection
+      // opened with the ICC service secret has no user and is not filtered.
+      const cookie = req.headers.cookie
+      await fastify.registerUpdates(connection, {
+        namespace: 'icc',
+        principal: req.user ?? undefined,
+        refreshPrincipal: req.user && cookie ? () => fastify.reauthorizeUser(cookie) : null
+      })
     })
 
     fastify.route({

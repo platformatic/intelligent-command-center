@@ -2,12 +2,19 @@
 'use strict'
 
 const { UnknownUserError } = require('../lib/errors')
+const { normalizeEmail } = require('../lib/normalize-email')
+
+// The session keeps only the identity. Role and grants are reloaded on every
+// request by /authorize, so changes apply without a new login.
+function sessionUserOf (user) {
+  return { id: user.id, email: user.email, username: user.username }
+}
 
 /** @param {import('fastify').FastifyInstance} fastify */
 module.exports = async function (fastify, opts) {
   fastify.post('/login', async (req, res) => {
-    const { email, username, externalId } = req.body
-    // search for user
+    const { username, externalId } = req.body
+    const email = normalizeEmail(req.body.email)
     const found = await fastify.platformatic.entities.user.find({
       where: {
         email: {
@@ -21,7 +28,7 @@ module.exports = async function (fastify, opts) {
       if (loggedInUser.joined === false) {
         // update the user with the data
         const updatedUser = await fastify.platformatic.entities.user.save({
-          fields: ['id', 'username', 'email', 'externalId'],
+          fields: ['id', 'username', 'email', 'externalId', 'role', 'joined'],
           input: {
             id: loggedInUser.id,
             username,
@@ -29,11 +36,11 @@ module.exports = async function (fastify, opts) {
             joined: true
           }
         })
-        req.session.set('user', updatedUser)
+        req.session.set('user', sessionUserOf(updatedUser))
         return updatedUser
       } else {
         // the user already joined, we can return it
-        req.session.set('user', loggedInUser)
+        req.session.set('user', sessionUserOf(loggedInUser))
         return loggedInUser
       }
     }

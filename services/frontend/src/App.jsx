@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { RouterProvider } from 'react-router-dom'
 import './App.css'
 import CustomAuthProvider from '~/auth/CustomAuthProvider'
@@ -16,10 +16,22 @@ import commonStyles from '~/styles/CommonStyles.module.css'
 import typographyStyles from '~/styles/Typography.module.css'
 import styles from './App.module.css'
 import callApi from './api/common'
+import { installForbiddenWatcher } from './api/forbidden'
+
+// Any 403 triggers a coalesced refresh of the grants and visible Watt lists.
+// A 401 while logged in means the session may be gone: back to login.
+installForbiddenWatcher(
+  () => useICCStore.getState().refreshAccess(),
+  globalThis,
+  (_, url) => useICCStore.getState().handleUnauthorized(url)
+)
 
 export default function App () {
   const { user, setUser, isAuthenticated, setIsAuthenticated, setPackageVersions, setCurrentWindowWidth, setEnableSidebarFirstLevel, splashScreen, hideSplashScreen, setConfig } = useICCStore()
   const [innerLoading, setInnerLoading] = useState(false)
+  // Created once: store changes (for example a grant refresh) must not
+  // rebuild the router and reset the current route.
+  const routerRef = useRef(null)
 
   useEffect(() => {
     async function getUserLocal () {
@@ -117,7 +129,12 @@ export default function App () {
     )
   }
 
-  const router = getRouter()
+  // Rebuilt only when authentication changes, so loaders that ran before the
+  // session was known run again with it.
+  if (!routerRef.current || routerRef.current.isAuthenticated !== isAuthenticated) {
+    routerRef.current = { isAuthenticated, router: getRouter() }
+  }
+  const { router } = routerRef.current
   return (
     <CustomAuthProvider value={{ user, setUser, isAuthenticated, setIsAuthenticated }}>
       {splashScreen.show && (

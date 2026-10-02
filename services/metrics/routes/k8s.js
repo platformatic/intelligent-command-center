@@ -3,10 +3,13 @@
 const { getAppK8SMetrics, getAppRPSMetrics, getInfraK8SMetrics, getVersionRPSMetrics } = require('../lib/k8s')
 const { getVersionInstance } = require('../lib/control-plane')
 const { createVersionSelector } = require('../lib/version-selector')
+const { checkAppIdParam, assertCanReadAllApplications } = require('../lib/access')
 
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = async function (app) {
   const selectVersion = createVersionSelector({ provider: app.env.PLT_MACHINIST_PROVIDER, log: app.log })
+
+  app.addHook('preHandler', checkAppIdParam)
 
   app.get('/kubernetes/apps/:appId', {
     handler: async (req) => {
@@ -65,6 +68,12 @@ module.exports = async function (app) {
     handler: async (req) => {
       const { instance } = req.params
       const { applicationId, window: timeWindow } = req.query
+      // Without an application the workload may belong to any application.
+      if (applicationId) {
+        req.assertCan('app:read', applicationId)
+      } else {
+        assertCanReadAllApplications(req)
+      }
       const rps = await getVersionRPSMetrics({ applicationId, instance, timeWindow })
       return { rps }
     }
@@ -102,6 +111,7 @@ module.exports = async function (app) {
     handler: async (req) => {
       const { versionLabel } = req.params
       const { applicationId, window: timeWindow } = req.query
+      req.assertCan('app:read', applicationId)
       const selection = await selectVersion(req.controlPlane, applicationId, versionLabel)
       app.log.info({ applicationId, versionLabel, ...selection }, 'Getting version RPS')
       const rps = await getVersionRPSMetrics({ applicationId, ...selection, timeWindow })
@@ -110,7 +120,8 @@ module.exports = async function (app) {
   })
 
   app.get('/kubernetes/infra', {
-    handler: async () => {
+    handler: async (req) => {
+      assertCanReadAllApplications(req)
       app.log.info('Getting infra K8s metrics')
       return getInfraK8SMetrics()
     }

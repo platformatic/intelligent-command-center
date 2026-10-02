@@ -15,6 +15,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { applicationId } = req.params
+      req.assertCan('app:read', applicationId)
       const scaleConfig = await app.getScaleConfig(applicationId)
 
       const valueFromEnv = key => app.env[key]

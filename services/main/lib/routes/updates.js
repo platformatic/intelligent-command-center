@@ -1,7 +1,18 @@
 'use strict'
+
+const { UnauthorizedRouteError } = require('../errors')
+
+async function assertInternalPublisher (request) {
+  const secret = process.env.PLT_ICC_SESSION_SECRET
+  if (!secret || request.headers['x-plt-icc-session-secret'] !== secret) {
+    throw new UnauthorizedRouteError(request.method, request.url)
+  }
+}
+
 /** @param {import('fastify').FastifyInstance} fastify */
 module.exports = async function (fastify, opts) {
   fastify.post('/updates/icc', {
+    preHandler: assertInternalPublisher,
     schema: {
       body: {
         type: 'object',
@@ -21,6 +32,7 @@ module.exports = async function (fastify, opts) {
   })
 
   fastify.post('/updates/applications/:id', {
+    preHandler: assertInternalPublisher,
     schema: {
       params: {
         type: 'object',

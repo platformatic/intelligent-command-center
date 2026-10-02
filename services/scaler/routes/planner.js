@@ -37,6 +37,7 @@ module.exports = fp(async function (app) {
     },
     handler: async (request) => {
       const applicationId = request.params.applicationId
+      request.assertCan('app:read', applicationId)
       const rangeStart = new Date(request.query.from)
       const rangeEnd = new Date(request.query.to)
 
@@ -71,6 +72,7 @@ module.exports = fp(async function (app) {
     },
     handler: async (request) => {
       const applicationId = request.params.applicationId
+      request.assertCan('app:read', applicationId)
       const rangeStart = new Date(request.query.from)
       const rangeEnd = new Date(request.query.to)
 
@@ -102,6 +104,7 @@ module.exports = fp(async function (app) {
     },
     handler: async (request) => {
       const applicationId = request.params.applicationId
+      request.assertCan('app:read', applicationId)
       return app.getPlannerConfig(applicationId)
     }
   })

@@ -7,6 +7,8 @@ import SaveButtons from './SaveButtons'
 import useICCStore from '~/useICCStore'
 import { getActuationMode, putActuationMode } from '~/api'
 import styles from './SkewProtectionConfiguration.module.css'
+import ReadOnlyNotice from '~/components/common/ReadOnlyNotice'
+import { useCanWriteApp } from '~/hooks/usePermissions'
 
 // The actuation mode is skew-independent: it decides who owns the workload when
 // you deploy with a deploy token. This standalone section is shown when skew
@@ -22,6 +24,7 @@ export default function ActuationModeConfiguration ({ applicationId }) {
   const { showSplashScreen } = useICCStore()
   const [mode, setMode] = useState('observe')
   const [enableSaveButton, setEnableSaveButton] = useState(false)
+  const canWrite = useCanWriteApp(applicationId)
 
   async function loadMode () {
     const res = await getActuationMode(applicationId)
@@ -54,8 +57,9 @@ export default function ActuationModeConfiguration ({ applicationId }) {
               <Icons.AppSettingsIcon color={WHITE} size={MEDIUM} />
               <p className={`${typographyStyles.desktopBodySemibold} ${typographyStyles.textWhite}`}>Deployment Mode</p>
             </div>
-            <SaveButtons enabled={enableSaveButton} onSaveButtonClicked={save} />
+            <SaveButtons enabled={enableSaveButton && canWrite} onSaveButtonClicked={save} />
           </div>
+          {!canWrite && <ReadOnlyNotice />}
 
           <p className={`${typographyStyles.desktopBodySmall} ${typographyStyles.opacity70} ${typographyStyles.textWhite}`}>
             Who owns the workload when you deploy with a deploy token.
@@ -74,6 +78,7 @@ export default function ActuationModeConfiguration ({ applicationId }) {
                     label={option.label}
                     onClick={() => { setMode(option.value); setEnableSaveButton(true) }}
                     selected={mode === option.value}
+                    disabled={!canWrite}
                     color={WHITE}
                     backgroundColor={TRANSPARENT}
                     fullWidth

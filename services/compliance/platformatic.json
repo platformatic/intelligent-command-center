@@ -2,6 +2,7 @@
   "$schema": "https://schemas.platformatic.dev/@platformatic/db/3.54.0.json",
   "db": {
     "connectionString": "{PLT_COMPLIANCE_DATABASE_URL}",
+    "graphql": false,
     "schemalock": true,
     "openapi": {
       "ignoreRoutes": [
@@ -12,6 +13,90 @@
         {
           "method": "POST",
           "path": "/metadata"
+        },
+        {
+          "method": "POST",
+          "path": "/reports"
+        },
+        {
+          "method": "PUT",
+          "path": "/reports"
+        },
+        {
+          "method": "PUT",
+          "path": "/reports/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/reports/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/rules"
+        },
+        {
+          "method": "PUT",
+          "path": "/rules"
+        },
+        {
+          "method": "PUT",
+          "path": "/rules/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/rules/{id}"
+        },
+        {
+          "method": "GET",
+          "path": "/rules/{id}/ruleConfigs"
+        },
+        {
+          "method": "GET",
+          "path": "/ruleConfigs"
+        },
+        {
+          "method": "POST",
+          "path": "/ruleConfigs"
+        },
+        {
+          "method": "PUT",
+          "path": "/ruleConfigs"
+        },
+        {
+          "method": "GET",
+          "path": "/ruleConfigs/{id}"
+        },
+        {
+          "method": "PUT",
+          "path": "/ruleConfigs/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/ruleConfigs/{id}"
+        },
+        {
+          "method": "GET",
+          "path": "/ruleConfigs/{id}/rule"
+        },
+        {
+          "method": "GET",
+          "path": "/metadata"
+        },
+        {
+          "method": "PUT",
+          "path": "/metadata"
+        },
+        {
+          "method": "GET",
+          "path": "/metadata/{id}"
+        },
+        {
+          "method": "PUT",
+          "path": "/metadata/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/metadata/{id}"
         }
       ]
     }

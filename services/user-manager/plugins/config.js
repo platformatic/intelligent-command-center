@@ -11,7 +11,10 @@ const schema = {
 
   properties: {
     PLT_USER_MANAGER_SESSION_SECRET_KEY: { type: 'string' },
-    PLT_USER_MANAGER_SUPER_ADMIN_EMAIL: { type: 'string' }
+    PLT_USER_MANAGER_SUPER_ADMIN_EMAIL: { type: 'string' },
+    PLT_USER_MANAGER_SEND_INVITE_EMAILS: { type: 'string', default: 'false' },
+    PLT_RESEND_API_KEY: { type: 'string' },
+    PLT_MAIN_SERVICE_URL: { type: 'string', default: 'http://main.plt.local' }
   }
 }
 

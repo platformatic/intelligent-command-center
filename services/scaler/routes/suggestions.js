@@ -51,6 +51,7 @@ module.exports = fp(async function (app) {
     },
     handler: async (request) => {
       const applicationId = request.params.applicationId
+      request.assertCan('app:read', applicationId)
       const clientTimezone = request.query.tz
       return app.getSuggestions(applicationId, clientTimezone)
     }
@@ -102,6 +103,7 @@ module.exports = fp(async function (app) {
     },
     handler: async (request) => {
       const { applicationId, suggestionId } = request.params
+      request.assertCan('app:read', applicationId)
       return app.getSuggestionDetails(applicationId, suggestionId)
     }
   })
@@ -123,6 +125,7 @@ module.exports = fp(async function (app) {
     },
     handler: async (request) => {
       const { applicationId, suggestionId } = request.params
+      request.assertCan('app:write', applicationId)
       const suggestionAcceptance = request.body ?? {}
 
       return app.acceptSuggestion(
@@ -147,6 +150,7 @@ module.exports = fp(async function (app) {
     },
     handler: async (request) => {
       const { applicationId, suggestionId } = request.params
+      request.assertCan('app:write', applicationId)
       return app.cancelSuggestion(applicationId, suggestionId)
     }
   })

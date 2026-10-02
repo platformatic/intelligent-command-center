@@ -1,14 +1,16 @@
 import React from 'react'
-import { createHashRouter, useNavigate, useRouteError } from 'react-router-dom'
-import ErrorComponent from './components/errors/ErrorComponent'
+import { createHashRouter } from 'react-router-dom'
+import CustomError from './components/errors/RouteError'
+import { wattLoader } from './loaders'
 import PrivateRouteContainer from './layout/PrivateRouteContainer'
 import HomeContainer from './layout/HomeContainer'
 import AllWatts from './components/applications/all/AllWatts'
 import RecommendationsHistory from './components/recommendations/RecommendationHistory'
 import Settings from './components/settings/Settings'
+import SuperAdminRoute from './layout/SuperAdminRoute'
 import Profile from './components/profile/Profile'
 
-import { getApiDeploymentsHistory, getApiApplication, getApplicationsRaw, getApiPod, getKubernetesResources, enrichDeploymentsWithVersions } from './api'
+import { getApiDeploymentsHistory, getApplicationsRaw, getApiPod, getKubernetesResources, enrichDeploymentsWithVersions } from './api'
 import { getPodSignals } from './api/autoscaler'
 import { getProfilingStates, getLivePods } from './api/flamegraphs'
 import callApi from './api/common'
@@ -92,33 +94,6 @@ export function getRouter () {
   //     />
   //   </>
   // )
-  function CustomError () {
-    const error = useRouteError()
-    const navigate = useNavigate()
-    if (error instanceof Error) {
-      return (
-        <ErrorComponent
-          message={error.message}
-          title={error.message}
-          error={error}
-          onClickDismiss={() => {
-            navigate(-1)
-          }}
-        />
-      )
-    }
-    // Uncaught ReferenceError: path is not defined
-    return (
-      <ErrorComponent
-        message={error.message}
-        title={error.data}
-        error={error.error}
-        onClickDismiss={() => {
-          navigate(-1)
-        }}
-      />
-    )
-  }
   // const router = createHashRouter(routesObject)
   const router = createHashRouter([
     {
@@ -153,7 +128,7 @@ export function getRouter () {
         {
           id: 'settings',
           path: '/settings',
-          element: <Settings />
+          element: <SuperAdminRoute><Settings /></SuperAdminRoute>
         },
         {
           path: '/profile',
@@ -198,13 +173,7 @@ export function getRouter () {
       path: '/watts/:applicationId',
       errorElement: <CustomError />,
       id: 'appRoot',
-      loader: async ({ params }) => {
-        const application = await getApiApplication(params.applicationId)
-        return {
-          application,
-          publicUrl: null // TODO: use real url when we have it
-        }
-      },
+      loader: wattLoader,
       element: (
         <PrivateRouteContainer>
           <WattContainer />
@@ -374,10 +343,7 @@ export function getRouter () {
     {
       path: '/watts/:applicationId/autoscaler/:podId',
       id: 'autoscalerPodDetailRoot',
-      loader: async ({ params }) => {
-        const application = await getApiApplication(params.applicationId)
-        return { application }
-      },
+      loader: wattLoader,
       errorElement: <CustomError />,
       element: (
         <PrivateRouteContainer>

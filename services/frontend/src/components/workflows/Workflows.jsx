@@ -34,6 +34,10 @@ export default function Workflows ({ appId: appIdProp, applicationId, services }
   const [runs, setRuns] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
+  // The workflow service only knows Watts that registered with it (they use
+  // @platformatic/world). For any other Watt it answers WF_APP_NOT_FOUND,
+  // which here means "no workflows", not a failure.
+  const [notRegistered, setNotRegistered] = useState(false)
   const [selectedRun, setSelectedRun] = useState(null)
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState({ label: 'All statuses', value: 'all' })
@@ -57,10 +61,17 @@ export default function Workflows ({ appId: appIdProp, applicationId, services }
         query.set('cursor', pageCursor)
       }
       const data = await callApi('', `/api/workflow/apps/${appId}/runs?${query.toString()}`, 'GET')
+      setNotRegistered(false)
       setRuns(data.data || [])
       setCursor(data.cursor || null)
       setHasMore(data.hasMore || false)
     } catch (err) {
+      if (err.code === 'WF_APP_NOT_FOUND') {
+        setNotRegistered(true)
+        setRuns([])
+        setHasMore(false)
+        return
+      }
       console.error('Error loading workflow runs:', err)
       if (!isPolling) setError(err.message)
     } finally {
@@ -121,6 +132,10 @@ export default function Workflows ({ appId: appIdProp, applicationId, services }
   function renderContent () {
     if (loading) {
       return <p className={styles.loadingText}>Loading workflow runs...</p>
+    }
+
+    if (notRegistered) {
+      return <NoDataFound fullCentered title='No workflows' subTitle='This Watt does not use workflows yet. Runs appear here once it starts one.' />
     }
 
     if (error) {

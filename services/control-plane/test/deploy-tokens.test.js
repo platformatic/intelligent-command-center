@@ -6,10 +6,12 @@ const fastify = require('fastify')
 const fp = require('fastify-plugin')
 const deployTokensPlugin = require('../plugins/deploy-tokens')
 const deployTokensRoute = require('../routes/deploy-tokens')
+const authPlugin = require('../plugins/auth')
 
 const { routeAllowedForToken, isTokenScopedRoute } = deployTokensPlugin
 
-const APP_ID = 'app-1'
+const APP_ID = '11111111-1111-4111-8111-111111111111'
+const OTHER_APP_ID = '22222222-2222-4222-8222-222222222222'
 
 function buildApp (opts = {}) {
   const app = fastify({ logger: false })
@@ -49,6 +51,7 @@ function buildApp (opts = {}) {
   }, { name: 'mocks' }))
 
   app.register(deployTokensPlugin)
+  app.register(authPlugin)
   app.register(deployTokensRoute)
 
   return { app, store }
@@ -64,7 +67,7 @@ test('routeAllowedForToken allows deploy and read on the versions surface', () =
   assert.ok(routeAllowedForToken('GET', `${base}/versions/v1?x=1`))
   assert.ok(routeAllowedForToken('GET', `${base}/versions/v1/audit`))
   assert.ok(routeAllowedForToken('GET', `${base}/versions/v1/plan`))
-  assert.ok(routeAllowedForToken('POST', `${base}/versions`)) // deploy create
+  assert.ok(!routeAllowedForToken('POST', `${base}/versions`)) // no such route
   assert.ok(routeAllowedForToken('POST', `${base}/deploy`)) // ICC-owned deploy
   assert.ok(routeAllowedForToken('POST', `${base}/deploy?x=1`))
   assert.ok(routeAllowedForToken('POST', `${base}/deploy/plan`)) // read-only deploy plan
@@ -149,7 +152,7 @@ test('verifyDeployToken authorizes a deploy and yields a deploy-token principal'
 
   const { token } = await app.issueDeployToken(APP_ID, { name: 'gha' }, mockCtx)
 
-  const ok = await app.verifyDeployToken(token, 'POST', `/control-plane/applications/${APP_ID}/versions`)
+  const ok = await app.verifyDeployToken(token, 'POST', `/control-plane/applications/${APP_ID}/deploy`)
   assert.strictEqual(ok.authorized, true)
   assert.deepStrictEqual(ok.principal, {
     type: 'deploy-token',
@@ -188,7 +191,7 @@ test('verifyDeployToken rejects: wrong app, lifecycle/policy routes, unknown, re
 
   const { token } = await app.issueDeployToken(APP_ID, { name: 'gha' }, mockCtx)
 
-  const wrongApp = await app.verifyDeployToken(token, 'GET', '/control-plane/applications/other-app/versions')
+  const wrongApp = await app.verifyDeployToken(token, 'GET', `/control-plane/applications/${OTHER_APP_ID}/versions`)
   assert.strictEqual(wrongApp.reason, 'application-mismatch')
 
   // lifecycle decision is not a deploy-token action
@@ -348,10 +351,46 @@ test('POST /deploy-tokens/verify returns the authorization decision', async (t) 
     method: 'POST',
     url: '/deploy-tokens/verify',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ token, method: 'POST', path: `/control-plane/applications/${APP_ID}/versions` })
+    body: JSON.stringify({ token, method: 'POST', path: `/control-plane/applications/${APP_ID}/deploy` })
   })
   assert.strictEqual(verify.statusCode, 200)
   const body = JSON.parse(verify.body)
   assert.strictEqual(body.authorized, true)
   assert.strictEqual(body.principal.type, 'deploy-token')
+})
+
+// ── permissions: personas forged through x-user ──
+
+test('deploy-token routes: viewer lists, admin issues and revokes, none is denied', async (t) => {
+  const viewer = { id: 'u1', role: 'user', grants: { all: null, apps: { [APP_ID]: 'viewer' } } }
+  const admin = { id: 'u2', role: 'user', grants: { all: null, apps: { [APP_ID]: 'admin' } } }
+  const none = { id: 'u3', role: 'user', grants: { all: null, apps: {} } }
+  const as = (user) => ({ 'x-user': JSON.stringify(user) })
+
+  const { app } = buildApp()
+  await app.ready()
+  t.after(() => app.close())
+
+  const base = `/applications/${APP_ID}/deploy-tokens`
+  const viewerIssue = await app.inject({ method: 'POST', url: base, headers: as(viewer), body: { name: 'x' } })
+  assert.strictEqual(viewerIssue.statusCode, 403)
+
+  const issued = await app.inject({ method: 'POST', url: base, headers: as(admin), body: { name: 'ci' } })
+  assert.strictEqual(issued.statusCode, 200)
+  const tokenId = JSON.parse(issued.body).deployToken.id
+
+  const viewerList = await app.inject({ url: base, headers: as(viewer) })
+  assert.strictEqual(viewerList.statusCode, 200)
+  assert.strictEqual(JSON.parse(viewerList.body).deployTokens.length, 1)
+
+  const noneList = await app.inject({ url: base, headers: as(none) })
+  assert.strictEqual(noneList.statusCode, 403)
+
+  const viewerRevoke = await app.inject({ method: 'DELETE', url: `${base}/${tokenId}`, headers: as(viewer) })
+  assert.strictEqual(viewerRevoke.statusCode, 403)
+  const adminRevoke = await app.inject({ method: 'DELETE', url: `${base}/${tokenId}`, headers: as(admin) })
+  assert.strictEqual(adminRevoke.statusCode, 200)
+
+  // A deploy token never reaches token management: the gateway refuses the route.
+  assert.strictEqual(routeAllowedForToken('POST', `/control-plane${base}`), false)
 })

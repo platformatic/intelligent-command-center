@@ -19,6 +19,8 @@ import styles from './ScheduledJobDetail.module.css'
 import typographyStyles from '~/styles/Typography.module.css'
 import commonStyles from '~/styles/CommonStyles.module.css'
 import tooltipStyles from '~/styles/TooltipStyles.module.css'
+import ReadOnlyNotice from '~/components/common/ReadOnlyNotice'
+import { useCan, useCanWriteApp } from '~/hooks/usePermissions'
 
 /**
  * @typedef {Object} JobDetails
@@ -40,6 +42,11 @@ export default function ScheduledJobDetail () {
   const globalState = useICCStore()
   const { showSplashScreen } = globalState
   const { application } = useRouteLoaderData('appRoot')
+  // Run, edit, pause, resume, delete and cancel need app:write.
+  const canWrite = useCanWriteApp(application.id)
+  // Editing a job can change its callback URL, which the backend reserves to
+  // admins of all Watts.
+  const canEdit = useCan('app:create') && canWrite
   const navigate = useNavigate()
   const [showConfirmDeleteJobModal, setShowConfirmDeleteJobModal] = useState(false)
   const [showConfirmDeleteMessageModal, setShowConfirmDeleteMessageModal] = useState(false)
@@ -232,6 +239,7 @@ export default function ScheduledJobDetail () {
         <ButtonOnlyIcon
           type='button'
           onClick={onResumeJob}
+          disabled={!canWrite}
           color={WHITE}
           backgroundColor={TRANSPARENT}
           textClass={typographyStyles.desktopButtonSmall}
@@ -244,6 +252,7 @@ export default function ScheduledJobDetail () {
         <ButtonOnlyIcon
           type='button'
           onClick={onSuspendJob}
+          disabled={!canWrite}
           color={WHITE}
           backgroundColor={TRANSPARENT}
           textClass={typographyStyles.desktopButtonSmall}
@@ -308,7 +317,7 @@ export default function ScheduledJobDetail () {
                 backgroundColor={TRANSPARENT}
                 textClass={typographyStyles.desktopButtonSmall}
                 paddingClass={commonStyles.smallButtonPadding}
-                disabled={cancelDisabled}
+                disabled={cancelDisabled || !canWrite}
               />
             </div>
           </div>
@@ -410,6 +419,7 @@ export default function ScheduledJobDetail () {
                   type='button'
                   label='Run now'
                   onClick={onRunNow}
+                  disabled={!canWrite}
                   color={RICH_BLACK}
                   backgroundColor={WHITE}
                   textClass={typographyStyles.desktopButtonSmall}
@@ -424,6 +434,7 @@ export default function ScheduledJobDetail () {
                 <ButtonOnlyIcon
                   type='button'
                   onClick={onEditJob}
+                  disabled={!canEdit}
                   color={WHITE}
                   backgroundColor={TRANSPARENT}
                   textClass={typographyStyles.desktopButtonSmall}
@@ -436,6 +447,7 @@ export default function ScheduledJobDetail () {
                 <ButtonOnlyIcon
                   type='button'
                   onClick={onDeleteJob}
+                  disabled={!canWrite}
                   color={ERROR_RED}
                   backgroundColor={TRANSPARENT}
                   textClass={typographyStyles.desktopButtonSmall}
@@ -445,6 +457,8 @@ export default function ScheduledJobDetail () {
               )}
             </div>
           </div>
+
+          {!canWrite && <ReadOnlyNotice />}
 
           <div className={`${commonStyles.smallFlexRow} ${commonStyles.fullWidth}`}>
             <div className={styles.label}>Crontab: &nbsp;

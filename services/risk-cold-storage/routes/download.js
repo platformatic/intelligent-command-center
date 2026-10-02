@@ -3,6 +3,8 @@
 module.exports = async function (app) {
   app.get('/download/:file', {
     handler: async (req, reply) => {
+      req.assertCanReadAllApplications()
+
       const { file } = req.params
       const { entities } = app.platformatic
       const { importsExport } = entities

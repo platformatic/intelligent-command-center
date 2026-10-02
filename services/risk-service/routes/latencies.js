@@ -27,6 +27,8 @@ const mergeMeans = (meansFromColdStorage, meansFromRedis) => {
 async function plugin (fastify) {
   fastify.get('/latencies', {
     handler: async (request) => {
+      request.assertCanReadAllApplications()
+
       const { coldStorage } = request
       const { store } = fastify
 
@@ -62,5 +64,5 @@ async function plugin (fastify) {
 
 module.exports = fp(plugin, {
   name: 'latencies-api',
-  dependencies: ['store']
+  dependencies: ['store', 'auth']
 })

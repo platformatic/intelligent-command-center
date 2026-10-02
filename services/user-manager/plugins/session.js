@@ -14,12 +14,12 @@ async function sessionPlugin (app, opts) {
     key: app.config.PLT_USER_MANAGER_SESSION_SECRET_KEY
   })
 
+  // The user reaches user-manager routes through the gateway, which sets
+  // `x-user` after /authorize. Only the GitHub token still comes from the
+  // session.
   app.addHook('onRequest', async (req) => {
-    if (req.session && req.session.get('user')) {
-      req.headers['x-user'] = JSON.stringify(req.session.get('user'))
-      if (req.session.get('ghAccessToken')) {
-        req.headers['x-github-token'] = req.session.get('ghAccessToken')
-      }
+    if (req.session && req.session.get('ghAccessToken')) {
+      req.headers['x-github-token'] = req.session.get('ghAccessToken')
     }
   })
 }

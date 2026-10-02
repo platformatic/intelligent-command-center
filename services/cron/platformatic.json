@@ -5,8 +5,31 @@
   },
   "db": {
     "connectionString": "{PLT_CRON_DATABASE_URL}",
-    "graphql": true,
-    "openapi": true
+    "graphql": false,
+    "openapi": {
+      "ignoreRoutes": [
+        {
+          "method": "PUT",
+          "path": "/jobs"
+        },
+        {
+          "method": "POST",
+          "path": "/messages"
+        },
+        {
+          "method": "PUT",
+          "path": "/messages"
+        },
+        {
+          "method": "PUT",
+          "path": "/messages/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/messages/{id}"
+        }
+      ]
+    }
   },
   "migrations": {
     "dir": "migrations",

@@ -23,6 +23,8 @@ export default function Detail ({
   const { showSplashScreen } = useICCStore()
   const [applications, setApplications] = useState([])
   const [selectedApplication, setSelectedApplication] = useState(null)
+  // Applying a cache optimization redeploys the Watt: app:write only.
+  const canWriteSelected = useICCStore((state) => state.canWriteApp(selectedApplication))
   const [routes, setRoutes] = useState([])
   const [appliedApplications, setAppliedApplications] = useState([])
 
@@ -136,6 +138,7 @@ export default function Detail ({
           color={WHITE}
           backgroundColor={RICH_BLACK}
           size={SMALL}
+          disabled={!canWriteSelected}
           onClick={() => handleManualOptimize()}
         />
         <Button
@@ -143,6 +146,7 @@ export default function Detail ({
           color={RICH_BLACK}
           backgroundColor={WHITE}
           size={SMALL}
+          disabled={!canWriteSelected}
           onClick={() => handleAutoOptimize()}
         />
       </div>

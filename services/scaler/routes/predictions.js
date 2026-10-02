@@ -12,6 +12,7 @@ module.exports = fp(async function (app) {
   app.post('/applications/:applicationId/predictions', {
     handler: async (request, reply) => {
       const applicationId = request.params.applicationId
+      request.assertCan('app:write', applicationId)
 
       await app.updateApplicationPredictions(applicationId)
       return reply.code(204).send()

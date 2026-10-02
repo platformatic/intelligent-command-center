@@ -29,6 +29,11 @@ module.exports = async function (app) {
     handler: async (req) => {
       const { routes } = req.body
 
+      // Reported by risk-service without a user
+      for (const route of routes) {
+        req.assertCan('app:write', route.applicationId)
+      }
+
       const ctx = { logger: req.log, req }
 
       // A runtime can keep reporting routes for a short while after its

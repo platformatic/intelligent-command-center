@@ -7,6 +7,7 @@ import CreateWattModal from './CreateWattModal'
 import { WHITE, MEDIUM, RICH_BLACK, SMALL } from '@platformatic/ui-components/src/components/constants'
 import Icons from '@platformatic/ui-components/src/components/icons'
 import { Button } from '@platformatic/ui-components'
+import { useCan } from '~/hooks/usePermissions'
 
 // import RecommendationBanner from './RecommendationBanner'
 
@@ -15,6 +16,8 @@ const AllWatts = React.forwardRef(({ _ }, ref) => {
   // Bumped after a create so the grid remounts and reloads immediately, without
   // waiting on the application-created websocket event.
   const [reloadKey, setReloadKey] = useState(0)
+  // Super-admins and admins of an all-Watts team can create Watts.
+  const canCreate = useCan('app:create')
 
   // function hasNewRecommendations () {
   //   return updates['cluster-manager']?.filter((u) => {
@@ -49,6 +52,7 @@ const AllWatts = React.forwardRef(({ _ }, ref) => {
               <Button
                 label='Create a new Watt'
                 onClick={() => setIsModalOpen(true)}
+                disabled={!canCreate}
                 color={RICH_BLACK}
                 backgroundColor={WHITE}
                 platformaticIcon={{ iconName: 'CircleAddIcon', color: RICH_BLACK, size: SMALL }}
@@ -62,7 +66,7 @@ const AllWatts = React.forwardRef(({ _ }, ref) => {
           <WattsGrid key={reloadKey} />
         </div>
       </div>
-      {isModalOpen && (
+      {isModalOpen && canCreate && (
         <CreateWattModal
           setIsOpen={setIsModalOpen}
           onCreated={() => setReloadKey((key) => key + 1)}

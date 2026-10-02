@@ -17,6 +17,10 @@ module.exports = async function (app) {
       }
     }
   }, async (req, res) => {
+    // Rule configuration is a system setting. control-plane calls this route
+    // without a user when an application is created.
+    req.assertCan('system:write')
+
     const { name } = req.params
     const { applicationId, options } = req.body
 
@@ -133,9 +137,18 @@ module.exports = async function (app) {
         ]
       })
 
+      // Any user can list the rules, but application-specific configs are
+      // only returned for the applications the user can read.
+      const configs = []
+      for (const config of allConfigs) {
+        if (!config.applicationId || req.can('app:read', config.applicationId)) {
+          configs.push(config)
+        }
+      }
+
       output.push({
         ...rule,
-        configs: allConfigs
+        configs
       })
     }
     return output

@@ -5,8 +5,259 @@
   },
   "db": {
     "connectionString": "{PLT_CONTROL_PLANE_DATABASE_URL}",
-    "graphql": true,
-    "openapi": true,
+    "graphql": false,
+    "openapi": {
+      "ignoreRoutes": [
+        {
+          "method": "POST",
+          "path": "/applications"
+        },
+        {
+          "method": "PUT",
+          "path": "/applications"
+        },
+        {
+          "method": "PUT",
+          "path": "/applications/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/applications/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/applicationsConfigs"
+        },
+        {
+          "method": "PUT",
+          "path": "/applicationsConfigs"
+        },
+        {
+          "method": "PUT",
+          "path": "/applicationsConfigs/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/applicationsConfigs/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/applicationStates"
+        },
+        {
+          "method": "PUT",
+          "path": "/applicationStates"
+        },
+        {
+          "method": "PUT",
+          "path": "/applicationStates/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/applicationStates/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/deployments"
+        },
+        {
+          "method": "PUT",
+          "path": "/deployments"
+        },
+        {
+          "method": "PUT",
+          "path": "/deployments/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/deployments/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/deployTokens"
+        },
+        {
+          "method": "PUT",
+          "path": "/deployTokens"
+        },
+        {
+          "method": "PUT",
+          "path": "/deployTokens/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/deployTokens/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/generations"
+        },
+        {
+          "method": "PUT",
+          "path": "/generations"
+        },
+        {
+          "method": "PUT",
+          "path": "/generations/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/generations/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/graphs"
+        },
+        {
+          "method": "PUT",
+          "path": "/graphs"
+        },
+        {
+          "method": "PUT",
+          "path": "/graphs/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/graphs/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/instances"
+        },
+        {
+          "method": "PUT",
+          "path": "/instances"
+        },
+        {
+          "method": "PUT",
+          "path": "/instances/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/instances/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/routingGenerations"
+        },
+        {
+          "method": "PUT",
+          "path": "/routingGenerations"
+        },
+        {
+          "method": "PUT",
+          "path": "/routingGenerations/{appLabel}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/routingGenerations/{appLabel}"
+        },
+        {
+          "method": "POST",
+          "path": "/skewProtectionPolicies"
+        },
+        {
+          "method": "PUT",
+          "path": "/skewProtectionPolicies"
+        },
+        {
+          "method": "PUT",
+          "path": "/skewProtectionPolicies/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/skewProtectionPolicies/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/valkeyUsers"
+        },
+        {
+          "method": "PUT",
+          "path": "/valkeyUsers"
+        },
+        {
+          "method": "PUT",
+          "path": "/valkeyUsers/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/valkeyUsers/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/versionAudit"
+        },
+        {
+          "method": "PUT",
+          "path": "/versionAudit"
+        },
+        {
+          "method": "PUT",
+          "path": "/versionAudit/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/versionAudit/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/versionRegistry"
+        },
+        {
+          "method": "PUT",
+          "path": "/versionRegistry"
+        },
+        {
+          "method": "PUT",
+          "path": "/versionRegistry/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/versionRegistry/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/generationsDeployments"
+        },
+        {
+          "method": "PUT",
+          "path": "/generationsDeployments"
+        },
+        {
+          "method": "POST",
+          "path": "/generationsDeployments/generation/{generationId}/generationsDeployments/deployment/{deploymentId}"
+        },
+        {
+          "method": "PUT",
+          "path": "/generationsDeployments/generation/{generationId}/generationsDeployments/deployment/{deploymentId}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/generationsDeployments/generation/{generationId}/generationsDeployments/deployment/{deploymentId}"
+        },
+        {
+          "method": "POST",
+          "path": "/generationsApplicationsConfigs"
+        },
+        {
+          "method": "PUT",
+          "path": "/generationsApplicationsConfigs"
+        },
+        {
+          "method": "POST",
+          "path": "/generationsApplicationsConfigs/generation/{generationId}/generationsApplicationsConfigs/applicationsConfig/{configId}"
+        },
+        {
+          "method": "PUT",
+          "path": "/generationsApplicationsConfigs/generation/{generationId}/generationsApplicationsConfigs/applicationsConfig/{configId}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/generationsApplicationsConfigs/generation/{generationId}/generationsApplicationsConfigs/applicationsConfig/{configId}"
+        }
+      ]
+    },
     "events": false,
     "schemalock": true,
     "limit": {

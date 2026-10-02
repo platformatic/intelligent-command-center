@@ -32,6 +32,8 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { applicationId, serviceIds, type, podId } = req.body
+      // A requested pod must belong to this application (checked below)
+      req.assertCan('app:write', applicationId)
       app.log.info({ applicationId, serviceIds, type, podId }, 'requesting flamegraph')
 
       const instance = await app.getApplicationInstances(applicationId)
@@ -129,6 +131,7 @@ module.exports = async function (app) {
     },
     handler: async (req) => {
       const { applicationId, podId } = req.params
+      req.assertCan('app:write', applicationId)
       const { enabled, types } = req.body
       app.log.info({ applicationId, podId, enabled, types }, 'toggling profiling on pod')
 
@@ -205,6 +208,12 @@ module.exports = async function (app) {
       const { applicationId, limit, offset } = req.query
       app.log.debug({ applicationId, limit, offset }, 'fetching flamegraphs')
 
+      // The list is scoped to one application: a user who cannot see it gets
+      // an empty list
+      if (!req.can('app:read', applicationId)) {
+        return { flamegraphs: [], total: 0 }
+      }
+
       return app.getApplicationFlamegraphs(applicationId, { limit, offset })
     }
   })
@@ -276,8 +285,10 @@ module.exports = async function (app) {
       await app.emitUpdate('icc', {
         topic: 'ui-updates/flamegraphs',
         type: 'flamegraph-created',
+        applicationId,
         data: {
           id: result.id,
+          applicationId,
           serviceId,
           podId,
           type: profileType,
@@ -350,11 +361,12 @@ module.exports = async function (app) {
       const { id } = req.params
       const flamegraphs = await app.platformatic.entities.flamegraph.find({
         where: { id: { eq: id } },
-        fields: ['id', 'serviceId', 'profileType', 'createdAt', 'flamegraph']
+        fields: ['id', 'applicationId', 'serviceId', 'profileType', 'createdAt', 'flamegraph']
       })
       if (flamegraphs.length === 0) {
         throw new errors.FLAMEGRAPH_NOT_FOUND(id)
       }
+      req.assertCan('app:read', flamegraphs[0].applicationId)
 
       const { serviceId, profileType, createdAt, flamegraph } = flamegraphs[0]
       const timestamp = new Date(createdAt).toISOString().replace(/[:.]/g, '-')
@@ -439,6 +451,10 @@ module.exports = async function (app) {
     handler: async (req) => {
       const { applicationId, podId } = req.query
       app.log.debug({ applicationId, podId }, 'fetching profiling states')
+
+      if (!req.can('app:read', applicationId)) {
+        return { states: [], desired: [] }
+      }
 
       let [states, desired] = await Promise.all([
         app.getProfilingStates(applicationId),

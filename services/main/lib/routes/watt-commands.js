@@ -1,5 +1,7 @@
 'use strict'
 
+const { PermissionDeniedError } = require('../../../../lib/errors')
+
 /** @param {import('fastify').FastifyInstance} fastify */
 module.exports = async function (fastify, opts) {
   fastify.post('/pods/:podId/command', {
@@ -47,6 +49,16 @@ module.exports = async function (fastify, opts) {
     handler: async (request, reply) => {
       const { podId: machineId } = request.params
       const { command, params } = request.body
+
+      // Profiling commands change a running pod: a user needs app:write on
+      // the pod's Watt. Internal callers (scaler) carry no user.
+      if (request.user) {
+        const machine = await fastify.getMachineDetails(machineId)
+        if (!machine?.applicationId) {
+          throw new PermissionDeniedError('app:write', `pod ${machineId}`)
+        }
+        request.assertCan('app:write', machine.applicationId)
+      }
 
       try {
         const result = await fastify.executePodCommand(machineId, command, params)
@@ -103,6 +115,7 @@ module.exports = async function (fastify, opts) {
     },
     handler: async (request, reply) => {
       const { applicationId } = request.params
+      request.assertCan('app:write', applicationId)
       const job = request.body
       // Identifies the cron run record. The pod reports the execution result
       // out of band once the job is done, and it is reconciled with this run.

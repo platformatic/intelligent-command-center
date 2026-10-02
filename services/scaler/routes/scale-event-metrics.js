@@ -1,6 +1,7 @@
 'use strict'
 
 const { request } = require('undici')
+const { PermissionDeniedError } = require('../../../lib/errors')
 
 module.exports = async function (app) {
   async function queryMetric (metricName, podId, serviceId, prometheusUrl, start, end) {
@@ -118,6 +119,7 @@ module.exports = async function (app) {
         }
 
         const scaleEvent = scaleEvents[0]
+        request.assertCan('app:read', scaleEvent.applicationId)
 
         // Get alerts associated with this scale event
         const alerts = await app.platformatic.entities.alert.find({
@@ -167,6 +169,7 @@ module.exports = async function (app) {
           }
         }
       } catch (err) {
+        if (err instanceof PermissionDeniedError) throw err
         app.log.error({ err, scaleEventId }, 'Error fetching scale event metrics')
         return reply.code(500).send({ message: 'Internal server error' })
       }
@@ -254,6 +257,7 @@ module.exports = async function (app) {
         }
 
         const alert = alerts[0]
+        request.assertCan('app:read', alert.applicationId)
         const alertTime = new Date(alert.createdAt).getTime() / 1000 // Convert to Unix timestamp
         const beforeWindow = 120 // 2 minutes before alert to catch the spike
         const afterWindow = 60 // 1 minute after alert
@@ -290,6 +294,7 @@ module.exports = async function (app) {
           }
         }
       } catch (err) {
+        if (err instanceof PermissionDeniedError) throw err
         app.log.error({ err, alertId }, 'Error fetching alert metrics')
         return reply.code(500).send({ message: 'Internal server error' })
       }

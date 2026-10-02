@@ -1,6 +1,7 @@
 'use strict'
 
 const { getServicesMetrics } = require('../lib/services')
+const { assertCanReadAllApplications } = require('../lib/access')
 
 /** @param {import('fastify').FastifyInstance} app */
 module.exports = async function (app) {
@@ -50,6 +51,10 @@ module.exports = async function (app) {
 
     },
     handler: async (req) => {
+      // The service links are read for the whole cluster, not only for the
+      // applications in the body, so a user must be able to read every one.
+      // Internal callers (control-plane graph) send no user and are not limited.
+      assertCanReadAllApplications(req)
       const { applications } = req.body
 
       // if start is not provided, use the 5 minutes time window

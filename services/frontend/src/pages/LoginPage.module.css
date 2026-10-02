@@ -23,3 +23,6 @@
 .version {
   @apply absolute bottom-4 left-4 md:left-20;
 }
+.loginError {
+  @apply flex flex-col gap-y-1 max-w-[36rem] rounded border border-solid border-error-red/60 bg-error-red/10 px-4 py-3;
+}

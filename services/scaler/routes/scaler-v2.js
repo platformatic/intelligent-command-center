@@ -55,6 +55,11 @@ module.exports = async function (app) {
   const algorithmVersion = app.env.PLT_SCALER_ALGORITHM_VERSION
   if (algorithmVersion !== 'v2') return
 
+  // Every route in this (encapsulated) plugin reads one application's data.
+  app.addHook('preHandler', async (req) => {
+    req.assertCan('app:read', req.params.appId)
+  })
+
   app.get('/api/v2/application/:appId/count', {
     schema: {
       params: {

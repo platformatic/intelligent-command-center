@@ -4,7 +4,7 @@ import { WHITE, SMALL } from '@platformatic/ui-components/src/components/constan
 import typographyStyles from '~/styles/Typography.module.css'
 import styles from './LogoutButton.module.css'
 import { logoutUser } from '~/api'
-import useICCStore from '~/useICCStore'
+import useICCStore, { resetAccessRefresh } from '~/useICCStore'
 import { HOME_PATH } from '~/ui-constants'
 import { useNavigate } from 'react-router-dom'
 
@@ -16,6 +16,7 @@ const LogoutButton = () => {
   async function clickLogout () {
     try {
       await logoutUser()
+      resetAccessRefresh()
       setUser({})
       setIsAuthenticated(false)
       navigate(HOME_PATH)

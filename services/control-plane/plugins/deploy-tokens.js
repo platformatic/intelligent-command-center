@@ -2,6 +2,7 @@
 
 const crypto = require('node:crypto')
 const fp = require('fastify-plugin')
+const { applicationIdFromPath } = require('../../../lib/application-id-from-path')
 
 const TOKEN_PREFIX = 'plt_deploy_'
 
@@ -41,9 +42,8 @@ function isTokenScopedRoute (method, path) {
 }
 
 // A deploy token is scoped to one application. It may create a workload (POST
-// .../deploy), read the versions surface (GET: list / detail / plan / audit),
-// create a new version (POST .../versions), and manage that application's user
-// schedules. The app-less routes are token-scoped via isTokenScopedRoute;
+// .../deploy), read the versions surface (GET: list / detail / plan / audit)
+// and manage that application's user schedules. The app-less routes are token-scoped via isTokenScopedRoute;
 // scaler derives the schedule application from the token principal. Lifecycle
 // decisions (promote, approve, reject, expire) and the policy routes stay human
 // (cookie) -- keeping approve/reject human preserves the approval gate -- and
@@ -61,14 +61,7 @@ function routeAllowedForToken (method, path) {
 
   if (!/\/applications\/[^/]+\/versions/.test(p)) return false
 
-  if (method === 'GET') return true // read: list / detail / plan / audit
-  if (method === 'POST' && /\/applications\/[^/]+\/versions$/.test(p)) return true // deploy
-  return false
-}
-
-function appIdFromPath (path) {
-  const m = path.split('?')[0].match(/\/applications\/([^/]+)/)
-  return m ? m[1] : null
+  return method === 'GET' // read: list / detail / plan / audit
 }
 
 /** @param {import('fastify').FastifyInstance} app */
@@ -166,7 +159,7 @@ module.exports = fp(async function (app) {
 
     // App-scoped path: the id in the URL must match the token's app. Token-scoped
     // path: there is no id in the URL, so the token's own app is the scope.
-    const appId = appIdFromPath(path)
+    const appId = applicationIdFromPath(path)
     if (appId) {
       if (appId !== record.applicationId) return { authorized: false, reason: 'application-mismatch' }
     } else if (!isTokenScopedRoute(method, path)) {

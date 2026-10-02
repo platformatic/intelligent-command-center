@@ -5,10 +5,12 @@ import typographyStyles from '~/styles/Typography.module.css'
 import commonStyles from '~/styles/CommonStyles.module.css'
 import { Button, HorizontalSeparator } from '@platformatic/ui-components'
 import { archiveApplication } from '~/api'
+import { useCanWriteApp } from '~/hooks/usePermissions'
 
 function RemoveApplication ({ applicationId = '' }) {
   const [removing, setRemoving] = useState(false)
   const navigate = useNavigate()
+  const canWrite = useCanWriteApp(applicationId)
 
   async function onClickRemove () {
     setRemoving(true)
@@ -46,7 +48,7 @@ function RemoveApplication ({ applicationId = '' }) {
           color={WHITE}
           backgroundColor={ERROR_RED}
           hoverEffect={DULLS_BACKGROUND_COLOR}
-          disabled={removing}
+          disabled={removing || !canWrite}
           bordered={false}
         />
       </div>

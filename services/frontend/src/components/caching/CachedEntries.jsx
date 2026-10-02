@@ -7,6 +7,7 @@ import { callApiGetApplicationHttpCache, callApiInvalidateApplicationHttpCache }
 import NoDataFound from '~/components/ui/NoDataFound'
 import OriginLine from './OriginLine'
 import { ERROR_RED, RICH_BLACK, TRANSPARENT, WHITE } from '@platformatic/ui-components/src/components/constants'
+import { useCanWriteApp } from '~/hooks/usePermissions'
 
 function CacheSearchBar ({
   onClear,
@@ -36,6 +37,8 @@ export default function CachedEntries ({
   const [cachedEntriesToInvalidate, setCachedEntriesToInvalidate] = useState([])
   const [selectedCacheType, setSelectedCacheType] = useState('all')
   const [expanded, setExpanded] = useState({})
+  // Invalidation needs app:write; viewers can still browse the entries.
+  const canWrite = useCanWriteApp(application?.id)
 
   const cacheTypeFilterOptions = [
     {
@@ -267,7 +270,7 @@ export default function CachedEntries ({
           type='button'
           label={`Invalidate (${cachedEntriesToInvalidate.length})`}
           onClick={() => invalidate(cachedEntriesToInvalidate)}
-          disabled={cachedEntriesToInvalidate.length === 0}
+          disabled={!canWrite || cachedEntriesToInvalidate.length === 0}
           color={ERROR_RED}
           backgroundColor={TRANSPARENT}
           textClass={typographyStyles.desktopButtonSmall}

@@ -2,8 +2,22 @@
   "$schema": "https://schemas.platformatic.dev/@platformatic/db/3.54.0.json",
   "db": {
     "connectionString": "{PLT_USER_MANAGER_DATABASE_URL}",
-    "graphql": true,
-    "openapi": true,
+    "graphql": false,
+    "openapi": {
+      "ignore": {
+        "team": true,
+        "teamMember": true,
+        "teamApplication": true,
+        "invitationDelivery": true
+      },
+      "ignoreRoutes": [
+        {
+          "method": "PUT",
+          "path": "/users"
+        }
+      ],
+      "ignoreAllReverseRoutes": true
+    },
     "schemalock": true
   },
   "watch": {

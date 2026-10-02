@@ -3,7 +3,32 @@
   "db": {
     "connectionString": "{PLT_COLD_STORAGE_DATABASE_URL}",
     "graphql": false,
-    "openapi": true
+    "openapi": {
+      "ignore": {
+        "path": true,
+        "calculation": true,
+        "dbOperation": true,
+        "latency": true
+      },
+      "ignoreRoutes": [
+        {
+          "method": "POST",
+          "path": "/importsExports"
+        },
+        {
+          "method": "PUT",
+          "path": "/importsExports"
+        },
+        {
+          "method": "PUT",
+          "path": "/importsExports/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/importsExports/{id}"
+        }
+      ]
+    }
   },
   "watch": {
     "enabled": "{DEV_K8S}",

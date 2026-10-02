@@ -13,6 +13,7 @@ import callApi from '../../../api/common'
 export default function RouteDetail ({ routeId, onPageChange = (page) => {} }) {
   const [route, setRoute] = useState(null)
   const { showSplashScreen } = useICCStore()
+  const canWriteRoute = useICCStore((state) => state.canWriteApp(route?.applicationId))
   const [routeExample, setRouteExample] = useState(null)
   const [selectedVaryHeaders, setSelectedVaryHeaders] = useState([])
   const [customTTL, setCustomTTL] = useState(null)
@@ -135,7 +136,7 @@ export default function RouteDetail ({ routeId, onPageChange = (page) => {} }) {
         }}
         color={WHITE}
         size={SMALL}
-        disabled={!configIsDirty}
+        disabled={!configIsDirty || !canWriteRoute}
       />
     )
   }
@@ -155,12 +156,14 @@ export default function RouteDetail ({ routeId, onPageChange = (page) => {} }) {
             Cache Tag: <span className={styles.routeDetailsValue}>{route.cacheTag}</span> | Time to live: <span className={styles.routeDetailsValue}>{renderTTL(route.ttl)}</span>
           </div>
           <div>
-            <Button
-              label='Edit Cache Tag'
-              onClick={() => onPageChange(CACHE_RECOMMENDATION_ROUTE_CACHE_TAG_PAGE)}
-              color={RICH_BLACK}
-              backgroundColor={WHITE}
-            />
+            {canWriteRoute && (
+              <Button
+                label='Edit Cache Tag'
+                onClick={() => onPageChange(CACHE_RECOMMENDATION_ROUTE_CACHE_TAG_PAGE)}
+                color={RICH_BLACK}
+                backgroundColor={WHITE}
+              />
+            )}
           </div>
         </div>
       </div>

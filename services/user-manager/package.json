@@ -16,7 +16,9 @@
     "@fastify/secure-session": "^8.1.0",
     "@platformatic/db": "^3.54.0",
     "fastify-plugin": "^5.0.1",
-    "resend": "^6.18.0"
+    "lru-cache": "^11.5.2",
+    "resend": "^6.18.0",
+    "undici": "^7.29.0"
   },
   "engines": {
     "node": "^18.8.0 || >=20.6.0"

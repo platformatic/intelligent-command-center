@@ -4,6 +4,9 @@ module.exports = async function (app) {
   // This triggers import or export (pickup-dropoff) depending on configuration
   app.get('/sync', {
     handler: async (request) => {
+      // The cron sync job calls this without a user
+      request.assertCan('system:write')
+
       if (process.env.PLT_RISK_COLD_STORAGE_EXPORTER === undefined) {
         app.log.info('Exporter/importer is disabled, doing nothing')
         return { status: 'disabled' }

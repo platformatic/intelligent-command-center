@@ -13,6 +13,7 @@ import CachedEntries from './CachedEntries'
 import CachedEntryPanel from './CachedEntryPanel'
 import CachingStats from './CachingStats'
 import ErrorComponent from '~/components/errors/ErrorComponent'
+import useICCStore from '~/useICCStore'
 
 const Caching = React.forwardRef(({ _ }, ref) => {
   const [applications, setApplications] = useState([])
@@ -24,8 +25,12 @@ const Caching = React.forwardRef(({ _ }, ref) => {
   const [compareWithAll, setCompareWithAll] = useState(false)
   const [showChart, setShowChart] = useState(true)
   const [showInvalidCacheWarning, setShowInvalidCacheWarning] = useState(false)
+  const canWriteSelected = useICCStore((state) => state.canWriteApp(selectedApplication?.id))
+  // Bumped when the grants change: reload the visible Watts.
+  const accessVersion = useICCStore((state) => state.accessVersion)
 
   async function handleInvalidate (entry) {
+    if (!canWriteSelected) return
     const res = await callApiInvalidateApplicationHttpCache(selectedApplication.id, [entry])
     if (res === true) {
       setShowCachedEntryPanel(false)
@@ -62,22 +67,27 @@ const Caching = React.forwardRef(({ _ }, ref) => {
   }, [selectedApplication])
   useEffect(() => {
     async function getApps () {
+      // The backend returns only the Watts the user can read.
       const apps = await getApplicationsWithMetadata()
-      await setApplications(apps)
-      if (apps.length > 0) {
-        setInnerLoading(false)
-        setApplicationsOptions(
-          apps.map(application => ({
-            value: application.id,
-            label: application.name
-          }))
-        )
-        setSelectedApplication(apps[0])
+      setApplications(apps)
+      setApplicationsOptions(
+        apps.map(application => ({
+          value: application.id,
+          label: application.name
+        }))
+      )
+      setInnerLoading(false)
+      // Keep the selection while it is still visible; otherwise drop it so
+      // no ungranted Watt stays on screen.
+      const stillVisible = selectedApplication && apps.find(app => app.id === selectedApplication.id)
+      if (!stillVisible) {
+        setShowCachedEntryPanel(false)
+        setSelectedApplication(apps[0] ?? null)
       }
     }
 
     getApps()
-  }, [])
+  }, [accessVersion])
   if (showInvalidCacheWarning) {
     return (
       <ErrorComponent
@@ -192,6 +202,7 @@ const Caching = React.forwardRef(({ _ }, ref) => {
                   entry={selectedEntry}
                   onClose={() => setShowCachedEntryPanel(false)}
                   onInvalidate={handleInvalidate}
+                  canInvalidate={canWriteSelected}
                 />
               </div>
             )}

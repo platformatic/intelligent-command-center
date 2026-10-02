@@ -24,6 +24,9 @@ export default function ScheduledJob () {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState({ label: 'All statuses', value: 'all' })
   const { application } = useRouteLoaderData('appRoot')
+  // Creating a job sets its callback URL, which the backend reserves to
+  // admins of all Watts (the same rule as creating a Watt).
+  const canWrite = useICCStore((state) => state.canWriteApp(application.id) && state.can('app:create'))
   const globalState = useICCStore()
   const {
     showSplashScreen
@@ -142,6 +145,7 @@ export default function ScheduledJob () {
             backgroundColor={WHITE}
             platformaticIcon={{ iconName: 'ScheduledJobsIcon', color: RICH_BLACK }}
             onClick={onCreateJobButtonClicked}
+            disabled={!canWrite}
           />
           <div />
         </div>

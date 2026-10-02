@@ -74,8 +74,10 @@ test('receive and save flamegraph successfully', async (t) => {
   assert.strictEqual(update.namespace, 'icc')
   assert.strictEqual(update.message.topic, 'ui-updates/flamegraphs')
   assert.strictEqual(update.message.type, 'flamegraph-created')
+  assert.strictEqual(update.message.applicationId, applicationId)
   deepStrictEqualIgnoreCreatedAt(update.message.data, {
     id: flamegraphEntity.id,
+    applicationId,
     serviceId,
     podId,
     type: 'cpu',
@@ -247,8 +249,10 @@ test('receive and save flamegraph with alertId successfully', async (t) => {
   assert.strictEqual(update.namespace, 'icc')
   assert.strictEqual(update.message.topic, 'ui-updates/flamegraphs')
   assert.strictEqual(update.message.type, 'flamegraph-created')
+  assert.strictEqual(update.message.applicationId, applicationId)
   deepStrictEqualIgnoreCreatedAt(update.message.data, {
     id: flamegraphEntity.id,
+    applicationId,
     serviceId,
     podId,
     type: 'cpu',
@@ -314,9 +318,11 @@ test('receive and save heap profile successfully', async (t) => {
   assert.strictEqual(update.namespace, 'icc')
   assert.strictEqual(update.message.topic, 'ui-updates/flamegraphs')
   assert.strictEqual(update.message.type, 'flamegraph-created')
+  assert.strictEqual(update.message.applicationId, applicationId)
 
   deepStrictEqualIgnoreCreatedAt(update.message.data, {
     id: flamegraphEntity.id,
+    applicationId,
     serviceId,
     podId,
     type: 'heap',

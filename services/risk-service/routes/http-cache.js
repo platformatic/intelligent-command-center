@@ -44,6 +44,8 @@ async function plugin (fastify) {
       }
     },
     handler: async (request) => {
+      request.assertCanReadAllApplications()
+
       const { id } = request.params
       const { store } = fastify
 
@@ -92,5 +94,5 @@ function convertCachedPathsToGraphs (cachedPaths) {
 
 module.exports = fp(plugin, {
   name: 'http-cache-api',
-  dependencies: ['store']
+  dependencies: ['store', 'auth']
 })

@@ -7,12 +7,20 @@ import SideBar from '~/components/ui/SideBar'
 import { Outlet, useLoaderData, useNavigation, generatePath } from 'react-router-dom'
 import { LoadingSpinnerV2 } from '@platformatic/ui-components'
 import useICCStore from '~/useICCStore'
+import NoAccess from '~/components/errors/NoAccess'
 
 function WattContainer ({ children }) {
   const { application } = useLoaderData()
   const navigation = useNavigation()
   const { config } = useICCStore()
   const isScalerV2 = config['scaler-algorithm-version'] === 'v2'
+  // A refresh that removed the grant (or a 403 elsewhere) hides the loaded
+  // Watt details immediately, before the loaders run again.
+  const noAccess = useICCStore((state) => state.isApplicationForbidden(application?.id) || !state.can('app:read', application?.id))
+
+  if (noAccess) {
+    return <NoAccess />
+  }
 
   if (navigation.state === 'loading') {
     return (

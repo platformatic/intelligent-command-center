@@ -59,6 +59,7 @@ module.exports = fp(async function (app) {
     },
     handler: async (req) => {
       const { id: applicationId } = req.params
+      req.assertCan('app:read', applicationId)
 
       const application = await app.getApplicationById(applicationId)
       if (application === null) {

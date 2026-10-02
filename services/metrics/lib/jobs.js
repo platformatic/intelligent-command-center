@@ -12,10 +12,12 @@ const createJobsMessagesRetriesQuery = (appId) =>
 const createAverageExecutionTimeQuery = (appId) =>
   `icc_jobs_messages_execution_time_sum{applicationId="${appId}"} / icc_jobs_messages_sent{applicationId="${appId}"}`
 
-const createJobMessagesSentQuery = (jobId) => `icc_jobs_messages_sent{jobId="${jobId}"}`
-const createJobMessagesFailedQuery = (jobId) => `icc_jobs_messages_failed{jobId="${jobId}"}`
-const createJobMessagesRetriesQuery = (jobId) => `icc_jobs_messages_retries{jobId="${jobId}"}`
-const createJobAverageExecutionTimeQuery = (jobId) => `icc_jobs_messages_execution_time_sum{jobId="${jobId}"} / icc_jobs_messages_sent{jobId="${jobId}"}`
+const jobSelector = (jobId, applicationMatcher) =>
+  applicationMatcher ? `jobId="${jobId}", ${applicationMatcher}` : `jobId="${jobId}"`
+const createJobMessagesSentQuery = (jobId, m) => `icc_jobs_messages_sent{${jobSelector(jobId, m)}}`
+const createJobMessagesFailedQuery = (jobId, m) => `icc_jobs_messages_failed{${jobSelector(jobId, m)}}`
+const createJobMessagesRetriesQuery = (jobId, m) => `icc_jobs_messages_retries{${jobSelector(jobId, m)}}`
+const createJobAverageExecutionTimeQuery = (jobId, m) => `icc_jobs_messages_execution_time_sum{${jobSelector(jobId, m)}} / icc_jobs_messages_sent{${jobSelector(jobId, m)}}`
 
 const getJobsMetrics = async (appId) => {
   const messagesSentQuery = createJobsMessagesSentQuery(appId)
@@ -45,11 +47,16 @@ const getJobsMetrics = async (appId) => {
   return res
 }
 
-const getJobMetrics = async (jobId) => {
-  const messagesSentQuery = createJobMessagesSentQuery(jobId)
-  const messagesFailedQuery = createJobMessagesFailedQuery(jobId)
-  const messagesRetriesQuery = createJobMessagesRetriesQuery(jobId)
-  const averageExecutionTimeQuery = createJobAverageExecutionTimeQuery(jobId)
+// `applicationMatcher` narrows the job to the visible applications: `null`
+// means no restriction and `''` that none is visible.
+const getJobMetrics = async (jobId, applicationMatcher = null) => {
+  if (applicationMatcher === '') {
+    return { averageExecutionTime: 0, successes: 0, failures: 0, sentMessages: 0, totalRetries: 0 }
+  }
+  const messagesSentQuery = createJobMessagesSentQuery(jobId, applicationMatcher)
+  const messagesFailedQuery = createJobMessagesFailedQuery(jobId, applicationMatcher)
+  const messagesRetriesQuery = createJobMessagesRetriesQuery(jobId, applicationMatcher)
+  const averageExecutionTimeQuery = createJobAverageExecutionTimeQuery(jobId, applicationMatcher)
 
   const [messagesSentRes, messagesFailedRes, messagesRetriesRes, averageExecutionTimeRes] = await Promise.all([
     queryPrometheus(messagesSentQuery),

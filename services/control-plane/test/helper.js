@@ -61,6 +61,7 @@ async function startControlPlane (t, entities = {}, env = {}) {
     db: {
       connectionString: process.env.PLT_CONTROL_PLANE_DATABASE_URL,
       events: false,
+      graphql: originalConfig.db.graphql,
       openapi: originalConfig.db.openapi,
       limit: {
         max: 1000,
