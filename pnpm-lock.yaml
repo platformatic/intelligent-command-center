@@ -56,7 +56,7 @@ importers:
         version: 4.2.0
       '@platformatic/db':
         specifier: ^3.54.0
-        version: 3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)
+        version: 3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
       fastify-plugin:
         specifier: ^5.1.0
         version: 5.1.0
@@ -142,7 +142,7 @@ importers:
         version: 4.2.0
       '@platformatic/db':
         specifier: ^3.54.0
-        version: 3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)
+        version: 3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
       fastify-plugin:
         specifier: ^5.0.1
         version: 5.1.0
@@ -164,7 +164,7 @@ importers:
         version: 10.0.1(eslint@10.7.0(jiti@1.21.7)(supports-color@7.2.0))
       '@types/node':
         specifier: ^24.3.0
-        version: 24.19.0
+        version: 24.19.2
       '@typescript-eslint/eslint-plugin':
         specifier: ^8.40.0
         version: 8.62.1(@typescript-eslint/parser@8.62.1(eslint@10.7.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(eslint@10.7.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
@@ -194,7 +194,7 @@ importers:
         version: 4.2.0
       '@platformatic/db':
         specifier: ^3.54.0
-        version: 3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)
+        version: 3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
       fastify-plugin:
         specifier: ^5.0.1
         version: 5.1.0
@@ -250,7 +250,7 @@ importers:
         version: 5.5.0(typescript@5.9.3)
       '@platformatic/db':
         specifier: ^3.54.0
-        version: 3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)
+        version: 3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
       borp:
         specifier: ^1.0.0
         version: 1.0.0
@@ -274,7 +274,7 @@ importers:
         version: 4.2.0
       '@platformatic/db':
         specifier: ^3.54.0
-        version: 3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)
+        version: 3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
       cron-parser:
         specifier: ^5.0.3
         version: 5.10.1
@@ -351,7 +351,7 @@ importers:
         version: 19.2.7(@types/react@19.2.18)
       '@vitejs/plugin-react':
         specifier: ^5.0.0
-        version: 5.2.0(supports-color@7.2.0)(vite@7.3.6(@types/node@24.19.0)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0))
+        version: 5.2.0(supports-color@7.2.0)(vite@7.3.6(@types/node@24.19.2)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0))
       '@xyflow/react':
         specifier: ^12.10.1
         version: 12.12.0(@types/react-dom@19.2.7(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
@@ -414,10 +414,10 @@ importers:
         version: 2.0.3
       vite:
         specifier: ^7.3.6
-        version: 7.3.6(@types/node@24.19.0)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0)
+        version: 7.3.6(@types/node@24.19.2)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0)
       vitest:
         specifier: ^4.0.0
-        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@24.19.0)(vite@7.3.6(@types/node@24.19.0)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0))
+        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(vite@7.3.6(@types/node@24.19.2)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0))
       ws:
         specifier: ^8.18.0
         version: 8.21.3
@@ -566,7 +566,7 @@ importers:
         version: 5.0.3
       '@platformatic/db':
         specifier: ^3.54.0
-        version: 3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)
+        version: 3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
       ajv:
         specifier: ^8.17.1
         version: 8.20.0
@@ -676,7 +676,7 @@ importers:
         version: 4.2.0
       '@platformatic/db':
         specifier: ^3.54.0
-        version: 3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)
+        version: 3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
       fastify-plugin:
         specifier: ^5.0.1
         version: 5.1.0
@@ -744,7 +744,7 @@ importers:
     devDependencies:
       '@platformatic/db':
         specifier: ^3.54.0
-        version: 3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)
+        version: 3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
       borp:
         specifier: ^1.0.0
         version: 1.0.0
@@ -768,7 +768,7 @@ importers:
         version: 8.4.0(bare-events@2.9.1)(bare-url@2.4.5)
       '@platformatic/db':
         specifier: ^3.54.0
-        version: 3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)
+        version: 3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
       fastify-plugin:
         specifier: ^5.0.1
         version: 5.1.0
@@ -2958,8 +2958,8 @@ packages:
   '@types/node@22.20.1':
     resolution: {integrity: sha512-EANqOCF9QFyra+4pfxUcX9STKJpCLjMbObVzljIJomAWSnuSIEAvyzEU53GaajbXJEgdh0iEcPL+DGvpUd4k1Q==}
 
-  '@types/node@24.19.0':
-    resolution: {integrity: sha512-zY+5tKxXdhGh1PYI0ac+7juvEu4OI6vWtVVoj5i2m42jxAY1U+zHGt6QCyOFwykdP62sM3MJ9stoYYUw5aCWew==}
+  '@types/node@24.19.2':
+    resolution: {integrity: sha512-93d49wCWJkCyN87MxLpNN6KXPCwFw7bVUg79mGUV1OS40JGWwVCr8n61DXCSqz7CV6/VfPkb7xec7uP2M+QHWQ==}
 
   '@types/react-dom@19.2.7':
     resolution: {integrity: sha512-I8bPpDLcHBv1qiIiXDCy71Rt8eQDKJP0sMSWJphDdAcdqiJ1sGpZamavoEIRZmYzjia9LuEb2HlYdDpmoENpvQ==}
@@ -7473,7 +7473,7 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  '@databases/mysql@7.0.0(@types/node@24.19.0)(typescript@5.9.3)':
+  '@databases/mysql@7.0.0(@types/node@24.19.2)(typescript@5.9.3)':
     dependencies:
       '@babel/code-frame': 7.29.7
       '@databases/escape-identifier': 1.0.3
@@ -7481,7 +7481,7 @@ snapshots:
       '@databases/push-to-async-iterable': 3.0.0
       '@databases/shared': 3.1.0
       '@databases/sql': 3.3.0
-      mysql2: 3.22.5(@types/node@24.19.0)
+      mysql2: 3.22.5(@types/node@24.19.2)
     transitivePeerDependencies:
       - '@types/node'
       - typescript
@@ -9000,11 +9000,11 @@ snapshots:
       leven: 3.1.0
       undici: 7.29.0
 
-  '@platformatic/db-core@3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)':
+  '@platformatic/db-core@3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)':
     dependencies:
       '@platformatic/sql-events': 3.59.0(supports-color@7.2.0)
       '@platformatic/sql-graphql': 3.59.0(supports-color@7.2.0)
-      '@platformatic/sql-mapper': 3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)
+      '@platformatic/sql-mapper': 3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
       '@platformatic/sql-openapi': 3.59.0(supports-color@7.2.0)(typescript@5.9.3)
       fastify-plugin: 5.1.0
     transitivePeerDependencies:
@@ -9015,7 +9015,7 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@platformatic/db@3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)':
+  '@platformatic/db@3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)':
     dependencies:
       '@fastify/accepts': 5.0.4
       '@fastify/basic-auth': 6.2.0
@@ -9026,13 +9026,13 @@ snapshots:
       '@fastify/swagger': 9.7.0(supports-color@7.2.0)
       '@platformatic/basic': 3.59.0(supports-color@7.2.0)
       '@platformatic/db-authorization': 3.59.0
-      '@platformatic/db-core': 3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)
+      '@platformatic/db-core': 3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
       '@platformatic/foundation': 3.59.0(supports-color@7.2.0)
       '@platformatic/service': 3.59.0(supports-color@7.2.0)(typescript@5.9.3)
       '@platformatic/sql-events': 3.59.0(supports-color@7.2.0)
       '@platformatic/sql-graphql': 3.59.0(supports-color@7.2.0)
       '@platformatic/sql-json-schema-mapper': 3.59.0
-      '@platformatic/sql-mapper': 3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)
+      '@platformatic/sql-mapper': 3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
       '@platformatic/sql-openapi': 3.59.0(supports-color@7.2.0)(typescript@5.9.3)
       '@platformatic/telemetry': 3.59.0(supports-color@7.2.0)
       camelcase: 6.3.0
@@ -9634,9 +9634,9 @@ snapshots:
       code-block-writer: 13.0.3
       safe-identifier: 0.4.2
 
-  '@platformatic/sql-mapper@3.59.0(@types/node@24.19.0)(supports-color@7.2.0)(typescript@5.9.3)':
+  '@platformatic/sql-mapper@3.59.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)':
     dependencies:
-      '@databases/mysql': 7.0.0(@types/node@24.19.0)(typescript@5.9.3)
+      '@databases/mysql': 7.0.0(@types/node@24.19.2)(typescript@5.9.3)
       '@databases/pg': 5.5.0(typescript@5.9.3)
       '@databases/sql': 3.3.0
       '@fastify/error': 4.2.0
@@ -10090,7 +10090,7 @@ snapshots:
 
   '@types/better-sqlite3@7.6.13':
     dependencies:
-      '@types/node': 24.19.0
+      '@types/node': 24.19.2
 
   '@types/chai@5.2.3':
     dependencies:
@@ -10240,7 +10240,7 @@ snapshots:
     dependencies:
       undici-types: 6.21.0
 
-  '@types/node@24.19.0':
+  '@types/node@24.19.2':
     dependencies:
       undici-types: 7.24.6
 
@@ -10263,7 +10263,7 @@ snapshots:
 
   '@types/ws@8.18.1':
     dependencies:
-      '@types/node': 24.19.0
+      '@types/node': 24.19.2
 
   '@typescript-eslint/eslint-plugin@8.62.1(@typescript-eslint/parser@8.62.1(eslint@10.7.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(eslint@10.7.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)':
     dependencies:
@@ -10376,7 +10376,7 @@ snapshots:
       d3-selection: 3.0.0
       d3-transition: 3.0.1(d3-selection@3.0.0)
 
-  '@vitejs/plugin-react@5.2.0(supports-color@7.2.0)(vite@7.3.6(@types/node@24.19.0)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0))':
+  '@vitejs/plugin-react@5.2.0(supports-color@7.2.0)(vite@7.3.6(@types/node@24.19.2)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0))':
     dependencies:
       '@babel/core': 7.29.7(supports-color@7.2.0)
       '@babel/plugin-transform-react-jsx-self': 7.29.7(@babel/core@7.29.7(supports-color@7.2.0))
@@ -10384,7 +10384,7 @@ snapshots:
       '@rolldown/pluginutils': 1.0.0-rc.3
       '@types/babel__core': 7.20.5
       react-refresh: 0.18.0
-      vite: 7.3.6(@types/node@24.19.0)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0)
+      vite: 7.3.6(@types/node@24.19.2)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0)
     transitivePeerDependencies:
       - supports-color
 
@@ -10397,13 +10397,13 @@ snapshots:
       chai: 6.2.2
       tinyrainbow: 3.1.0
 
-  '@vitest/mocker@4.1.11(vite@7.3.6(@types/node@24.19.0)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0))':
+  '@vitest/mocker@4.1.11(vite@7.3.6(@types/node@24.19.2)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0))':
     dependencies:
       '@vitest/spy': 4.1.11
       estree-walker: 3.0.3
       magic-string: 0.30.21
     optionalDependencies:
-      vite: 7.3.6(@types/node@24.19.0)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0)
+      vite: 7.3.6(@types/node@24.19.2)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0)
 
   '@vitest/pretty-format@4.1.11':
     dependencies:
@@ -13256,9 +13256,9 @@ snapshots:
 
   my-ua-parser@2.0.4: {}
 
-  mysql2@3.22.5(@types/node@24.19.0):
+  mysql2@3.22.5(@types/node@24.19.2):
     dependencies:
-      '@types/node': 24.19.0
+      '@types/node': 24.19.2
       aws-ssl-profiles: 1.1.2
       denque: 2.1.0
       generate-function: 2.3.1
@@ -13855,7 +13855,7 @@ snapshots:
       '@protobufjs/path': 1.1.2
       '@protobufjs/pool': 1.1.0
       '@protobufjs/utf8': 1.1.1
-      '@types/node': 24.19.0
+      '@types/node': 24.19.2
       long: 5.3.2
 
   protobufjs@8.6.5:
@@ -14888,7 +14888,7 @@ snapshots:
 
   version-guard@1.1.3: {}
 
-  vite@7.3.6(@types/node@24.19.0)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0):
+  vite@7.3.6(@types/node@24.19.2)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0):
     dependencies:
       esbuild: 0.28.2
       fdir: 6.5.0(picomatch@4.0.7)
@@ -14897,16 +14897,16 @@ snapshots:
       rollup: 4.63.4
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 24.19.0
+      '@types/node': 24.19.2
       fsevents: 2.3.3
       jiti: 1.21.7
       lightningcss: 1.33.0
       yaml: 2.9.0
 
-  vitest@4.1.11(@opentelemetry/api@1.9.1)(@types/node@24.19.0)(vite@7.3.6(@types/node@24.19.0)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0)):
+  vitest@4.1.11(@opentelemetry/api@1.9.1)(@types/node@24.19.2)(vite@7.3.6(@types/node@24.19.2)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0)):
     dependencies:
       '@vitest/expect': 4.1.11
-      '@vitest/mocker': 4.1.11(vite@7.3.6(@types/node@24.19.0)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0))
+      '@vitest/mocker': 4.1.11(vite@7.3.6(@types/node@24.19.2)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0))
       '@vitest/pretty-format': 4.1.11
       '@vitest/runner': 4.1.11
       '@vitest/snapshot': 4.1.11
@@ -14923,11 +14923,11 @@ snapshots:
       tinyexec: 1.3.0
       tinyglobby: 0.2.17
       tinyrainbow: 3.1.0
-      vite: 7.3.6(@types/node@24.19.0)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0)
+      vite: 7.3.6(@types/node@24.19.2)(jiti@1.21.7)(lightningcss@1.33.0)(yaml@2.9.0)
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@opentelemetry/api': 1.9.1
-      '@types/node': 24.19.0
+      '@types/node': 24.19.2
     transitivePeerDependencies:
       - msw
 
