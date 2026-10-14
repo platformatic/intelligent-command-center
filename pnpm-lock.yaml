@@ -432,7 +432,7 @@ importers:
         version: 5.1.2
       '@fastify/cookie':
         specifier: ^11.0.0
-        version: 11.1.2
+        version: 11.1.3
       '@fastify/env':
         specifier: ^5.0.1
         version: 5.0.3
@@ -756,7 +756,7 @@ importers:
     dependencies:
       '@fastify/cookie':
         specifier: ^11.0.0
-        version: 11.1.2
+        version: 11.1.3
       '@fastify/env':
         specifier: ^5.0.1
         version: 5.0.3
@@ -1274,8 +1274,8 @@ packages:
   '@fastify/basic-auth@6.2.0':
     resolution: {integrity: sha512-Ao9Jf8TyW8v7p3CPy++c+E3qcCDeWfAlSIfFo0CsKrfvm81i0OCpnobIMwaSSkg/At0rzsLzbJPDWrgNru0G1w==}
 
-  '@fastify/cookie@11.1.2':
-    resolution: {integrity: sha512-Dtrpk/YOGUsbRMvP/8ZqPpwnMRv0qSqodFdoQ2B589Obc7jw4s4Qla+cV72Bsm7WsZJnqlYFX/i7uSBq0xzg6g==}
+  '@fastify/cookie@11.1.3':
+    resolution: {integrity: sha512-RBhlMNsmSG6C5KGiTkhSXBF75xIrUMSytDDBcpnVewhJ8XVYnJTu+SV6FYKXClIRsBuRjOfKbBSULvnPD3X/mg==}
 
   '@fastify/cors@11.2.0':
     resolution: {integrity: sha512-LbLHBuSAdGdSFZYTLVA3+Ch2t+sA6nq3Ejc6XLAKiQ6ViS2qFnvicpj0htsx03FyYeLs04HfRNBsz/a8SvbcUw==}
@@ -7719,7 +7719,7 @@ snapshots:
       '@fastify/error': 4.2.0
       fastify-plugin: 5.1.0
 
-  '@fastify/cookie@11.1.2':
+  '@fastify/cookie@11.1.3':
     dependencies:
       cookie: 2.0.1
       fastify-plugin: 6.0.0
@@ -7800,7 +7800,7 @@ snapshots:
 
   '@fastify/oauth2@8.3.0(supports-color@7.2.0)':
     dependencies:
-      '@fastify/cookie': 11.1.2
+      '@fastify/cookie': 11.1.3
       fastify-plugin: 6.0.0
       simple-oauth2: 5.1.0(supports-color@7.2.0)
     transitivePeerDependencies:
@@ -7830,7 +7830,7 @@ snapshots:
 
   '@fastify/secure-session@8.4.0(bare-events@2.9.1)(bare-url@2.4.5)':
     dependencies:
-      '@fastify/cookie': 11.1.2
+      '@fastify/cookie': 11.1.3
       fastify-plugin: 6.0.0
       sodium-native: 5.1.0(bare-events@2.9.1)(bare-url@2.4.5)
     transitivePeerDependencies:
