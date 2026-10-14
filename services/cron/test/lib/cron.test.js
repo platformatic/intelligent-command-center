@@ -7,7 +7,6 @@ const tspl = require('@matteo.collina/tspl')
 const Fastify = require('fastify')
 
 test('happy path', async (t) => {
-  const plan = tspl(t, { plan: 12 })
   const ee = new EventEmitter()
 
   const server = await buildServer(t, { PLT_CRON_DISABLE_ICC_JOBS: true })
@@ -21,6 +20,7 @@ test('happy path', async (t) => {
 
   t.after(() => target.close())
   await target.listen({ port: 0 })
+  const plan = tspl(t, { plan: 12 })
   const targetUrl = `http://localhost:${target.server.address().port}`
 
   let jobId
@@ -90,8 +90,8 @@ test('happy path', async (t) => {
 })
 
 test('invalid cron expression', async (t) => {
-  const plan = tspl(t, { plan: 2 })
   const server = await buildServer(t, { PLT_CRON_DISABLE_ICC_JOBS: true })
+  const plan = tspl(t, { plan: 2 })
 
   const targetUrl = 'http://localhost:4242'
   const schedule = 'hello world'

@@ -5,9 +5,9 @@ const { buildServer } = require('../helper')
 const tspl = require('@matteo.collina/tspl')
 
 test('pause and then resume', async (t) => {
-  const plan = tspl(t, { plan: 11 })
   let jobId
   const server = await buildServer(t, { PLT_CRON_ICC_JOBS_INIT: false })
+  const plan = tspl(t, { plan: 11 })
   const targetUrl = 'http://localhost:12345'
 
   const msg = JSON.stringify({

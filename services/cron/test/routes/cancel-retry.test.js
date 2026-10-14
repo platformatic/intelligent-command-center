@@ -8,7 +8,6 @@ const tspl = require('@matteo.collina/tspl')
 const { setTimeout: sleep } = require('timers/promises')
 
 test('cancel retry message', async (t) => {
-  const plan = tspl(t, { plan: 7 })
   const ee = new EventEmitter()
 
   const server = await buildServer(t)
@@ -22,6 +21,7 @@ test('cancel retry message', async (t) => {
 
   t.after(() => target.close())
   await target.listen({ port: 0 })
+  const plan = tspl(t, { plan: 7 })
   const targetUrl = `http://localhost:${target.server.address().port}`
 
   const msg = JSON.stringify({

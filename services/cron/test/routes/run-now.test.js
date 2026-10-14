@@ -8,13 +8,14 @@ const tspl = require('@matteo.collina/tspl')
 const { setTimeout: sleep } = require('timers/promises')
 
 test('run now', async (t) => {
-  const plan = tspl(t, { plan: 10 })
   const ee = new EventEmitter()
+  let calls = 0
 
   const server = await buildServer(t)
 
   const target = Fastify()
   target.post('/', async (req, reply) => {
+    calls++
     plan.deepStrictEqual(req.body, { message: 'HELLO FOLKS!' }, 'message is plan.strictEqual')
     ee.emit('called')
     return { ok: true }
@@ -22,6 +23,9 @@ test('run now', async (t) => {
 
   t.after(() => target.close())
   await target.listen({ port: 0 })
+  // Created after the setup: the plan check runs as an after hook, and a
+  // failing one skips the hooks registered after it, leaving the servers open.
+  const plan = tspl(t, { plan: 10 })
   const targetUrl = `http://localhost:${target.server.address().port}`
 
   let jobId
@@ -64,6 +68,7 @@ test('run now', async (t) => {
 
   await once(ee, 'called')
   await sleep(500) // we need to wait for the message to be saved
+  plan.equal(calls, 1, 'the callback is called once')
 
   // We have 2 messages, one scheduled (unsent yet) and one sent "now".
   const messages = await server.platformatic.entities.message.find({ where: { jobId: { eq: jobId } } })

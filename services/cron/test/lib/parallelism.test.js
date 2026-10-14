@@ -7,7 +7,6 @@ const tspl = require('@matteo.collina/tspl')
 const Fastify = require('fastify')
 
 test('happy path', async (t) => {
-  const plan = tspl(t, { plan: 5 })
   const ee = new EventEmitter()
   const server = await buildServer(t, { PLT_CRON_DISABLE_ICC_JOBS: true })
 
@@ -30,6 +29,7 @@ test('happy path', async (t) => {
 
   t.after(() => target.close())
   await target.listen({ port: 0 })
+  const plan = tspl(t, { plan: 5 })
   const targetUrl = `http://localhost:${target.server.address().port}`
 
   let jobId

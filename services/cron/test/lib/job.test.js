@@ -7,7 +7,6 @@ const tspl = require('@matteo.collina/tspl')
 const Fastify = require('fastify')
 
 test('happy path', async (t) => {
-  const plan = tspl(t, { plan: 5 })
   const ee = new EventEmitter()
 
   const server = await buildServer(t, { PLT_CRON_DISABLE_ICC_JOBS: true })
@@ -21,6 +20,7 @@ test('happy path', async (t) => {
 
   t.after(() => target.close())
   await target.listen({ port: 0 })
+  const plan = tspl(t, { plan: 5 })
   const targetUrl = `http://localhost:${target.server.address().port}`
 
   let jobId
@@ -87,7 +87,6 @@ test('happy path', async (t) => {
 })
 
 test('`text plain` content type', async (t) => {
-  const plan = tspl(t, { plan: 5 })
   const ee = new EventEmitter()
   const server = await buildServer(t, { PLT_CRON_DISABLE_ICC_JOBS: true })
 
@@ -100,6 +99,7 @@ test('`text plain` content type', async (t) => {
 
   t.after(() => target.close())
   await target.listen({ port: 0 })
+  const plan = tspl(t, { plan: 5 })
   const targetUrl = `http://localhost:${target.server.address().port}`
 
   let jobId
@@ -162,8 +162,6 @@ test('`text plain` content type', async (t) => {
 })
 
 test('future when', async (t) => {
-  const plan = tspl(t, { plan: 6 })
-
   const ee = new EventEmitter()
 
   const server = await buildServer(t, { PLT_CRON_DISABLE_ICC_JOBS: true })
@@ -177,6 +175,7 @@ test('future when', async (t) => {
 
   t.after(() => target.close())
   await target.listen({ port: 0 })
+  const plan = tspl(t, { plan: 6 })
   const targetUrl = `http://localhost:${target.server.address().port}`
 
   let jobId
@@ -248,7 +247,6 @@ test('future when', async (t) => {
 })
 
 test('`text plain` content type header in the job', async (t) => {
-  const plan = tspl(t, { plan: 5 })
   const ee = new EventEmitter()
 
   const server = await buildServer(t, { PLT_CRON_DISABLE_ICC_JOBS: true })
@@ -262,6 +260,7 @@ test('`text plain` content type header in the job', async (t) => {
 
   t.after(() => target.close())
   await target.listen({ port: 0 })
+  const plan = tspl(t, { plan: 5 })
   const targetUrl = `http://localhost:${target.server.address().port}`
 
   let jobId

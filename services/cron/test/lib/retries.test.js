@@ -8,7 +8,6 @@ const tspl = require('@matteo.collina/tspl')
 const { setTimeout: sleep } = require('node:timers/promises')
 
 test('retries on failure', async (t) => {
-  const plan = tspl(t, { plan: 6 })
   const ee = new EventEmitter()
   const server = await buildServer(t, { PLT_CRON_DISABLE_ICC_JOBS: true })
 
@@ -25,6 +24,7 @@ test('retries on failure', async (t) => {
 
   t.after(() => target.close())
   await target.listen({ port: 0 })
+  const plan = tspl(t, { plan: 6 })
   const targetUrl = `http://localhost:${target.server.address().port}`
 
   let jobId
@@ -95,7 +95,6 @@ test('retries on failure', async (t) => {
 })
 
 test('see the message as failed after the retries are done', async (t) => {
-  const plan = tspl(t, { plan: 12 })
   const server = await buildServer(t, { PLT_CRON_DISABLE_ICC_JOBS: true })
 
   const target = Fastify()
@@ -106,6 +105,7 @@ test('see the message as failed after the retries are done', async (t) => {
 
   t.after(() => target.close())
   await target.listen({ port: 0 })
+  const plan = tspl(t, { plan: 12 })
   const targetUrl = `http://localhost:${target.server.address().port}`
 
   let jobId

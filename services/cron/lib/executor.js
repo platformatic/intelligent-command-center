@@ -24,14 +24,28 @@ class Executor {
     this.app = app
     this.timer = null
     this._lastExecute = null
+    this._executeAgain = false
     this.stopped = false
+    // One pass at a time. Two overlapping passes select the same unsent
+    // messages and call their callbacks twice, which happens on "run now":
+    // the message save schedules a pass and the NOTIFY that follows starts
+    // another one. A request made during a pass runs one more pass after it.
     this.execute = () => {
+      if (this._lastExecute) {
+        this._executeAgain = true
+        return this._lastExecute
+      }
       /* c8 ignore next 3 */
       this._lastExecute = this._execute().catch((err) => {
         app.log.error({ err })
       }).finally(() => {
         this._lastExecute = null
+        if (this._executeAgain && !this.stopped) {
+          this._executeAgain = false
+          this.execute()
+        }
       })
+      return this._lastExecute
     }
 
     const promClient = getPromClient(app)
@@ -265,9 +279,9 @@ class Executor {
   }
 
   async stop () {
+    this.stopped = true
     clearTimeout(this.timer)
     await this._lastExecute
-    this.stopped = true
   }
 
   async makeCallback (callbackUrl, method, headers, body, message, metricsLabels) {

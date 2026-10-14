@@ -35,7 +35,6 @@ async function waitForMetric (name, target, { timeout = 5000 } = {}) {
 }
 
 test('happy path', async (t) => {
-  const plan = tspl(t, { plan: 10 })
   const ee = new EventEmitter()
 
   const server = await buildServer(t)
@@ -49,6 +48,7 @@ test('happy path', async (t) => {
 
   t.after(() => target.close())
   await target.listen({ port: 0 })
+  const plan = tspl(t, { plan: 10 })
   const targetUrl = `http://localhost:${target.server.address().port}`
 
   const msg = JSON.stringify({
@@ -117,7 +117,6 @@ test('happy path', async (t) => {
 })
 
 test('message failures', async (t) => {
-  const plan = tspl(t, { plan: 10 })
   const ee = new EventEmitter()
 
   const server = await buildServer(t)
@@ -131,6 +130,7 @@ test('message failures', async (t) => {
 
   t.after(() => target.close())
   await target.listen({ port: 0 })
+  const plan = tspl(t, { plan: 10 })
   const targetUrl = `http://localhost:${target.server.address().port}`
 
   const msg = JSON.stringify({
