@@ -14,7 +14,7 @@
     "@fastify/env": "^5.0.1",
     "@fastify/error": "^4.0.0",
     "@fastify/secure-session": "^8.1.0",
-    "@platformatic/db": "^3.54.0",
+    "@platformatic/db": "^3.72.0",
     "fastify-plugin": "^5.0.1",
     "lru-cache": "^11.5.2",
     "resend": "^6.18.0",

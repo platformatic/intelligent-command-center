@@ -14,7 +14,7 @@
     "@fastify/jwt": "^10.0.0",
     "@fastify/oauth2": "^8.1.0",
     "@fastify/websocket": "^11.0.2",
-    "@platformatic/gateway": "^3.54.0",
+    "@platformatic/gateway": "^3.72.0",
     "ajv": "^8.17.1",
     "fastify-plugin": "^5.0.1",
     "get-jwks": "^11.0.0",
@@ -22,7 +22,7 @@
     "lru-cache": "^11.5.2",
     "massimo": "^1.2.0",
     "mqemitter-redis": "^7.0.0",
-    "platformatic": "^3.54.0",
+    "platformatic": "^3.72.0",
     "semver": "^7.7.2",
     "undici": "^7.1.0",
     "ws": "^8.18.1"

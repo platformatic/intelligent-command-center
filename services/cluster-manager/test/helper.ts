@@ -2,7 +2,7 @@ import { join, resolve, dirname } from 'node:path'
 import { readFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { create as createDb } from '@platformatic/db'
+import { create as createDb, type ServerInstance } from '@platformatic/db'
 import fastify from 'fastify'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
@@ -81,7 +81,7 @@ export const bootstrap = async function bootstrap (t: any, serverOverrides: { lo
 
   const capability = await createDb(join(__dirname, '..'), options)
   await capability.init()
-  const server = capability.getApplication()
+  const server = capability.getApplication() as ServerInstance
   t.after(() => capability.stop())
 
   const { db, sql } = server.platformatic

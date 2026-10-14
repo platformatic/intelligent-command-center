@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@fastify/error": "^4.0.0",
-    "@platformatic/db": "^3.54.0",
+    "@platformatic/db": "^3.72.0",
     "fastify-plugin": "^5.1.0"
   },
   "engines": {

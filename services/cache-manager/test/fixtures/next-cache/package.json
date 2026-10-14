@@ -7,7 +7,7 @@
     "typescript": "^5.7.2"
   },
   "dependencies": {
-    "@platformatic/runtime": "^3.54.0",
-    "platformatic": "^3.54.0"
+    "@platformatic/runtime": "^3.72.0",
+    "platformatic": "^3.72.0"
   }
 }
