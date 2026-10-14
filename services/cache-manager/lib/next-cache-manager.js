@@ -263,7 +263,10 @@ class NextCacheManager extends EventEmitter {
     const { kind } = value
 
     const encodedRoute = key.split(':').at(-1)
-    const route = Buffer.from(encodedRoute, 'base64url').toString()
+    let route = Buffer.from(encodedRoute, 'base64url').toString()
+    // Next >= 16.4 keys pages as /route-cache/<kind>/<sha256 of source route>/$<path>
+    const match = route.match(/^\/route-cache\/[^/]+\/[0-9a-f]{64}\/\$(\/.*)$/)
+    if (match) route = match[1]
 
     return {
       kind,
