@@ -109,7 +109,7 @@ importers:
     devDependencies:
       '@platformatic/next':
         specifier: ^3.54.0
-        version: 3.70.0(supports-color@7.2.0)
+        version: 3.72.0(supports-color@7.2.0)
       '@platformatic/runtime':
         specifier: ^3.54.0
         version: 3.72.0(supports-color@7.2.0)
@@ -2381,8 +2381,8 @@ packages:
     resolution: {integrity: sha512-GOC52O1PK6HXBP8D5jF1138xOh9bjRWoAqWoG8PKgbG9SFkW1AJctat/Ykok0injNn76r2677+gWP1Z2tifaTw==}
     engines: {node: '>=22.19.0'}
 
-  '@platformatic/next@3.70.0':
-    resolution: {integrity: sha512-Nf+TeYhXf5r2oMPyI1BFtojyDqUK1WIERmaG/qSDU1wHfjAnEvf5+1YoOnZuvlUyNAt6HkdWtmNKPx4orwkhig==}
+  '@platformatic/next@3.72.0':
+    resolution: {integrity: sha512-2Htfi7unOZZ4+zsisTsuwZNzyy/mtB/3cEvCSSU+6IVVcxz5iAXgBxgYP7DcRGlOcebzk3NpeQbbTsd8vakUHA==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/node@3.70.0':
@@ -9147,15 +9147,15 @@ snapshots:
       '@platformatic/prom-client': 1.0.0
       '@platformatic/promotel': 0.2.2
 
-  '@platformatic/next@3.70.0(supports-color@7.2.0)':
+  '@platformatic/next@3.72.0(supports-color@7.2.0)':
     dependencies:
       '@babel/generator': 7.29.7
       '@babel/parser': 7.29.7
       '@babel/traverse': 7.29.7(supports-color@7.2.0)
       '@babel/types': 7.29.7
-      '@platformatic/basic': 3.70.0(supports-color@7.2.0)
-      '@platformatic/foundation': 3.70.0(supports-color@7.2.0)
-      '@platformatic/globals': 3.70.0
+      '@platformatic/basic': 3.72.0(supports-color@7.2.0)
+      '@platformatic/foundation': 3.72.0(supports-color@7.2.0)
+      '@platformatic/globals': 3.72.0
       '@platformatic/image-optimizer': 0.2.1(supports-color@7.2.0)
       amaro: 1.1.11
       iovalkey: 0.3.3(supports-color@7.2.0)
