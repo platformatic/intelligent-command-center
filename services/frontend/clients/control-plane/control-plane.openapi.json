@@ -1647,7 +1647,7 @@
         }
       }
     },
-    "/generations/{id}/generationsDeploymentGenerationId": {
+    "/generations/{id}/generationsDeployments": {
       "get": {
         "operationId": "getGenerationsDeploymentsForGeneration",
         "summary": "Get generationsDeployments for generation.",
@@ -1711,7 +1711,7 @@
         }
       }
     },
-    "/generations/{id}/generationsApplicationsConfigGenerationId": {
+    "/generations/{id}/generationsApplicationsConfigs": {
       "get": {
         "operationId": "getGenerationsApplicationsConfigsForGeneration",
         "summary": "Get generationsApplicationsConfigs for generation.",
@@ -4302,7 +4302,7 @@
         }
       }
     },
-    "/applications/{id}/deploymentApplicationId": {
+    "/applications/{id}/deployments": {
       "get": {
         "operationId": "getDeploymentsForApplication",
         "summary": "Get deployments for application.",
@@ -4376,7 +4376,7 @@
         }
       }
     },
-    "/applications/{id}/instanceApplicationId": {
+    "/applications/{id}/instances": {
       "get": {
         "operationId": "getInstancesForApplication",
         "summary": "Get instances for application.",
@@ -5967,7 +5967,7 @@
         }
       }
     },
-    "/applicationsConfigs/{id}/generationsApplicationsConfigConfigId": {
+    "/applicationsConfigs/{id}/generationsApplicationsConfigs": {
       "get": {
         "operationId": "getGenerationsApplicationsConfigsForApplicationsConfig",
         "summary": "Get generationsApplicationsConfigs for applicationsConfig.",
@@ -7596,7 +7596,7 @@
         }
       }
     },
-    "/applicationStates/{id}/deploymentApplicationStateId": {
+    "/applicationStates/{id}/deployments": {
       "get": {
         "operationId": "getDeploymentsForApplicationState",
         "summary": "Get deployments for applicationState.",
@@ -9564,7 +9564,7 @@
         }
       }
     },
-    "/deployments/{id}/instanceDeploymentId": {
+    "/deployments/{id}/instances": {
       "get": {
         "operationId": "getInstancesForDeployment",
         "summary": "Get instances for deployment.",
@@ -9632,7 +9632,7 @@
         }
       }
     },
-    "/deployments/{id}/generationsDeploymentDeploymentId": {
+    "/deployments/{id}/generationsDeployments": {
       "get": {
         "operationId": "getGenerationsDeploymentsForDeployment",
         "summary": "Get generationsDeployments for deployment.",

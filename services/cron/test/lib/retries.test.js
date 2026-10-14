@@ -175,7 +175,7 @@ test('see the message as failed after the retries are done', async (t) => {
   const messages = await server.platformatic.entities.message.find({ where: { jobId: { eq: jobId } } })
   plan.strictEqual(messages.length, 1)
   const message = messages[0]
-  plan.strictEqual(message.jobId, Number(jobId))
+  plan.strictEqual(message.jobId, String(jobId))
   plan.strictEqual(message.retries, 2)
   plan.strictEqual(message.failed, true)
 

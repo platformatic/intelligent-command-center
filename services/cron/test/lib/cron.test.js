@@ -69,8 +69,8 @@ test('happy path', async (t) => {
   plan.equal(messages.length, 2)
   const sentMessage = messages.filter((m) => m.sentAt !== null)[0]
   const unsentMessage = messages.filter((m) => m.sentAt === null)[0]
-  plan.strictEqual(sentMessage.jobId, Number(jobId))
-  plan.strictEqual(unsentMessage.jobId, Number(jobId))
+  plan.strictEqual(sentMessage.jobId, String(jobId))
+  plan.strictEqual(unsentMessage.jobId, String(jobId))
 
   plan.deepEqual(sentMessage.headers, { 'content-type': 'application/json' })
   plan.deepEqual(sentMessage.responseBody, '{"ok":true}')

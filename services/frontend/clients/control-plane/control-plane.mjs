@@ -375,7 +375,7 @@ async function _getGenerationsDeploymentsForGeneration (url, request) {
     ...defaultHeaders
   }
 
-  const response = await fetch(`${url}/generations/${request.id}/generationsDeploymentGenerationId?${searchParams.toString()}`, {
+  const response = await fetch(`${url}/generations/${request.id}/generationsDeployments?${searchParams.toString()}`, {
     headers,
     ...defaultFetchParams
   })
@@ -421,7 +421,7 @@ async function _getGenerationsApplicationsConfigsForGeneration (url, request) {
     ...defaultHeaders
   }
 
-  const response = await fetch(`${url}/generations/${request.id}/generationsApplicationsConfigGenerationId?${searchParams.toString()}`, {
+  const response = await fetch(`${url}/generations/${request.id}/generationsApplicationsConfigs?${searchParams.toString()}`, {
     headers,
     ...defaultFetchParams
   })
@@ -1165,7 +1165,7 @@ async function _getDeploymentsForApplication (url, request) {
     ...defaultHeaders
   }
 
-  const response = await fetch(`${url}/applications/${request.id}/deploymentApplicationId?${searchParams.toString()}`, {
+  const response = await fetch(`${url}/applications/${request.id}/deployments?${searchParams.toString()}`, {
     headers,
     ...defaultFetchParams
   })
@@ -1211,7 +1211,7 @@ async function _getInstancesForApplication (url, request) {
     ...defaultHeaders
   }
 
-  const response = await fetch(`${url}/applications/${request.id}/instanceApplicationId?${searchParams.toString()}`, {
+  const response = await fetch(`${url}/applications/${request.id}/instances?${searchParams.toString()}`, {
     headers,
     ...defaultFetchParams
   })
@@ -1583,7 +1583,7 @@ async function _getGenerationsApplicationsConfigsForApplicationsConfig (url, req
     ...defaultHeaders
   }
 
-  const response = await fetch(`${url}/applicationsConfigs/${request.id}/generationsApplicationsConfigConfigId?${searchParams.toString()}`, {
+  const response = await fetch(`${url}/applicationsConfigs/${request.id}/generationsApplicationsConfigs?${searchParams.toString()}`, {
     headers,
     ...defaultFetchParams
   })
@@ -1955,7 +1955,7 @@ async function _getDeploymentsForApplicationState (url, request) {
     ...defaultHeaders
   }
 
-  const response = await fetch(`${url}/applicationStates/${request.id}/deploymentApplicationStateId?${searchParams.toString()}`, {
+  const response = await fetch(`${url}/applicationStates/${request.id}/deployments?${searchParams.toString()}`, {
     headers,
     ...defaultFetchParams
   })
@@ -2327,7 +2327,7 @@ async function _getInstancesForDeployment (url, request) {
     ...defaultHeaders
   }
 
-  const response = await fetch(`${url}/deployments/${request.id}/instanceDeploymentId?${searchParams.toString()}`, {
+  const response = await fetch(`${url}/deployments/${request.id}/instances?${searchParams.toString()}`, {
     headers,
     ...defaultFetchParams
   })
@@ -2373,7 +2373,7 @@ async function _getGenerationsDeploymentsForDeployment (url, request) {
     ...defaultHeaders
   }
 
-  const response = await fetch(`${url}/deployments/${request.id}/generationsDeploymentDeploymentId?${searchParams.toString()}`, {
+  const response = await fetch(`${url}/deployments/${request.id}/generationsDeployments?${searchParams.toString()}`, {
     headers,
     ...defaultFetchParams
   })

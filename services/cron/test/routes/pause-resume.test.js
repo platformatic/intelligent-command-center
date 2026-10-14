@@ -45,7 +45,7 @@ test('pause and then resume', async (t) => {
     const messages = await server.platformatic.entities.message.find({ where: { jobId: { eq: jobId } } })
     plan.equal(messages.length, 1)
     const unsentMessage = messages[0]
-    plan.strictEqual(unsentMessage.jobId, Number(jobId))
+    plan.strictEqual(unsentMessage.jobId, String(jobId))
     plan.strictEqual(unsentMessage.sentAt, null)
     next = unsentMessage.when
   }

@@ -3244,7 +3244,7 @@
         }
       }
     },
-    "/flamegraphs/{id}/alertFlamegraphId": {
+    "/flamegraphs/{id}/alerts": {
       "get": {
         "operationId": "getAlertsForFlamegraph",
         "summary": "Get alerts for flamegraph.",
@@ -12950,7 +12950,7 @@
         }
       }
     },
-    "/alerts/{id}/signalAlertId": {
+    "/alerts/{id}/signals": {
       "get": {
         "operationId": "getSignalsForAlert",
         "summary": "Get signals for alert.",
@@ -15876,7 +15876,7 @@
         }
       }
     },
-    "/scaleEvents/{id}/alertScaleEventId": {
+    "/scaleEvents/{id}/alerts": {
       "get": {
         "operationId": "getAlertsForScaleEvent",
         "summary": "Get alerts for scaleEvent.",
@@ -15982,7 +15982,7 @@
         }
       }
     },
-    "/scaleEvents/{id}/signalScaleEventId": {
+    "/scaleEvents/{id}/signals": {
       "get": {
         "operationId": "getSignalsForScaleEvent",
         "summary": "Get signals for scaleEvent.",

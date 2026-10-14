@@ -11,7 +11,6 @@ test('team tables have no generated REST or GraphQL routes', async (t) => {
 
   for (const url of [
     '/teamMembers',
-    `/users/${user.id}/teamMemberUserId`,
     '/teamApplications',
     '/invitationDeliveries',
     `/users/${user.id}/teamMembers`,

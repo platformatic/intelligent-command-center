@@ -105,10 +105,10 @@ test('generated reads of application-scoped entities are filtered', async (t) =>
   const other = await app.inject({ url: `/deployments/${deploymentB.id}`, headers: as(viewer) })
   assert.strictEqual(other.statusCode, 404)
 
-  const reverseOwn = await app.inject({ url: `/applications/${APP_A}/deploymentApplicationId`, headers: as(viewer) })
+  const reverseOwn = await app.inject({ url: `/applications/${APP_A}/deployments`, headers: as(viewer) })
   assert.deepStrictEqual(ids(reverseOwn.json()), [deploymentA.id])
   // The parent lookup goes through the application hook, so a hidden parent is a 404.
-  const reverseOther = await app.inject({ url: `/applications/${APP_B}/deploymentApplicationId`, headers: as(viewer) })
+  const reverseOther = await app.inject({ url: `/applications/${APP_B}/deployments`, headers: as(viewer) })
   assert.strictEqual(reverseOther.statusCode, 404)
   const reverseStates = await app.inject({ url: `/applications/${APP_B}/applicationStates`, headers: as(viewer) })
   assert.strictEqual(reverseStates.statusCode, 404)

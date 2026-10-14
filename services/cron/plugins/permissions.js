@@ -113,7 +113,7 @@ module.exports = fp(async function (app) {
     const existing = await findMessage(input.id, tx)
     if (existing) {
       assertJobWrite(req, (await findJob(existing.jobId, tx))?.applicationId)
-      if (input.jobId === undefined || Number(input.jobId) === existing.jobId) return
+      if (input.jobId === undefined || String(input.jobId) === String(existing.jobId)) return
     }
     assertJobWrite(req, (await findJob(input.jobId, tx))?.applicationId)
   }
