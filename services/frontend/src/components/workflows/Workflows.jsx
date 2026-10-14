@@ -12,7 +12,7 @@ import RunDetail from './RunDetail'
 import NoDataFound from '~/components/ui/NoDataFound'
 import callApi from '~/api/common'
 import { useInterval } from '~/hooks/useInterval'
-import { formatWorkflowName } from './utils'
+import { formatWorkflowName, isWorkflowAppNotRegistered } from './utils'
 
 import styles from './Workflows.module.css'
 import typographyStyles from '~/styles/Typography.module.css'
@@ -35,8 +35,8 @@ export default function Workflows ({ appId: appIdProp, applicationId, services }
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   // The workflow service only knows Watts that registered with it (they use
-  // @platformatic/world). For any other Watt it answers WF_APP_NOT_FOUND,
-  // which here means "no workflows", not a failure.
+  // @platformatic/world). For any other Watt it answers 404, which here
+  // means "no workflows", not a failure.
   const [notRegistered, setNotRegistered] = useState(false)
   const [selectedRun, setSelectedRun] = useState(null)
   const [search, setSearch] = useState('')
@@ -66,7 +66,7 @@ export default function Workflows ({ appId: appIdProp, applicationId, services }
       setCursor(data.cursor || null)
       setHasMore(data.hasMore || false)
     } catch (err) {
-      if (err.code === 'WF_APP_NOT_FOUND') {
+      if (isWorkflowAppNotRegistered(err)) {
         setNotRegistered(true)
         setRuns([])
         setHasMore(false)

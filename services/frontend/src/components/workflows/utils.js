@@ -116,3 +116,12 @@ export function decodeEventData (data) {
   }
   return data
 }
+
+// The workflow service knows only the Watts that registered with it, and
+// answers 404 for any other one. ICC checks that the Watt exists before it
+// proxies the call, so a 404 on the runs list means "this Watt has no
+// workflows", not a failure. The service defines WF_APP_NOT_FOUND, but its
+// error handler drops `code` from the body, so the status has to count too.
+export function isWorkflowAppNotRegistered (err) {
+  return err?.code === 'WF_APP_NOT_FOUND' || err?.status === 404
+}

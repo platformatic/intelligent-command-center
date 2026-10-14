@@ -115,8 +115,9 @@ test('the proxy forwards the workflow service error code', async (t) => {
 
   const upstream = fastify()
   upstream.get('/api/v1/apps/:appId/runs', async (req, reply) => {
+    // The body the workflow service really sends: its error handler drops `code`.
     reply.code(404)
-    return { statusCode: 404, code: 'WF_APP_NOT_FOUND', error: 'Not Found', message: `Application ${req.params.appId} not found` }
+    return { statusCode: 404, error: `Application ${req.params.appId} not found`, message: `Application ${req.params.appId} not found` }
   })
   await upstream.listen({ host: '127.0.0.1', port: 0 })
   t.after(() => upstream.close())
@@ -124,5 +125,5 @@ test('the proxy forwards the workflow service error code', async (t) => {
   const app = await buildProxy(t, `http://127.0.0.1:${upstream.server.address().port}`)
   const res = await app.inject({ method: 'GET', url: '/workflow/apps/leads-demo/runs?limit=10' })
   assert.equal(res.statusCode, 404)
-  assert.equal(res.json().code, 'WF_APP_NOT_FOUND')
+  assert.equal(res.json().message, 'Application leads-demo not found')
 })
