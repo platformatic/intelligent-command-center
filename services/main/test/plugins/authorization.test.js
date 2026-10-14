@@ -147,6 +147,37 @@ test('should NOT whitelist OpenaAPI spec for an unknown service', async (t) => {
   })
 })
 
+test('scaler seed endpoint is not whitelisted by default', async (t) => {
+  delete process.env.PLT_SCALER_SEED_API_ENABLED
+  const server = await createMinimalFastifyInstance(t)
+  server.post('/scaler/applications/seed', async () => {
+    assert.fail('handler should not be reached')
+  })
+
+  const res = await server.inject({
+    method: 'POST',
+    path: '/scaler/applications/seed',
+    payload: { applicationName: 'leads-demo', windows: [] }
+  })
+  assert.equal(res.statusCode, 401)
+  assert.equal(res.json().code, 'PLT_MAIN_MISSING_AUTH_CREDENTIALS')
+})
+
+test('scaler seed endpoint is whitelisted when PLT_SCALER_SEED_API_ENABLED=true', async (t) => {
+  process.env.PLT_SCALER_SEED_API_ENABLED = 'true'
+  t.after(() => { delete process.env.PLT_SCALER_SEED_API_ENABLED })
+  const server = await createMinimalFastifyInstance(t)
+  server.post('/scaler/applications/seed', async () => ({ seeded: true }))
+
+  const res = await server.inject({
+    method: 'POST',
+    path: '/scaler/applications/seed',
+    payload: { applicationName: 'leads-demo', windows: [] }
+  })
+  assert.equal(res.statusCode, 200)
+  assert.deepEqual(res.json(), { seeded: true })
+})
+
 function mockDeployTokenVerify (decision) {
   agent
     .get('http://control-plane.plt.local')

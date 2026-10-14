@@ -50,7 +50,6 @@ async function getWhitelistedPaths () {
     ['/traffic-inspector/requests/hash', ['POST']],
     ['/risk-service/v1/traces', ['POST']],
     ['/cron/watt-jobs', ['PUT']],
-    ['/scaler/applications/seed', ['POST']],
     // Read-only pattern suggestions + a pattern's time windows (an :applicationId / :patternId sit
     // mid-path, so a RegExp — a plain prefix would whitelist all of /scaler/applications).
     // Matches: /scaler/applications/<id>/suggestions  and  .../suggestions/<patternId>/windows
@@ -61,6 +60,11 @@ async function getWhitelistedPaths () {
   const svcs = await getICCServices()
   for (const svc of svcs) {
     routes.push([`/${svc}/documentation/json`, 'GET'])
+  }
+
+  // Demo-only: the seed endpoint overwrites an application's time-window history.
+  if (process.env.PLT_SCALER_SEED_API_ENABLED === 'true') {
+    routes.push(['/scaler/applications/seed', ['POST']])
   }
 
   if (process.env.PLT_DEV === 'true') {

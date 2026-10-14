@@ -42,7 +42,7 @@ then triggers categorization and prediction — all through a single endpoint th
 by name.
 
 ```bash
-# one-time: enable the seed endpoint on the `main` service — PLT_SCALER_SEED_API_ENABLED=true
+# one-time: enable the seed endpoint in the ICC runtime — PLT_SCALER_SEED_API_ENABLED=true
 pnpm run seed:planner --app leads-demo
 ```
 
@@ -65,7 +65,10 @@ Overrides (env): `ICC_API_URL` (default `https://icc.plt`), `SEED_MAX_PODS` (30)
 Before inserting the mock history, the seed sets the application's hard maximum to `SEED_MAX_PODS`
 while preserving its existing hard minimum. It then rebuilds categories, predictions, and scheduled slots.
 
-The endpoint replaces the app's existing windows and is gated by `PLT_SCALER_SEED_API_ENABLED` —
-keep it off outside demo environments.
+The endpoint replaces the app's existing windows and is gated by `PLT_SCALER_SEED_API_ENABLED`
+(default `false`). When enabled, the scaler registers `POST /applications/seed` (v2 algorithm only)
+and the `main` gateway lets `POST /scaler/applications/seed` through without authentication. When
+disabled, the route does not exist and the gateway requires authentication for it. Keep it off
+outside demo environments.
 
 All individual tests should pass correctly when run with appropriate timeouts.

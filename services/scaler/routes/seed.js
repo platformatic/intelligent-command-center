@@ -32,6 +32,7 @@ const seedAppTimeWindowsBodySchema = {
 
 module.exports = fp(async function (app) {
   if (app.env.PLT_SCALER_ALGORITHM_VERSION === 'v1') return
+  if (!app.env.PLT_SCALER_SEED_API_ENABLED) return
 
   app.post('/applications/seed', {
     bodyLimit: 16 * 1024 * 1024,

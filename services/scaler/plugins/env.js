@@ -35,6 +35,7 @@ const schema = {
     PLT_SCALER_ALGORITHM_VERSION: { type: 'string', default: 'v1', enum: ['v1', 'v2'] },
     PLT_SCALER_SCALING_DISABLED: { type: 'boolean', default: false },
     PLT_SCALER_DASHBOARD_API_ENABLED: { type: 'boolean', default: false },
+    PLT_SCALER_SEED_API_ENABLED: { type: 'boolean', default: false },
     PLT_SCALER_SCHEDULER_ENABLED: { type: 'boolean', default: true },
     PLT_SCALER_SCHEDULER_TICK_MINUTES: { type: 'number', default: 1 },
     PLT_SCALER_TIME_SLOT_MINUTES: { type: 'number', default: 5 },
