@@ -29,12 +29,19 @@ export const PROFILING_STATUS_LABELS = {
 // when the ELU exceeds the threshold, so exactly at it is still idle).
 // Entries without either signal (older watt-extra versions) default to the
 // idle interpretation.
+// The runtime pauses for overload only a profiler which was running, and
+// keeps its final profile for the whole pause: without a profile the
+// profiler was paused at start (below the threshold), whatever the last ELU
+// sample says. This covers the startup ELU of a pod which just started.
 function isOverloadPaused (state) {
   if (!state.isPaused) {
     return false
   }
   if (state.pauseReason != null) {
     return state.pauseReason === 'overload'
+  }
+  if (!state.hasProfile) {
+    return false
   }
   if (typeof state.lastELU === 'number' && typeof state.eluThreshold === 'number') {
     return state.lastELU > state.eluThreshold
