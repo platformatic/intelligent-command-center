@@ -11,6 +11,8 @@ test('resourceName uses an explicit version, else a k8s-safe segment from the im
   assert.strictEqual(resourceName('leads-demo', null, 'reg/leads-demo:1783570901756'), 'leads-demo-1783570901756')
   // a derived plt_ id is not a valid k8s name -> falls back to the image tag
   assert.strictEqual(resourceName('leads-demo', 'plt_e0gpABC', 'reg/leads-demo:abc123'), 'leads-demo-abc123')
+  // same for an explicit Vercel-shaped dpl_ id (underscore, mixed case)
+  assert.strictEqual(resourceName('leads-demo', 'dpl_Qa6XkZtMzvnnPGgzb2VfeebaE8JA', 'reg/leads-demo:abc123'), 'leads-demo-abc123')
 })
 
 test('buildDeployment stamps skew labels, ports, probes and env', () => {

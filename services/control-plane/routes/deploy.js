@@ -17,20 +17,19 @@ module.exports = async function (app) {
     type: 'object',
     properties: {
       image: { type: 'string', minLength: 1 },
-      // An explicit version has to satisfy two separate constraints, and the
-      // stricter one wins here.
+      // An explicit version is a Kubernetes label value (plt.dev/version on the
+      // workload) and a routing key compared against the `?dpl` baked into the
+      // assets (lib/version.js#isRoutableVersionLabel), so it is validated as a
+      // label value: alphanumerics, `.`, `_`, `-`, starting and ending with an
+      // alphanumeric, at most 63 chars. That admits Vercel-shaped deployment ids
+      // (`dpl_` + base64url) and mixed case.
       //
-      // As a routing key it must be URL-safe, since it is compared against the
-      // `?dpl` in the built assets (lib/version.js#isRoutableVersionLabel).
-      //
-      // But it also becomes part of the Kubernetes resource name -- see
-      // lib/deployment-builder.js#resourceName, which produces `<app>-<version>`
-      // for the Deployment and Service. Resource names are lowercase RFC 1123,
-      // which is stricter than a label value: no uppercase, no underscore. A
-      // version like `adviseV1` passes the URL-safety rule and then fails at
-      // apply time with "must be a lowercase RFC 1123 subdomain", so reject it
-      // here where the caller still gets a usable error.
-      version: { type: 'string', minLength: 1, maxLength: 63, pattern: '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$' },
+      // It is deliberately NOT restricted to an RFC 1123 resource name: the
+      // Deployment/Service are only named `<app>-<version>` when the version
+      // happens to be a valid name, and otherwise `<app>-<image-tag>` -- see
+      // lib/deployment-builder.js#resourceVersion, the same fallback a derived
+      // `plt_` id takes. The version stays on the label and in routing either way.
+      version: { type: 'string', minLength: 1, maxLength: 63, pattern: '^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$' },
       namespace: { type: 'string' },
       hostname: { type: ['string', 'null'] },
       pathPrefix: { type: ['string', 'null'] },

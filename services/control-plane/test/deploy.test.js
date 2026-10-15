@@ -5,7 +5,7 @@ const { test } = require('node:test')
 const fastify = require('fastify')
 const fp = require('fastify-plugin')
 const deployRoute = require('../routes/deploy')
-const { buildDeployment } = require('../lib/deployment-builder')
+const { buildDeployment, resourceName } = require('../lib/deployment-builder')
 const { deriveVersion } = require('../lib/version')
 const authPlugin = require('../plugins/auth')
 
@@ -75,6 +75,37 @@ test('deploy creates the workload (Deployment + Service)', async (t) => {
   assert.strictEqual(body.controllerName, 'leads-demo-v3')
   assert.strictEqual(calls.applyWorkload.length, 1)
   assert.strictEqual(calls.planWorkload.length, 0)
+})
+
+test('deploy accepts a Vercel-shaped dpl_ version and names the workload from the image tag', async (t) => {
+  const { app, calls } = buildApp({
+    applications: apps,
+    latestDeployment: { namespace: 'platformatic' },
+    workloadName: (o) => resourceName(o.appName, o.version, o.image)
+  })
+  await app.ready()
+  t.after(() => app.close())
+
+  const version = 'dpl_Qa6XkZtMzvnnPGgzb2VfeebaE8JA'
+  const res = await deploy(app, { image: 'reg/leads-demo:20261015150527', version })
+  assert.strictEqual(res.statusCode, 200, res.body)
+  // the label/routing key is the id verbatim ...
+  assert.strictEqual(calls.applyWorkload[0].version, version)
+  // ... while the k8s object name falls back to the image tag, as for plt_ ids
+  const deployment = buildDeployment(calls.applyWorkload[0])
+  assert.strictEqual(deployment.metadata.name, 'leads-demo-20261015150527')
+  assert.strictEqual(deployment.metadata.labels['plt.dev/version'], version)
+})
+
+test('deploy rejects versions that are not valid label values', async (t) => {
+  const { app } = buildApp({ applications: apps, latestDeployment: { namespace: 'platformatic' } })
+  await app.ready()
+  t.after(() => app.close())
+
+  for (const version of ['v3/beta', '_v3', 'v3-', 'v3+1', 'a'.repeat(64)]) {
+    const res = await deploy(app, { image: 'reg/leads-demo:abc', version })
+    assert.strictEqual(res.statusCode, 400, `${version} should be rejected`)
+  }
 })
 
 test('workflow deploy uses the canonical application identity', async (t) => {

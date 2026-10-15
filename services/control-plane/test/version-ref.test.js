@@ -62,27 +62,31 @@ test('routable version labels: values that would not survive encodeURIComponent 
 
 // ── Deploy API version pattern ──
 //
-// The deploy route's schema pattern is stricter than isRoutableVersionLabel:
-// an explicit version also becomes part of the Kubernetes resource name
-// (`<app>-<version>`), which is lowercase RFC 1123. Kept in sync by hand, so
-// this test states the intent.
-const DEPLOY_VERSION_PATTERN = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/
+// The deploy route validates an explicit version as a Kubernetes label value
+// (it lands on plt.dev/version and is the `?dpl` routing key); it is NOT
+// restricted to an RFC 1123 resource name, since deployment-builder.js names
+// the workload from the image tag whenever the version is not a valid name.
+// Kept in sync by hand with routes/deploy.js, so this test states the intent.
+const DEPLOY_VERSION_PATTERN = /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$/
 
-test('deploy version pattern accepts values usable as a k8s resource name', async () => {
+test('deploy version pattern accepts any valid label value', async () => {
   assert.ok(DEPLOY_VERSION_PATTERN.test('a1b2c3d4e5f6'))
   assert.ok(DEPLOY_VERSION_PATTERN.test('1.2.3'))
   assert.ok(DEPLOY_VERSION_PATTERN.test('v2.0.0-rc.1'))
   assert.ok(DEPLOY_VERSION_PATTERN.test('published115'))
+  // mixed case and underscores are fine on a label; the workload is then
+  // named from the image tag instead of the version
+  assert.ok(DEPLOY_VERSION_PATTERN.test('adviseV1'))
+  assert.ok(DEPLOY_VERSION_PATTERN.test('plt_5vQ2mKx8'))
+  // Vercel-shaped deployment id: dpl_ + base64url
+  assert.ok(DEPLOY_VERSION_PATTERN.test('dpl_Qa6XkZtMzvnnPGgzb2VfeebaE8JA'))
 })
 
-test('deploy version pattern rejects values that break resource naming', async () => {
-  // Uppercase passes the URL-safety rule but fails `kubectl apply` with
-  // "must be a lowercase RFC 1123 subdomain". Caught at the API instead.
-  assert.strictEqual(DEPLOY_VERSION_PATTERN.test('adviseV1'), false)
-  // Underscore is legal in a label value but not in a resource name, which is
-  // why the derived plt_ ids are never used for naming.
-  assert.strictEqual(DEPLOY_VERSION_PATTERN.test('plt_5vQ2mKx8'), false)
+test('deploy version pattern rejects values that are not label values', async () => {
   assert.strictEqual(DEPLOY_VERSION_PATTERN.test('-leading'), false)
+  assert.strictEqual(DEPLOY_VERSION_PATTERN.test('_leading'), false)
   assert.strictEqual(DEPLOY_VERSION_PATTERN.test('trailing-'), false)
   assert.strictEqual(DEPLOY_VERSION_PATTERN.test('feature/branch'), false)
+  assert.strictEqual(DEPLOY_VERSION_PATTERN.test('1.0+build'), false)
+  assert.strictEqual(DEPLOY_VERSION_PATTERN.test(''), false)
 })
