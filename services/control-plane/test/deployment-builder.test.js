@@ -15,6 +15,53 @@ test('resourceName uses an explicit version, else a k8s-safe segment from the im
   assert.strictEqual(resourceName('leads-demo', 'dpl_Qa6XkZtMzvnnPGgzb2VfeebaE8JA', 'reg/leads-demo:abc123'), 'leads-demo-abc123')
 })
 
+test('resourceName stays within the 63-character label and Service name limit', () => {
+  const app = 'eve-watt-weather-assistant'
+  const sha = '77051ea97bc639b54a624e110ff16aa5860d9c75'
+  const name = resourceName(app, 'dpl_660MWqumbnNvgHxHCAKGrqe9-oYN', `ghcr.io/platformatic/${app}:${sha}`)
+  assert.strictEqual(name.length, 63)
+  assert.match(name, /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/)
+  assert.ok(name.startsWith(`${app}-77051ea97bc6`))
+  // stable across calls, so later lookups by name find the same workload
+  assert.strictEqual(resourceName(app, null, `reg/${app}:${sha}`), name)
+
+  // two builds whose tags only differ past the cut still get different names
+  const other = resourceName(app, null, `reg/${app}:${sha.slice(0, 39)}0`)
+  assert.notStrictEqual(other, name)
+  assert.strictEqual(other.length, 63)
+
+  // names that fit are unchanged
+  assert.strictEqual(resourceName('workflow-demo', null, `reg/workflow-demo:${sha}`), `workflow-demo-${sha}`)
+})
+
+test('a cut name never ends the prefix on a dash', () => {
+  // the 54-character prefix ends right after the '-' in the tag
+  const name = resourceName('a'.repeat(50), null, `reg/x:ab-${'c'.repeat(20)}`)
+  assert.ok(name.length <= 63)
+  assert.ok(name.startsWith(`${'a'.repeat(50)}-ab-`))
+  assert.doesNotMatch(name, /--/)
+  assert.match(name, /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/)
+})
+
+test('buildDeployment and buildService use the capped name for every reference', () => {
+  const opts = {
+    appName: 'eve-watt-weather-assistant',
+    image: 'reg/eve-watt-weather-assistant:77051ea97bc639b54a624e110ff16aa5860d9c75',
+    version: 'dpl_660MWqumbnNvgHxHCAKGrqe9-oYN',
+    isWorkflow: true,
+    pullSecret: { registry: 'reg', username: 'u', password: 'p' }
+  }
+  const dep = buildDeployment(opts)
+  const svc = buildService(opts)
+  const name = dep.metadata.name
+  assert.ok(name.length <= 63)
+  assert.strictEqual(dep.spec.selector.matchLabels['app.kubernetes.io/instance'], name)
+  assert.strictEqual(dep.spec.template.metadata.labels['app.kubernetes.io/instance'], name)
+  assert.strictEqual(svc.metadata.name, name)
+  assert.strictEqual(svc.spec.selector['app.kubernetes.io/instance'], name)
+  assert.strictEqual(dep.spec.template.spec.imagePullSecrets[0].name, buildPullSecret(opts).metadata.name)
+})
+
 test('buildDeployment stamps skew labels, ports, probes and env', () => {
   const dep = buildDeployment({
     appName: 'leads-demo',

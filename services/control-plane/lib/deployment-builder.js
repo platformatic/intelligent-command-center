@@ -5,6 +5,7 @@
 // — the `kubectl apply`, the `docker build`, the run-dir writes, and the
 // HTTPRoute (ICC owns routing separately). ICC hands these objects to machinist.
 
+const { createHash } = require('node:crypto')
 const { deriveVersion } = require('./version')
 
 // Template defaults for the advise-mode plan: ICC has no running pod to read the
@@ -40,10 +41,22 @@ function resourceVersion (version, image) {
   return tag.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'latest'
 }
 
+// The name is also the app.kubernetes.io/instance label value and the Service
+// name, both capped at 63 characters by Kubernetes.
+const MAX_RESOURCE_NAME_LENGTH = 63
+const NAME_HASH_LENGTH = 8
+
 // Resources are named `{appName}-{segment}`; the pod selector matches the same
-// value on app.kubernetes.io/instance.
+// value on app.kubernetes.io/instance. A name over the cap (a full git SHA tag
+// behind an app name longer than 22 characters is enough) is cut and suffixed
+// with a hash of the full name, so versions that only differ past the cut still
+// get distinct workloads.
 function resourceName (appName, version, image) {
-  return `${appName}-${resourceVersion(version, image)}`
+  const name = `${appName}-${resourceVersion(version, image)}`
+  if (name.length <= MAX_RESOURCE_NAME_LENGTH) return name
+  const hash = createHash('sha256').update(name).digest('hex').slice(0, NAME_HASH_LENGTH)
+  const prefix = name.slice(0, MAX_RESOURCE_NAME_LENGTH - NAME_HASH_LENGTH - 1).replace(/[-.]+$/, '')
+  return `${prefix}-${hash}`
 }
 
 function buildLabels ({ appName, instance, version, isWorkflow, minReplicas, maxReplicas }) {
