@@ -22,7 +22,9 @@ module.exports = fp(async function (app) {
   // other providers consume the neutral workload spec below.
   function buildWorkload (opts) {
     const workload = {
-      deployment: buildDeployment(opts),
+      // workflowUrl injects PLT_WORLD_SERVICE_URL into workflow apps, as the
+      // neutral spec does for the other providers.
+      deployment: buildDeployment({ ...opts, workflowUrl: app.env.PLT_WORKFLOW_URL }),
       service: buildService(opts)
     }
     const pullSecret = buildPullSecret(opts)

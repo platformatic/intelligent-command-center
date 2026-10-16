@@ -6,9 +6,9 @@ const fastify = require('fastify')
 const fp = require('fastify-plugin')
 const workloadPlugin = require('../plugins/workload')
 
-function buildApp (calls, provider) {
+function buildApp (calls, provider, env = {}) {
   const app = fastify({ logger: false })
-  app.register(fp(async (app) => { app.decorate('env', {}) }, { name: 'env' }))
+  app.register(fp(async (app) => { app.decorate('env', env) }, { name: 'env' }))
   app.register(fp(async (app) => {
     app.decorate('machinist', {
       provider,
@@ -92,6 +92,44 @@ test('an explicit k8s provider still applies rendered manifests', async (t) => {
   await app.applyWorkload({ ...baseOpts }, ctx)
   assert.strictEqual(calls.applyDeployment.length, 1)
   assert.strictEqual(calls.applyWorkload.length, 0)
+})
+
+test('a workflow app on kubernetes gets the World service URL', async (t) => {
+  const calls = newCalls()
+  const workflowUrl = 'http://workflow.platformatic.svc.cluster.local:3042'
+  const app = buildApp(calls, 'k8s', { PLT_WORKFLOW_URL: workflowUrl })
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.applyWorkload({ ...baseOpts, isWorkflow: true }, ctx)
+  const env = calls.applyDeployment[0].dep.spec.template.spec.containers[0].env
+  assert.deepStrictEqual(env.find(e => e.name === 'PLT_WORLD_SERVICE_URL'), { name: 'PLT_WORLD_SERVICE_URL', value: workflowUrl })
+
+  const [step] = app.planWorkload({ ...baseOpts, isWorkflow: true }).filter(s => s.manifest?.kind === 'Deployment')
+  const planned = step.manifest.spec.template.spec.containers[0].env
+  assert.ok(planned.some(e => e.name === 'PLT_WORLD_SERVICE_URL' && e.value === workflowUrl))
+})
+
+test('an explicit PLT_WORLD_SERVICE_URL wins on kubernetes', async (t) => {
+  const calls = newCalls()
+  const app = buildApp(calls, 'k8s', { PLT_WORKFLOW_URL: 'http://workflow:3042' })
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.applyWorkload({ ...baseOpts, isWorkflow: true, envVars: { PLT_WORLD_SERVICE_URL: 'http://custom:1234' } }, ctx)
+  const world = calls.applyDeployment[0].dep.spec.template.spec.containers[0].env.filter(e => e.name === 'PLT_WORLD_SERVICE_URL')
+  assert.deepStrictEqual(world, [{ name: 'PLT_WORLD_SERVICE_URL', value: 'http://custom:1234' }])
+})
+
+test('a non-workflow app on kubernetes gets no World service URL', async (t) => {
+  const calls = newCalls()
+  const app = buildApp(calls, 'k8s', { PLT_WORKFLOW_URL: 'http://workflow:3042' })
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.applyWorkload({ ...baseOpts }, ctx)
+  const env = calls.applyDeployment[0].dep.spec.template.spec.containers[0].env
+  assert.ok(!env.some(e => e.name === 'PLT_WORLD_SERVICE_URL'))
 })
 
 test('a non-k8s provider gets the neutral spec on a single call', async (t) => {
