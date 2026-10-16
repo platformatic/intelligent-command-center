@@ -6,6 +6,7 @@ import { BorderedBox, Icons, PlatformaticIcon } from '@platformatic/ui-component
 import styles from './WattCard.module.css'
 import { useNavigate } from 'react-router-dom'
 import { getFormattedDate } from '~/utilities/dates'
+import { canOpenWatt, hasValidState as hasValidWattState } from './wattCardState.js'
 
 export default function WattCard ({
   id,
@@ -25,7 +26,7 @@ export default function WattCard ({
   }
 
   function handleWattClick () {
-    if (hasValidState()) {
+    if (canOpenWatt({ isDeployed, state })) {
       navigate(`/watts/${id}`)
     } else {
       window.alert(`Application ${name} is loading...`)
@@ -33,7 +34,7 @@ export default function WattCard ({
   }
 
   function hasValidState () {
-    return state?.services?.length > 0
+    return hasValidWattState(state)
   }
 
   return (
