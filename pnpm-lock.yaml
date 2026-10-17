@@ -487,7 +487,7 @@ importers:
     devDependencies:
       '@fastify/secure-session':
         specifier: ^8.2.0
-        version: 8.4.0(bare-events@2.9.1)(bare-url@2.4.5)
+        version: 8.4.1(bare-events@2.9.1)(bare-url@2.4.5)
       borp:
         specifier: ^1.0.0
         version: 1.0.0
@@ -765,7 +765,7 @@ importers:
         version: 4.2.1
       '@fastify/secure-session':
         specifier: ^8.1.0
-        version: 8.4.0(bare-events@2.9.1)(bare-url@2.4.5)
+        version: 8.4.1(bare-events@2.9.1)(bare-url@2.4.5)
       '@platformatic/db':
         specifier: ^3.72.0
         version: 3.72.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
@@ -1325,8 +1325,8 @@ packages:
   '@fastify/reply-from@12.6.4':
     resolution: {integrity: sha512-WpHqGNRKzEraRQwBFK64g2HijN0ZuDuiiwWg06r5LY0lv1iu0qYg1BfVM0iYcCMiovrM8kKXsKm5GDH9JH9aPA==}
 
-  '@fastify/secure-session@8.4.0':
-    resolution: {integrity: sha512-S1fv1OF0lprcFB/c17k/T2BXElv2r5rlwPfWtPr4Tb7Evp4Z9Azegi0AnMrWnNNgUZsqJ1FWkFtU1r9ySuRFAg==}
+  '@fastify/secure-session@8.4.1':
+    resolution: {integrity: sha512-V9khuSlcbpupL3ZVKvAsnPtxFWDj41946W17vmRYvL4Ov57lh7ZVyYYioB4SYNf7xdV8qa+ZRQ86Ni9sBE2oQQ==}
     hasBin: true
 
   '@fastify/send@4.1.0':
@@ -7316,7 +7316,7 @@ snapshots:
       toad-cache: 3.7.4
       undici: 7.29.0
 
-  '@fastify/secure-session@8.4.0(bare-events@2.9.1)(bare-url@2.4.5)':
+  '@fastify/secure-session@8.4.1(bare-events@2.9.1)(bare-url@2.4.5)':
     dependencies:
       '@fastify/cookie': 11.1.3
       fastify-plugin: 6.0.0
