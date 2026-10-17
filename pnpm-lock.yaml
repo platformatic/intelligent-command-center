@@ -441,7 +441,7 @@ importers:
         version: 4.2.0
       '@fastify/jwt':
         specifier: ^10.0.0
-        version: 10.2.2
+        version: 10.2.4
       '@fastify/oauth2':
         specifier: ^8.1.0
         version: 8.3.0(supports-color@7.2.0)
@@ -1304,8 +1304,8 @@ packages:
   '@fastify/http-proxy@11.6.4':
     resolution: {integrity: sha512-JPsbLX9D5X5yES1A6M2yx1i2PGf8eNyKT48j+6pgLIwxfRYpj1MEzR1CwASRvqdZOWhcPmdsZiIKehSgioW6ww==}
 
-  '@fastify/jwt@10.2.2':
-    resolution: {integrity: sha512-UOYY5db2ttuWk2FcN5L6rawE0OFa4+QRJdsYEiHCBmf1GFLC9/k73f/mmv2dxIhS0b/02/62T0Hs6sk+w18Tyg==}
+  '@fastify/jwt@10.2.4':
+    resolution: {integrity: sha512-xaRULl7ZLLmmclAWc0gaNHCrK32A+uho8wMJkHfxQ+EXIXIBdCLnbe/89uTlNbQoR2w4i/p24DzOuldvM52ETA==}
 
   '@fastify/jwt@9.1.0':
     resolution: {integrity: sha512-CiGHCnS5cPMdb004c70sUWhQTfzrJHAeTywt7nVw6dAiI0z1o4WRvU94xfijhkaId4bIxTCOjFgn4sU+Gvk43w==}
@@ -3974,10 +3974,6 @@ packages:
 
   fast-jwt@6.2.4:
     resolution: {integrity: sha512-IoQa53wI6TbARU2yelb0L44ggFQnP2qVcwswCSYHbCAWuwpr70icDb3QjG0v01I8Tt01rVGDkN/rRvpk0lKFTA==}
-    engines: {node: '>=20'}
-
-  fast-jwt@6.3.2:
-    resolution: {integrity: sha512-JTQImpkXVvj+eq7tJImtsHRt1K6ngloEzIx62Qbf9x4tEM2P2EqGpYJSeUoPf/kMn78rImSHfhf08KShR8PauA==}
     engines: {node: '>=20'}
 
   fast-levenshtein@2.0.6:
@@ -7270,11 +7266,11 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@fastify/jwt@10.2.2':
+  '@fastify/jwt@10.2.4':
     dependencies:
       '@fastify/error': 4.2.0
       '@lukeed/ms': 2.0.2
-      fast-jwt: 6.3.2
+      fast-jwt: 6.2.4
       fastify-plugin: 6.0.0
       steed: 1.1.3
 
@@ -8075,7 +8071,7 @@ snapshots:
   '@platformatic/db-authorization@3.72.0':
     dependencies:
       '@fastify/error': 4.2.0
-      '@fastify/jwt': 10.2.2
+      '@fastify/jwt': 10.2.4
       fastify-plugin: 6.0.0
       fastify-user: 1.4.0
       leven: 3.1.0
@@ -10732,14 +10728,6 @@ snapshots:
       mnemonist: 0.40.4
 
   fast-jwt@6.2.4:
-    dependencies:
-      '@lukeed/ms': 2.0.2
-      asn1.js: 5.4.1
-      ecdsa-sig-formatter: 1.0.11
-      mnemonist: 0.40.4
-      safe-regex2: 5.1.1
-
-  fast-jwt@6.3.2:
     dependencies:
       '@lukeed/ms': 2.0.2
       asn1.js: 5.4.1
