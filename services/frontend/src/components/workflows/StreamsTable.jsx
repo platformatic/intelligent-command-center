@@ -1,46 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react'
-import { parse as devalueParse } from 'devalue'
 import callApi from '~/api/common'
 import styles from './StreamsTable.module.css'
-
-function decodeStreamChunks (buffer) {
-  // Each stream chunk is serialized as:
-  // [4-byte big-endian length][devl][devalue payload]
-  // The length includes the "devl" header (4 bytes) + payload.
-  const chunks = []
-  const view = new DataView(buffer)
-  let pos = 0
-
-  while (pos + 4 <= buffer.byteLength) {
-    const len = view.getUint32(pos, false) // big-endian
-    pos += 4
-
-    if (pos + len > buffer.byteLength) break
-
-    const chunkBytes = new Uint8Array(buffer, pos, len)
-    const chunkStr = new TextDecoder().decode(chunkBytes)
-
-    if (chunkStr.startsWith('devl')) {
-      const payload = chunkStr.slice(4)
-      try {
-        chunks.push(devalueParse(payload))
-      } catch {
-        chunks.push(payload)
-      }
-    } else {
-      chunks.push(chunkStr)
-    }
-
-    pos += len
-  }
-
-  // If no structured chunks found, return the raw text
-  if (chunks.length === 0) {
-    chunks.push(new TextDecoder().decode(buffer))
-  }
-
-  return chunks
-}
+import { decodeStreamChunks } from './utils'
 
 function formatChunk (chunk, index) {
   if (typeof chunk === 'string') return chunk
