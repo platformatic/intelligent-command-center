@@ -493,7 +493,7 @@ importers:
         version: 1.0.0
       fast-jwt:
         specifier: ^6.0.1
-        version: 6.2.4
+        version: 6.3.5
       fastify:
         specifier: ^5.2.1
         version: 5.9.0
@@ -3982,8 +3982,8 @@ packages:
     resolution: {integrity: sha512-LPE7OCGUl11q3ZgW681cEU2d0d2JZ37hhJAmetCgNyW8waVaJVZXhyFF6U2so1Iim58Yc7pfxJe2P7MNetQH2g==}
     engines: {node: '>=20'}
 
-  fast-jwt@6.2.4:
-    resolution: {integrity: sha512-IoQa53wI6TbARU2yelb0L44ggFQnP2qVcwswCSYHbCAWuwpr70icDb3QjG0v01I8Tt01rVGDkN/rRvpk0lKFTA==}
+  fast-jwt@6.3.5:
+    resolution: {integrity: sha512-H05ACsqy2i91TwJeLLHcTgQu6cmcmwdyvfIavjtv3ig+sQZRPsSiksXR3QFPvdk0aXmJdKIePE0OsvO4ndt4zw==}
     engines: {node: '>=20'}
 
   fast-levenshtein@2.0.6:
@@ -7303,7 +7303,7 @@ snapshots:
     dependencies:
       '@fastify/error': 4.2.1
       '@lukeed/ms': 2.0.2
-      fast-jwt: 6.2.4
+      fast-jwt: 6.3.5
       fastify-plugin: 6.0.0
       steed: 1.1.3
 
@@ -10767,7 +10767,7 @@ snapshots:
       ecdsa-sig-formatter: 1.0.11
       mnemonist: 0.40.4
 
-  fast-jwt@6.2.4:
+  fast-jwt@6.3.5:
     dependencies:
       '@lukeed/ms': 2.0.2
       asn1.js: 5.4.1
@@ -13450,7 +13450,7 @@ snapshots:
   undici-oidc-interceptor@0.9.0:
     dependencies:
       async-cache-dedupe: 3.4.0
-      fast-jwt: 6.2.4
+      fast-jwt: 6.3.5
       undici: 7.28.0
 
   undici-thread-interceptor@1.4.0:
