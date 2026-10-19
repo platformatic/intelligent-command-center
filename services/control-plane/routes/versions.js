@@ -176,6 +176,9 @@ module.exports = async function (app) {
         200: {
           type: 'object',
           properties: {
+            // Length of the window each rps value is averaged over; null when
+            // the metric reader is absent.
+            windowMs: { type: ['number', 'null'] },
             rps: {
               type: 'array',
               items: {
@@ -190,7 +193,7 @@ module.exports = async function (app) {
               }
             }
           },
-          required: ['rps'],
+          required: ['windowMs', 'rps'],
           additionalProperties: false
         }
       }
@@ -213,15 +216,14 @@ module.exports = async function (app) {
       const live = versions.filter(v =>
         v.status === 'active' || v.status === 'draining' || v.status === 'staged')
 
+      const display = app.hasDecorator('versionTrafficDisplay') ? app.versionTrafficDisplay : null
       const rps = await Promise.all(live.map(async (v) => ({
         versionLabel: v.versionLabel,
         status: v.status,
-        rps: app.getVersionRPS
-          ? await app.getVersionRPS(v)
-          : null
+        rps: display ? await display.getRPS(v) : null
       })))
 
-      return { rps }
+      return { windowMs: display ? display.windowMs : null, rps }
     }
   })
 

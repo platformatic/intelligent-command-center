@@ -61,6 +61,10 @@ const schema = {
     PLT_SKEW_CHECK_INTERVAL_MS: { type: 'number', default: 60000 },
     PLT_SKEW_CONFIRM_INTERVAL_MS: { type: 'number', default: 5000 },
     PLT_SKEW_TRAFFIC_WINDOW_MS: { type: 'number', default: 1800000 },
+    // Window of the per-version request rate shown in the version manager.
+    // Shorter than the expiry traffic window so the figure follows a rollout
+    // within minutes instead of averaging over the whole expiry window.
+    PLT_SKEW_RPS_DISPLAY_WINDOW_MS: { type: 'number', default: 300000 },
     PLT_SKEW_COOKIE_MAX_AGE: { type: 'number', default: 43200 },
     PLT_SKEW_AUTO_CLEANUP: { type: 'boolean', default: false },
     // How a client carries its version. `query` pins by the ?dpl baked into the

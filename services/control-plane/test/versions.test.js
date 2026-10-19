@@ -78,8 +78,9 @@ function buildApp (opts = {}) {
     }
 
     if (opts.rpsByInstance) {
-      app.decorate('getVersionRPS', async ({ controllerName }) => {
-        return opts.rpsByInstance[controllerName] ?? null
+      app.decorate('versionTrafficDisplay', {
+        windowMs: opts.rpsWindowMs ?? 300000,
+        getRPS: async ({ controllerName }) => opts.rpsByInstance[controllerName] ?? null
       })
     }
 
@@ -255,6 +256,7 @@ test('GET /applications/:id/versions/rps reports active, draining and staged; sk
   // Staged reports its preview traffic.
   assert.strictEqual(byLabel.v3.status, 'staged')
   assert.strictEqual(byLabel.v3.rps, 0.3)
+  assert.strictEqual(result.windowMs, 300000, 'the UI labels the column with the averaging window')
   // Expired has no workload -> never reported, even if the metric reader returns a value.
   assert.strictEqual(byLabel.v0, undefined)
 })
@@ -264,7 +266,7 @@ test('GET /applications/:id/versions/rps returns null rps when the metric reader
   const { app } = buildApp({
     applications: { [APP_ID]: { id: APP_ID, name: 'my-app' } },
     versions
-    // no rpsByInstance -> app.getVersionRPS is not decorated (skew metric off)
+    // no rpsByInstance -> app.versionTrafficDisplay is not decorated (skew metric off)
   })
   await app.ready()
   t.after(() => app.close())
@@ -276,6 +278,7 @@ test('GET /applications/:id/versions/rps returns null rps when the metric reader
   assert.strictEqual(statusCode, 200)
   const result = JSON.parse(body)
   assert.strictEqual(result.rps.length, 2)
+  assert.strictEqual(result.windowMs, null)
   for (const entry of result.rps) {
     assert.strictEqual(entry.rps, null)
   }

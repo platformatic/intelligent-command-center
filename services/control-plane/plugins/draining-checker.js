@@ -29,9 +29,19 @@ module.exports = fp(async function (app) {
     log: app.log
   })
 
-  // Exposed for the version manager's traffic-split view (read-only).
   if (!app.hasDecorator('getVersionRPS')) {
     app.decorate('getVersionRPS', getVersionRPS)
+  }
+
+  // The version manager's traffic column reads over its own, shorter window:
+  // the expiry window is sized to be sure a version is idle, which makes the
+  // displayed average lag a rollout by that whole window.
+  const displayWindowMs = app.env.PLT_SKEW_RPS_DISPLAY_WINDOW_MS
+  if (!app.hasDecorator('versionTrafficDisplay')) {
+    app.decorate('versionTrafficDisplay', {
+      windowMs: displayWindowMs,
+      getRPS: createVersionRPS({ metricsUrl, trafficWindowMs: displayWindowMs, log: app.log })
+    })
   }
 
   // Record the "you should expire this" nudge ONCE per version. In advise mode

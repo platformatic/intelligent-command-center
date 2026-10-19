@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { useRouteLoaderData } from 'react-router-dom'
 import styles from './VersionManager.module.css'
+import { formatTrafficWindow } from './trafficWindow'
 import commonStyles from '~/styles/CommonStyles.module.css'
 import typographyStyles from '~/styles/Typography.module.css'
 import Icons from '@platformatic/ui-components/src/components/icons'
@@ -99,19 +100,21 @@ export default function VersionManager () {
   const [notice, setNotice] = useState(null)
   const [plan, setPlan] = useState(null)
   const [rpsByVersion, setRpsByVersion] = useState({})
+  const [trafficWindowMs, setTrafficWindowMs] = useState(null)
   const [mode, setMode] = useState(null)
   // Cluster-wide: 'cookie' or 'query'. Decides how every version below is pinned.
   const [routingMode, setRoutingMode] = useState(null)
 
   async function loadVersions (targetPage) {
     if (!application?.id) return
-    const [{ versions: list, totalCount: count }, rps] = await Promise.all([
+    const [{ versions: list, totalCount: count }, traffic] = await Promise.all([
       getApplicationVersionsPage(application.id, { page: targetPage, limit: LIMIT }),
       getApplicationVersionsRPS(application.id)
     ])
     setVersions(list)
     setTotalCount(count)
-    setRpsByVersion(rps)
+    setRpsByVersion(traffic.rpsByVersion)
+    setTrafficWindowMs(traffic.windowMs)
   }
 
   function changePage (targetPage) {
@@ -280,7 +283,7 @@ export default function VersionManager () {
                 <tr>
                   <th>Version</th>
                   <th>Status</th>
-                  <th>Traffic</th>
+                  <th>Traffic{trafficWindowMs ? ` (avg ${formatTrafficWindow(trafficWindowMs)})` : ''}</th>
                   <th>Created on (GMT)</th>
                   <th>Expire policy</th>
                   <th>Actions</th>

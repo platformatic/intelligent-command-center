@@ -992,17 +992,18 @@ export const getApplicationVersionsRPS = async (applicationId) => {
     credentials: 'include'
   })
   if (!response.ok) {
-    return {}
+    return { rpsByVersion: {}, windowMs: null }
   }
-  const { rps } = await response.json()
+  const { rps, windowMs } = await response.json()
   // Map versionLabel -> rps for easy per-row lookup; drop null (metric absent).
-  const byVersion = {}
+  const rpsByVersion = {}
   for (const entry of rps ?? []) {
     if (entry.rps !== null && entry.rps !== undefined) {
-      byVersion[entry.versionLabel] = entry.rps
+      rpsByVersion[entry.versionLabel] = entry.rps
     }
   }
-  return byVersion
+  // windowMs: the averaging window of every rps value, for the column label.
+  return { rpsByVersion, windowMs: windowMs ?? null }
 }
 
 const versionLifecycleAction = async (applicationId, versionLabel, action) => {
