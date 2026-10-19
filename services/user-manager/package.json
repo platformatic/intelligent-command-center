@@ -1,6 +1,6 @@
 {
   "name": "user-manager",
-  "version": "3.21.4",
+  "version": "3.21.5",
   "scripts": {
     "start": "platformatic start",
     "test": "borp --concurrency 1"
