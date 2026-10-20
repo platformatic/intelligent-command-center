@@ -219,7 +219,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@10.13.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
 
   services/control-plane:
     dependencies:
@@ -259,7 +259,7 @@ importers:
         version: 5.12.7
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@10.13.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
 
   services/cron:
     dependencies:
@@ -305,7 +305,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@10.13.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
 
   services/frontend:
     dependencies:
@@ -408,7 +408,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@10.13.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
       tailwindcss:
         specifier: ^3.4.15
         version: 3.4.19(yaml@2.9.1)
@@ -450,7 +450,7 @@ importers:
         version: 10.2.5
       '@fastify/oauth2':
         specifier: ^8.1.0
-        version: 8.3.1(supports-color@7.2.0)
+        version: 8.3.2(supports-color@7.2.0)
       '@fastify/websocket':
         specifier: ^11.0.2
         version: 11.3.4
@@ -514,7 +514,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@10.13.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
 
   services/metrics:
     dependencies:
@@ -554,7 +554,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@10.13.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
       undici-oidc-interceptor:
         specifier: ^0.9.0
         version: 0.9.0
@@ -612,7 +612,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@10.13.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
 
   services/risk-service:
     dependencies:
@@ -661,7 +661,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@10.13.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
       undici:
         specifier: ^7.1.0
         version: 7.30.1
@@ -728,7 +728,7 @@ importers:
         version: 9.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@10.13.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
 
   services/traffic-inspector:
     dependencies:
@@ -756,7 +756,7 @@ importers:
         version: 1.0.0
       standard:
         specifier: ^17.1.2
-        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@8.57.1(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@10.13.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
 
   services/user-manager:
     dependencies:
@@ -1322,8 +1322,8 @@ packages:
   '@fastify/merge-json-schemas@0.2.2':
     resolution: {integrity: sha512-d/gx9sRbUCVgGRGzma46wLcwiY8noTqO2Nmjg/vbTARxHRE5bdh5PIL8s97Lt1X7ScRWRW52eVYxwIoPwIdVUA==}
 
-  '@fastify/oauth2@8.3.1':
-    resolution: {integrity: sha512-M2lu/5o5xvqwn2SRlbvMyyMYvGM6xmTzapwSO+BkhXvQSudKmf8AKwFDP8z/TK2iL7jcbLn3Q1NYRsnUGVhOBA==}
+  '@fastify/oauth2@8.3.2':
+    resolution: {integrity: sha512-GJOd8HMJJ6/aa78PL+7MdRMIU6cAzQC0W97/lM9qDaYRXtt7xwNGgYbDV1SS4j7lLv6Gx/q09t24dp+RV9KO9w==}
 
   '@fastify/proxy-addr@5.1.2':
     resolution: {integrity: sha512-uqB4QsgVoro0XDC+DIftIMGXHdBPn+lK6Ek3xXAIxPMCJfqxnbtyEoMCm2KPUVOuIosd7Cyw9HawEqMFM/UA+g==}
@@ -7106,7 +7106,7 @@ snapshots:
     dependencies:
       dequal: 2.0.3
 
-  '@fastify/oauth2@8.3.1(supports-color@7.2.0)':
+  '@fastify/oauth2@8.3.2(supports-color@7.2.0)':
     dependencies:
       '@fastify/cookie': 11.1.3
       fastify-plugin: 6.0.1
