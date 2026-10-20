@@ -2,6 +2,9 @@
   background-color: #090e17;
   @apply text-white flex flex-col justify-end;
 }
+.back {
+  @apply mb-2;
+}
 .title {
   @apply mb-2;
 }

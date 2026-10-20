@@ -25,6 +25,8 @@ const Caching = React.forwardRef(({ _ }, ref) => {
   const [compareWithAll, setCompareWithAll] = useState(false)
   const [showChart, setShowChart] = useState(true)
   const [showInvalidCacheWarning, setShowInvalidCacheWarning] = useState(false)
+  // The cache dependencies are drawn from the telemetry the applications send with this feature
+  const telemetryEnabled = useICCStore((state) => state.config['cache-recommendations'])
   const canWriteSelected = useICCStore((state) => state.canWriteApp(selectedApplication?.id))
   // Bumped when the grants change: reload the visible Watts.
   const accessVersion = useICCStore((state) => state.accessVersion)
@@ -203,6 +205,7 @@ const Caching = React.forwardRef(({ _ }, ref) => {
                   onClose={() => setShowCachedEntryPanel(false)}
                   onInvalidate={handleInvalidate}
                   canInvalidate={canWriteSelected}
+                  telemetryEnabled={telemetryEnabled}
                 />
               </div>
             )}

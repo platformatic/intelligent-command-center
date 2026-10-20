@@ -10,7 +10,12 @@ module.exports = fp(async function (app) {
   const isCacheEnabled = app.env.PLT_FEATURE_CACHE
   const connectionString = app.env.PLT_APPLICATIONS_VALKEY_CONNECTION_STRING
 
-  if (!isCacheEnabled || !connectionString) return
+  if (!isCacheEnabled) return
+
+  // The cache routes need the cache connection
+  if (!connectionString) {
+    throw new errors.MissingValkeyConnectionString()
+  }
 
   const valkeyUrl = new URL(connectionString)
 
@@ -88,6 +93,13 @@ module.exports = fp(async function (app) {
 
   nextCacheManager.on('error', (error) => {
     app.log.error('Error in the NextCacheManager', error)
+  })
+
+  // The listings missed the changes made while disconnected: they are rebuilt on the next request.
+  // The HTTP cache uses the same Valkey, so it is disconnected at the same time.
+  nextCacheManager.on('reconnect', () => {
+    app.log.warn('Reconnected to the cache notifications, rebuilding the cache listings')
+    oramaDBs.clear()
   })
 
   await nextCacheManager.subscribe()
@@ -172,7 +184,7 @@ module.exports = fp(async function (app) {
       throw errors.InvalidCacheKind(kind)
     }
 
-    if (!value) {
+    if (value === null || value === undefined) {
       throw errors.CacheEntryNotFound(entryId)
     }
 
@@ -231,7 +243,11 @@ module.exports = fp(async function (app) {
 
   async function getOramaCache (keyPrefix) {
     let appOramaDBs = oramaDBs.get(keyPrefix)?.deref()
-    if (appOramaDBs !== undefined) return appOramaDBs
+    if (appOramaDBs !== undefined) {
+      // Another request may still be scanning the entries
+      await appOramaDBs.ready
+      return appOramaDBs
+    }
 
     const clientOramaDB = orama.create({
       schema: {
@@ -260,15 +276,31 @@ module.exports = fp(async function (app) {
       }
     })
 
-    appOramaDBs = { client: clientOramaDB, server: serverOramaDB }
+    appOramaDBs = { client: clientOramaDB, server: serverOramaDB, ready: null }
 
     // This timeout is to prevent the WeakRef from being garbage collected
     // eslint-disable-next-line no-unused-vars
     let gcableAppOramaDBs = appOramaDBs
     setTimeout(() => { gcableAppOramaDBs = null }, 30000).unref()
 
+    // Registered before the scan, so that the entries changed meanwhile update it too
     oramaDBs.set(keyPrefix, new WeakRef(appOramaDBs))
+    appOramaDBs.ready = scanEntries(keyPrefix, clientOramaDB, serverOramaDB)
 
+    try {
+      await appOramaDBs.ready
+    } catch (err) {
+      // The next request scans the entries again
+      if (oramaDBs.get(keyPrefix)?.deref() === appOramaDBs) {
+        oramaDBs.delete(keyPrefix)
+      }
+      throw err
+    }
+
+    return appOramaDBs
+  }
+
+  async function scanEntries (keyPrefix, clientOramaDB, serverOramaDB) {
     await httpCacheManager.streamEntries(cacheEntry => {
       orama.update(clientOramaDB, cacheEntry.id, {
         kind: 'HTTP_CACHE',
@@ -326,14 +358,16 @@ module.exports = fp(async function (app) {
         })
       }
     }, keyPrefix)
-
-    return { client: clientOramaDB, server: serverOramaDB }
   }
 
   function stringifyOramaHeaders (headers) {
     const serializedHeaders = []
-    for (const [key, value] of Object.entries(headers)) {
-      serializedHeaders.push(`${key}:${value}`)
+    // Next.js pages can have no headers
+    for (const [key, value] of Object.entries(headers ?? {})) {
+      // A header with multiple values, like set-cookie, is stored once per value
+      for (const item of Array.isArray(value) ? value : [value]) {
+        serializedHeaders.push(`${key}:${item}`)
+      }
     }
     return serializedHeaders
   }
@@ -341,8 +375,17 @@ module.exports = fp(async function (app) {
   function parseOramaHeaders (headers) {
     const parsedHeaders = {}
     for (const header of headers) {
-      const [key, value] = header.split(':')
-      parsedHeaders[key] = value
+      const separator = header.indexOf(':')
+      const key = header.slice(0, separator)
+      const value = header.slice(separator + 1)
+
+      if (!Object.hasOwn(parsedHeaders, key)) {
+        parsedHeaders[key] = value
+      } else if (Array.isArray(parsedHeaders[key])) {
+        parsedHeaders[key].push(value)
+      } else {
+        parsedHeaders[key] = [parsedHeaders[key], value]
+      }
     }
     return parsedHeaders
   }

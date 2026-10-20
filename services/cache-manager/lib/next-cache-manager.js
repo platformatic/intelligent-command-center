@@ -16,7 +16,10 @@ class NextCacheManager extends EventEmitter {
   #subscribed
   #redisSubscribe
 
-  #cacheHandler
+  // The latest read of each key being read. A read superseded by a newer one, or by a deletion,
+  // is discarded, otherwise it could add back an entry deleted meanwhile.
+  #lastReadId = 0
+  #pendingReads = new Map()
 
   #closed
 
@@ -55,10 +58,10 @@ class NextCacheManager extends EventEmitter {
 
       for (let i = 0; i < keys.length; i++) {
         const nextCacheKey = keys[i]
-        const promise = this.#redis.get(nextCacheKey)
-          .then((entry) => {
+        const promise = this.#readLatestEntry(nextCacheKey)
+          .then(([entry, ttl]) => {
             if (!entry) return
-            const cacheEntry = this.#convertToCacheEntry(nextCacheKey, entry)
+            const cacheEntry = this.#convertToCacheEntry(nextCacheKey, entry, ttl)
             if (cacheEntry) callback(cacheEntry)
           })
 
@@ -84,17 +87,23 @@ class NextCacheManager extends EventEmitter {
 
       await this.#redisSubscribe.subscribe(
         '__keyevent@0__:set',
+        '__keyevent@0__:expire',
         '__keyevent@0__:del',
         '__keyevent@0__:expired'
       )
     } catch (err) {
-      this.subscribed = false
+      this.#subscribed = false
       if (this.#redisSubscribe) {
         await this.#redisSubscribe.quit()
       }
 
       throw err
     }
+
+    // The notifications sent while disconnected are lost, so what was read before may be outdated
+    this.#redisSubscribe.on('ready', () => {
+      this.emit('reconnect')
+    })
 
     this.#redisSubscribe.on('message', async (channel, key) => {
       try {
@@ -104,12 +113,12 @@ class NextCacheManager extends EventEmitter {
         const keyPrefix = key.split(':cache:next:', 2)[0]
         const id = this.#generateEntryId(key)
 
-        // A new cache entry was added
-        if (channel === '__keyevent@0__:set') {
-          const entry = await this.#redis.get(key)
+        // A new cache entry was added, or its deletion time changed
+        if (channel === '__keyevent@0__:set' || channel === '__keyevent@0__:expire') {
+          const [entry, ttl] = await this.#readLatestEntry(key)
           if (!entry) return
 
-          const cacheEntry = this.#convertToCacheEntry(key, entry)
+          const cacheEntry = this.#convertToCacheEntry(key, entry, ttl)
           if (!cacheEntry) return
           this.emit('add-entry', { ...cacheEntry, keyPrefix })
           return
@@ -120,6 +129,7 @@ class NextCacheManager extends EventEmitter {
           channel === '__keyevent@0__:del' ||
           channel === '__keyevent@0__:expired'
         ) {
+          this.#pendingReads.delete(key)
           this.emit('delete-entry', { id, keyPrefix })
         }
       } catch (err) {
@@ -136,43 +146,28 @@ class NextCacheManager extends EventEmitter {
       throw errors.CacheEntryNotFound(id)
     }
 
+    value = this.#deserializeNextCacheValue(value)
+
+    // Each kind holds its body in a different field, so the requested kind must be the stored one
+    if (kind !== this.#getStoredKind(key, value)) {
+      throw errors.InvalidCacheKind(kind)
+    }
+
     if (kind === 'NEXT_CACHE_FETCH') {
-      value = this.#deserializeNextCacheValue(value)
       return this.#parseNextCacheResponse(value.value.data.body)
     }
 
     if (kind === 'NEXT_CACHE_PAGE') {
-      value = this.#deserializeNextCacheValue(value)
       return value.value.html
     }
 
-    if (kind === 'NEXT_CACHE_COMPONENT') {
-      value = this.#deserializeNextCacheValue(value)
-      return Buffer.from(value.value).toString()
-    }
-
-    throw errors.InvalidCacheKind(kind)
+    return Buffer.from(value.value).toString()
   }
 
   async deleteIds (ids, keyPrefix) {
     const promises = []
-    const isrKeys = []
-
     for (const id of ids) {
-      const key = this.#deserializeNextCacheKey(id, keyPrefix)
-
-      if (key.includes(':components:values:')) {
-        promises.push(this.#deleteComponent(key))
-      } else {
-        isrKeys.push(key)
-      }
-    }
-
-    if (isrKeys.length > 0) {
-      const cacheHandler = await this.#getCacheHandler()
-      for (const key of isrKeys) {
-        promises.push(cacheHandler.remove(key, true))
-      }
+      promises.push(this.#deleteEntry(this.#deserializeNextCacheKey(id, keyPrefix)))
     }
 
     await Promise.all(promises)
@@ -191,23 +186,6 @@ class NextCacheManager extends EventEmitter {
       promises.push(this.#redisSubscribe.quit())
     }
     await Promise.all(promises)
-  }
-
-  async #getCacheHandler () {
-    if (!this.#cacheHandler) {
-      // v2 exposed `cachingValkey` directly on the package; v3 exposes
-      // a path lookup via getCacheHandlerPath('valkey-isr') and expects
-      // the consumer to dynamic-import that path.
-      const next = await import('@platformatic/next')
-      const cachingPath = next.getCacheHandlerPath('valkey-isr')
-      const { CacheHandler } = await import(cachingPath)
-      this.#cacheHandler = new CacheHandler({
-        standalone: true,
-        logger: this.#logger,
-        store: this.#redis
-      })
-    }
-    return this.#cacheHandler
   }
 
   #scanByPattern (pattern, callback) {
@@ -237,28 +215,51 @@ class NextCacheManager extends EventEmitter {
     })
   }
 
-  #convertToCacheEntry (key, entry) {
-    const parsedEntry = this.#deserializeNextCacheValue(entry)
+  // The entry and its remaining time to live in milliseconds
+  #readEntry (key) {
+    return Promise.all([this.#redis.get(key), this.#redis.pttl(key)])
+  }
 
+  // Like #readEntry, but an empty result when a newer read or a deletion of the key happened meanwhile
+  async #readLatestEntry (key) {
+    const readId = ++this.#lastReadId
+    this.#pendingReads.set(key, readId)
+
+    const result = await this.#readEntry(key)
+    if (this.#pendingReads.get(key) !== readId) {
+      return [null, null]
+    }
+
+    this.#pendingReads.delete(key)
+    return result
+  }
+
+  #convertToCacheEntry (key, entry, ttl) {
+    const parsedEntry = this.#deserializeNextCacheValue(entry)
+    const kind = parsedEntry.value?.kind
+
+    let cacheEntry
     // "use cache" entries hold the raw RSC payload, without a kind
     if (key.includes(':components:values:')) {
-      return this.#convertComponentToCacheEntry({ key, entry: parsedEntry })
+      cacheEntry = this.#convertComponentToCacheEntry({ key, entry: parsedEntry })
+    } else if (kind === 'FETCH') {
+      cacheEntry = this.#convertFetchToCacheEntry({ key, entry: parsedEntry })
+    } else if (kind === 'PAGE' || kind === 'APP_PAGE') {
+      cacheEntry = this.#convertPageToCacheEntry({ key, entry: parsedEntry })
+    } else {
+      // Next also caches route handlers (APP_ROUTE), redirects and images. They
+      // are not shown, and one unknown kind must not stop the listing or the
+      // event stream for every other entry.
+      return null
     }
 
-    const kind = parsedEntry.value.kind
-
-    if (kind === 'FETCH') {
-      return this.#convertFetchToCacheEntry({ key, entry: parsedEntry })
+    // Valkey deletes the entry when its TTL ends. It depends on the @platformatic/next version
+    // and can be extended after the entry is stored, so the computed time is only a fallback.
+    if (ttl > 0) {
+      cacheEntry.deleteAt = Date.now() + ttl
     }
 
-    if (kind === 'PAGE' || kind === 'APP_PAGE') {
-      return this.#convertPageToCacheEntry({ key, entry: parsedEntry })
-    }
-
-    // Next also caches route handlers (APP_ROUTE), redirects and images. They
-    // are not shown, and one unknown kind must not stop the listing or the
-    // event stream for every other entry.
-    return null
+    return cacheEntry
   }
 
   #convertFetchToCacheEntry (fetchEntry) {
@@ -297,7 +298,8 @@ class NextCacheManager extends EventEmitter {
       serviceId: serviceId ?? applicationId,
       route,
       headers: value.headers,
-      statusCode: 200,
+      // Next.js serves the pages without a status as 200
+      statusCode: value.status ?? 200,
       cachedAt: lastModified,
       deleteAt: lastModified + revalidate * 1000
     }
@@ -326,11 +328,22 @@ class NextCacheManager extends EventEmitter {
   }
 
   // Removes the value and its membership in the sets the cache handler keeps for each tag
-  async #deleteComponent (key) {
+  // Pages, fetches and "use cache" entries all store their tags in the value, and their tag sets
+  // next to it, under the same application and build prefixes
+  async #deleteEntry (key) {
     const value = await this.#redis.get(key)
     if (!value) return
 
-    const { tags } = this.#deserializeNextCacheValue(value)
+    let tags
+    try {
+      tags = this.#deserializeNextCacheValue(value).tags
+    } catch (err) {
+      // Its tags are unknown, so its tag sets cannot be cleaned, but the value still must go
+      this.#logger.error({ err, key }, 'Cannot decode the nextjs cache value, deleting it')
+      await this.#redis.del(key)
+      throw err
+    }
+
     const section = key.slice(0, key.lastIndexOf(':values:'))
 
     const promises = [this.#redis.del(key)]
@@ -340,6 +353,22 @@ class NextCacheManager extends EventEmitter {
     }
 
     await Promise.all(promises)
+  }
+
+  #getStoredKind (key, value) {
+    // "use cache" entries hold the raw RSC payload, without a kind
+    if (key.includes(':components:values:')) {
+      return 'NEXT_CACHE_COMPONENT'
+    }
+
+    const kind = value.value?.kind
+    if (kind === 'FETCH') {
+      return 'NEXT_CACHE_FETCH'
+    }
+
+    if (kind === 'PAGE' || kind === 'APP_PAGE') {
+      return 'NEXT_CACHE_PAGE'
+    }
   }
 
   #deserializeNextCacheValue (data) {

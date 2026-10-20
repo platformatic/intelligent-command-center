@@ -34,6 +34,27 @@ test('should get an application cache entry', async (t) => {
   assert.strictEqual(body, expectedEntry.body)
 })
 
+test('should get an application cache entry with an empty body', async (t) => {
+  const applicationId = randomUUID()
+  const cacheManager = await startCacheManager(t)
+
+  const keyPrefix = `${applicationId}:`
+  await generateRequests(t, keyPrefix, [
+    { method: 'GET', path: '/empty', body: '' }
+  ])
+
+  const { body: list } = await cacheManager.inject({
+    url: `/applications/${applicationId}/http-cache`
+  })
+  const entryId = JSON.parse(list).client[0].id
+
+  const { statusCode, body } = await cacheManager.inject({
+    url: `/applications/${applicationId}/http-cache/${entryId}`
+  })
+  assert.deepStrictEqual(statusCode, 200, body)
+  assert.strictEqual(body, '')
+})
+
 test('should return 404 if there are not such key', async (t) => {
   const applicationId = randomUUID()
   const cacheManager = await startCacheManager(t)

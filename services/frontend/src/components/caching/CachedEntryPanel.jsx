@@ -7,7 +7,7 @@ import typographyStyles from '~/styles/Typography.module.css'
 import commonStyles from '~/styles/CommonStyles.module.css'
 import IconArrow from './IconArrow'
 import { Button, PlatformaticIcon, Tooltip } from '@platformatic/ui-components'
-import { ERROR_RED, MEDIUM, TRANSPARENT, WHITE } from '@platformatic/ui-components/src/components/constants'
+import { ACTIVE_AND_INACTIVE_STATUS, ERROR_RED, MEDIUM, SMALL, TRANSPARENT, WHITE } from '@platformatic/ui-components/src/components/constants'
 import tooltipStyles from '~/styles/TooltipStyles.module.css'
 import dayjs from 'dayjs'
 import InternetIcon from '@platformatic/ui-components/src/components/icons/InternetIcon'
@@ -27,6 +27,7 @@ function KeyValue ({ label, value }) {
 export default function CachedEntryPanel ({
   entry,
   onClose = () => {},
+  telemetryEnabled = true,
   onInvalidate = () => {},
   canInvalidate = true
 }) {
@@ -47,7 +48,7 @@ export default function CachedEntryPanel ({
     onInvalidate(entry)
   }
   function formatCacheTimestamps (ts) {
-    return dayjs(ts).format('YYYY-MM-DD')
+    return dayjs(ts).format('YYYY-MM-DD HH:mm:ss')
   }
 
   function renderIcon () {
@@ -136,6 +137,20 @@ export default function CachedEntryPanel ({
 
   return (
     <div className={styles.container}>
+      <div className={styles.back}>
+        <Button
+          label='Back to cache entries'
+          type='button'
+          color={WHITE}
+          backgroundColor={TRANSPARENT}
+          hoverEffect={ACTIVE_AND_INACTIVE_STATUS}
+          paddingClass={commonStyles.smallButtonPadding}
+          textClass={`${typographyStyles.desktopButtonSmall} ${typographyStyles.textWhite}`}
+          onClick={onClose}
+          bordered={false}
+          platformaticIcon={{ iconName: 'ArrowLeftIcon', color: WHITE, size: SMALL }}
+        />
+      </div>
       <div className={styles.entry}>
         <div className={`${commonStyles.tinyFlexRow} ${commonStyles.fullWidth} ${commonStyles.itemsCenter} ${styles.title}`}>
           {renderIcon()}
@@ -166,7 +181,7 @@ export default function CachedEntryPanel ({
               <div>
                 <KeyValue label='Created on' value={formatCacheTimestamps(entry.cachedAt)} />
                 <IconArrow />
-                <KeyValue label='Expires on' value={formatCacheTimestamps(entry.deletedAt)} />
+                <KeyValue label='Expires on' value={formatCacheTimestamps(entry.deleteAt)} />
               </div>
               <Button
                 type='button'
@@ -192,7 +207,7 @@ export default function CachedEntryPanel ({
         />
 
         {showDependencyTree &&
-          <CacheDependencyTree entry={entry} />}
+          <CacheDependencyTree entry={entry} telemetryEnabled={telemetryEnabled} />}
 
         <div className={styles.block}>
           <CachedEntryPanelBlock onClipboardClick={() => copyValue(entry.id)} title='Key' downloadable={false}>

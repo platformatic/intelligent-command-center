@@ -58,7 +58,7 @@ async function generateRequests (t, keyPrefix, requests) {
       res.setHeader('x-cache-tags', cacheTags)
     }
 
-    res.end('asd')
+    res.end(req.headers['x-response-body'] ?? 'asd')
   }).listen(0)
 
   await once(server, 'listening')
@@ -88,10 +88,14 @@ async function generateRequests (t, keyPrefix, requests) {
 
   const entries = []
   const promises = [sleep(1000)]
-  for (const { method, path, cacheTags } of requests) {
+  for (const { method, path, cacheTags, body } of requests) {
     const headers = {}
     if (cacheTags && cacheTags.length > 0) {
       headers['x-cache-tags'] = cacheTags.join(',')
+    }
+    // The body the server responds with
+    if (body !== undefined) {
+      headers['x-response-body'] = body
     }
 
     promises.push(

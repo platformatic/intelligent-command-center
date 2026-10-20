@@ -84,3 +84,23 @@ test('should return 400 if cache is not enabled', async (t) => {
     statusCode: 400
   })
 })
+
+test('should keep the colons in the header values', async (t) => {
+  const applicationId = randomUUID()
+  const cacheManager = await startCacheManager(t)
+
+  const keyPrefix = `${applicationId}:`
+  const [expectedEntry] = await generateRequests(t, keyPrefix, [
+    { method: 'GET', path: '/test-1' }
+  ])
+
+  const { statusCode, body } = await cacheManager.inject({
+    url: `/applications/${applicationId}/http-cache`
+  })
+  assert.deepStrictEqual(statusCode, 200, body)
+
+  // The date header holds the time, as in "Tue, 20 Oct 2026 12:23:32 GMT"
+  const entry = JSON.parse(body).client.find((entry) => entry.path === expectedEntry.path)
+  assert.match(expectedEntry.headers.date, /\d{2}:\d{2}:\d{2}/)
+  assert.strictEqual(entry.headers.date, expectedEntry.headers.date)
+})

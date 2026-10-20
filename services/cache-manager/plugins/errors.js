@@ -13,5 +13,9 @@ module.exports = {
   ),
   CacheNotEnabled: createError(
     `${ERROR_PREFIX}_CACHE_NOT_ENABLED`, 'Cache is not enabled', 400
+  ),
+  MissingValkeyConnectionString: createError(
+    `${ERROR_PREFIX}_MISSING_VALKEY_CONNECTION_STRING`,
+    'PLT_APPLICATIONS_VALKEY_CONNECTION_STRING is required when PLT_FEATURE_CACHE is enabled'
   )
 }
