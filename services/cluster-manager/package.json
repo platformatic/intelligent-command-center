@@ -1,6 +1,6 @@
 {
   "name": "cluster-manager",
-  "version": "3.21.5",
+  "version": "3.21.6",
   "type": "module",
   "scripts": {
     "start": "platformatic start",
