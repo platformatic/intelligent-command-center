@@ -9,7 +9,7 @@ function Paginator ({
   onClickPage = (_page) => {},
   selectedPage = 0
 }) {
-  const [currentPage, setCurrentPage] = useState(0)
+  const [currentPage, setCurrentPage] = useState(selectedPage)
 
   useEffect(() => {
     setCurrentPage(selectedPage)

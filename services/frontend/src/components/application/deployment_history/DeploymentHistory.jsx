@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React from 'react'
 import styles from './DeploymentHistory.module.css'
 import commonStyles from '~/styles/CommonStyles.module.css'
 import typographyStyles from '~/styles/Typography.module.css'
@@ -6,13 +6,22 @@ import Icons from '@platformatic/ui-components/src/components/icons'
 import { MEDIUM, WHITE } from '@platformatic/ui-components/src/components/constants'
 import TableDeployments from './TableDeployments'
 import Paginator from '~/components/ui/Paginator'
-import { useLoaderData } from 'react-router-dom'
+import { useLoaderData, useSearchParams } from 'react-router-dom'
 import NoDataFound from '~/components/ui/NoDataFound'
 
 export default function DeploymentHistory () {
   const LIMIT = 10
-  const [deploymentsPage, setDeploymentsPage] = useState(0)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const deploymentsPage = parseInt(searchParams.get('page') || '0')
   const { deployments, totalCount } = useLoaderData()
+
+  // The loader reads the page from the URL: changing it reloads the data
+  function handlePageChange (page) {
+    setSearchParams((prev) => {
+      prev.set('page', String(page))
+      return prev
+    })
+  }
   return (
     <div className={styles.container}>
       <div className={styles.content}>
@@ -31,7 +40,7 @@ export default function DeploymentHistory () {
               <TableDeployments deployments={deployments} />
               <Paginator
                 pagesNumber={Math.ceil(totalCount / LIMIT)}
-                onClickPage={(page) => setDeploymentsPage(page)}
+                onClickPage={handlePageChange}
                 selectedPage={deploymentsPage}
               />
             </>
