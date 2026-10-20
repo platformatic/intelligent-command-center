@@ -6,20 +6,17 @@ import { RICH_BLACK, MEDIUM, WHITE } from '@platformatic/ui-components/src/compo
 import Icons from '@platformatic/ui-components/src/components/icons'
 import Forms from '@platformatic/ui-components/src/components/forms'
 import Paginator from '~/components/ui/Paginator'
-import { useLoaderData } from 'react-router-dom'
+import { useLoaderData, useSearchParams } from 'react-router-dom'
 import TableDeployments from '../application/deployment_history/TableDeployments'
 
 const AllDeployments = React.forwardRef(({ _ }, ref) => {
   const LIMIT = 10
-  const [deploymentsPage, setDeploymentsPage] = useState(0)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const deploymentsPage = parseInt(searchParams.get('page') || '0')
   const [filteredDeployments, setFilteredDeployments] = useState([])
   const [optionsApplications, setOptionApplications] = useState([])
   const [filterDeploymentsByApplicationId, setFilterDeploymentsByApplicationId] = useState({ label: 'All watts', value: '' })
   const { deployments, totalCount, applications } = useLoaderData()
-
-  useEffect(() => {
-    setFilteredDeployments(deployments)
-  }, [])
 
   useEffect(() => {
     if (filterDeploymentsByApplicationId.value === '') {
@@ -27,7 +24,7 @@ const AllDeployments = React.forwardRef(({ _ }, ref) => {
     } else {
       setFilteredDeployments(deployments.filter(deployment => deployment.applicationId === filterDeploymentsByApplicationId.value))
     }
-  }, [filterDeploymentsByApplicationId])
+  }, [deployments, filterDeploymentsByApplicationId])
 
   useEffect(() => {
     setOptionApplications([{ label: 'All watts', value: '' }].concat(
@@ -36,6 +33,14 @@ const AllDeployments = React.forwardRef(({ _ }, ref) => {
         label: application.name
       }))))
   }, [])
+
+  // The loader reads the page from the URL: changing it reloads the data
+  function handlePageChange (page) {
+    setSearchParams((prev) => {
+      prev.set('page', String(page))
+      return prev
+    })
+  }
 
   function handleSelectApplication (event) {
     setFilterDeploymentsByApplicationId({
@@ -71,7 +76,7 @@ const AllDeployments = React.forwardRef(({ _ }, ref) => {
           </div>
         </div>
         <TableDeployments deployments={filteredDeployments} withApplicationName />
-        <Paginator pagesNumber={Math.ceil(totalCount / LIMIT)} onClickPage={(page) => setDeploymentsPage(page)} selectedPage={deploymentsPage} />
+        <Paginator pagesNumber={Math.ceil(totalCount / LIMIT)} onClickPage={handlePageChange} selectedPage={deploymentsPage} />
       </div>
     </div>
   )
