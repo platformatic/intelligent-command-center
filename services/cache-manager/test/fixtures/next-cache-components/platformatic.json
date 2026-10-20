@@ -1,0 +1,13 @@
+{
+  "$schema": "https://schemas.platformatic.dev/@platformatic/runtime/3.54.0.json",
+  "entrypoint": "frontend",
+  "services": [
+    {
+      "id": "frontend",
+      "path": "./services/frontend"
+    }
+  ],
+  "logger": {
+    "level": "silent"
+  }
+}

@@ -5,6 +5,7 @@ import { SMALL, WHITE } from '@platformatic/ui-components/src/components/constan
 import CachedEntry from './CachedEntry'
 import InternetIcon from '@platformatic/ui-components/src/components/icons/InternetIcon'
 import NextJSIcon from '@platformatic/ui-components/src/components/icons/NextJSIcon'
+import { getCacheFunctionCall } from '~/utilities/caching'
 
 export default function OriginLine ({
   name,
@@ -23,7 +24,17 @@ export default function OriginLine ({
     if (entry.kind === 'NEXT_CACHE_PAGE') {
       return `GET ${entry.route}`
     }
+    if (entry.kind === 'NEXT_CACHE_COMPONENT') {
+      return getCacheFunctionCall(entry)
+    }
     return `${entry.method} ${entry.path}`
+  }
+
+  function getMetadata (entry) {
+    if (entry.kind === 'NEXT_CACHE_COMPONENT') {
+      return { tags: entry.tags }
+    }
+    return entry.headers
   }
 
   function getIcon () {
@@ -32,6 +43,7 @@ export default function OriginLine ({
         return <InternetIcon color='white' />
       case 'NEXT_CACHE_FETCH':
       case 'NEXT_CACHE_PAGE':
+      case 'NEXT_CACHE_COMPONENT':
         return <NextJSIcon color='white' />
     }
   }
@@ -44,6 +56,8 @@ export default function OriginLine ({
         return <span className={styles.kind}>(component)</span>
       case 'NEXT_CACHE_PAGE':
         return <span className={styles.kind}>(page)</span>
+      case 'NEXT_CACHE_COMPONENT':
+        return <span className={styles.kind}>(use cache)</span>
     }
   }
 
@@ -64,7 +78,7 @@ export default function OriginLine ({
               key={entry.id}
               endpoint={getEndpoint(entry)}
               isChecked={checkedEntriesId.includes(entry.id)}
-              metadata={entry.headers}
+              metadata={getMetadata(entry)}
               onCacheEntryChecked={(checked) => { onCacheEntryChecked(entry, checked) }}
               onCacheEntrySelected={(selected) => { onCacheEntrySelected(entry, selected) }}
               showCheckbox={showCheckbox}

@@ -51,6 +51,20 @@ module.exports = fp(async function (app) {
       return
     }
 
+    if (entry.kind === 'COMPONENT') {
+      orama.update(appOramaDBs.server, entry.id, {
+        kind: 'NEXT_CACHE_COMPONENT',
+        id: entry.id,
+        serviceId: entry.serviceId,
+        file: entry.file,
+        args: entry.args,
+        tags: entry.tags,
+        cachedAt: entry.cachedAt,
+        deleteAt: entry.deleteAt
+      })
+      return
+    }
+
     if (entry.kind === 'PAGE' || entry.kind === 'APP_PAGE') {
       orama.update(appOramaDBs.server, entry.id, {
         kind: 'NEXT_CACHE_PAGE',
@@ -150,7 +164,8 @@ module.exports = fp(async function (app) {
       value = await httpCacheManager.getResponseById(entryId, keyPrefix)
     } else if (
       kind === 'NEXT_CACHE_FETCH' ||
-      kind === 'NEXT_CACHE_PAGE'
+      kind === 'NEXT_CACHE_PAGE' ||
+      kind === 'NEXT_CACHE_COMPONENT'
     ) {
       value = await nextCacheManager.getResponseById(entryId, kind, keyPrefix)
     } else {
@@ -238,7 +253,10 @@ module.exports = fp(async function (app) {
         id: 'string',
         headers: 'string[]',
         route: 'string',
-        serviceId: 'string'
+        serviceId: 'string',
+        file: 'string',
+        args: 'string',
+        tags: 'string[]'
       }
     })
 
@@ -275,6 +293,20 @@ module.exports = fp(async function (app) {
           method: cacheEntry.method,
           headers: stringifyOramaHeaders(cacheEntry.headers),
           statusCode: cacheEntry.statusCode,
+          cachedAt: cacheEntry.cachedAt,
+          deleteAt: cacheEntry.deleteAt
+        })
+        return
+      }
+
+      if (cacheEntry.kind === 'COMPONENT') {
+        orama.update(serverOramaDB, cacheEntry.id, {
+          kind: 'NEXT_CACHE_COMPONENT',
+          id: cacheEntry.id,
+          serviceId: cacheEntry.serviceId,
+          file: cacheEntry.file,
+          args: cacheEntry.args,
+          tags: cacheEntry.tags,
           cachedAt: cacheEntry.cachedAt,
           deleteAt: cacheEntry.deleteAt
         })

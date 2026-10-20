@@ -39,6 +39,12 @@ module.exports = fp(async function (app) {
       id: { type: 'string' },
       route: { type: 'string' },
       serviceId: { type: 'string' },
+      file: { type: 'string' },
+      args: { type: 'string' },
+      tags: {
+        type: 'array',
+        items: { type: 'string' }
+      },
       statusCode: { type: 'number' },
       headers: {
         type: 'object',

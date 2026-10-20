@@ -115,8 +115,8 @@ async function generateRequests (t, keyPrefix, requests) {
   return entries
 }
 
-async function startNextCacheApp (t, keyPrefix) {
-  const projectDir = join(__dirname, 'fixtures', 'next-cache')
+async function startNextCacheApp (t, keyPrefix, fixture = 'next-cache') {
+  const projectDir = join(__dirname, 'fixtures', fixture)
 
   const runtimeConfigPath = join(projectDir, 'platformatic.json')
   const env = {

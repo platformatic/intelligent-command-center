@@ -696,6 +696,7 @@ export const callApiInvalidateApplicationHttpCache = async (appId, entries) => {
     switch (entry.kind) {
       case 'NEXT_CACHE_FETCH':
       case 'NEXT_CACHE_PAGE':
+      case 'NEXT_CACHE_COMPONENT':
         nextCacheIds.push(entry.id)
         break
 

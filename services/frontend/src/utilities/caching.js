@@ -133,3 +133,15 @@ export function getCacheDependenciesWarning (traces = {}, dependents = []) {
   // Show the warning if there is at least one dependents id which is not on the graph
   return dependentsIds.some(dependentId => !requestIds.includes(dependentId))
 }
+
+// "use cache" entries have no route: they are identified by the file defining the cached
+// function and the arguments it was called with.
+export function getCacheFunctionCall ({ file, args }) {
+  const call = file ?? 'Unknown function'
+
+  if (args === undefined) {
+    return call
+  }
+
+  return `${call} (${args.slice(1, -1)})`
+}

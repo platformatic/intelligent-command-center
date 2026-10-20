@@ -14,6 +14,7 @@ import InternetIcon from '@platformatic/ui-components/src/components/icons/Inter
 import NextJSIcon from '@platformatic/ui-components/src/components/icons/NextJSIcon'
 import HeadersTable from './HeadersTable'
 import CachedEntryDependentsPanelBlock from './CachedEntryDependentsPanelBlock'
+import { getCacheFunctionCall } from '~/utilities/caching'
 
 function KeyValue ({ label, value }) {
   return (
@@ -57,7 +58,7 @@ export default function CachedEntryPanel ({
   }
 
   function renderContentPreview () {
-    if (entry.headers['content-encoding']?.startsWith('gzip') ||
+    if (entry.headers?.['content-encoding']?.startsWith('gzip') ||
         entry.kind === 'NEXT_CACHE_PAGE') {
       // do not render
       return 'Cannot Display file preview. Download it.'
@@ -77,7 +78,9 @@ export default function CachedEntryPanel ({
 
   function downloadFile () {
     let filename
-    if (entry.headers['content-encoding']?.startsWith('gzip')) {
+    if (entry.kind === 'NEXT_CACHE_COMPONENT') {
+      filename = `${entry.id}.rsc`
+    } else if (entry.headers['content-encoding']?.startsWith('gzip')) {
       filename = `${entry.id}.gzip`
     } else if (entry.headers['content-type']?.startsWith('application/json')) {
       filename = `${entry.id}.json`
@@ -108,6 +111,9 @@ export default function CachedEntryPanel ({
     if (entry.kind === 'NEXT_CACHE_PAGE') {
       return `GET ${entry.route}`
     }
+    if (entry.kind === 'NEXT_CACHE_COMPONENT') {
+      return getCacheFunctionCall(entry)
+    }
     return `${entry.method} ${entry.path}`
   }
 
@@ -119,6 +125,8 @@ export default function CachedEntryPanel ({
         return <span className={`${styles.kind} ${typographyStyles.desktopBodyLarge}`}>(component)</span>
       case 'NEXT_CACHE_PAGE':
         return <span className={`${styles.kind} ${typographyStyles.desktopBodyLarge}`}>(page)</span>
+      case 'NEXT_CACHE_COMPONENT':
+        return <span className={`${styles.kind} ${typographyStyles.desktopBodyLarge}`}>(use cache)</span>
     }
   }
 
@@ -152,7 +160,8 @@ export default function CachedEntryPanel ({
 
           <div className={styles.data}>
             <div>{getEndpoint()}</div>
-            {entry.headers.etag && <KeyValue label='ETag' value={entry.headers.etag} />}
+            {entry.headers?.etag && <KeyValue label='ETag' value={entry.headers.etag} />}
+            {entry.tags?.length > 0 && <KeyValue label='Tags' value={entry.tags.join(', ')} />}
             <div className={styles.expiration}>
               <div>
                 <KeyValue label='Created on' value={formatCacheTimestamps(entry.cachedAt)} />
@@ -192,12 +201,13 @@ export default function CachedEntryPanel ({
             </div>
 
           </CachedEntryPanelBlock>
-          <CachedEntryPanelBlock onClipboardClick={() => copyValue(entry.headers)} title='Headers' downloadable={false}>
-            <div className={typographyStyles.desktopOtherCliTerminalSmall}>
-              <HeadersTable headers={entry.headers} />
-            </div>
+          {entry.headers &&
+            <CachedEntryPanelBlock onClipboardClick={() => copyValue(entry.headers)} title='Headers' downloadable={false}>
+              <div className={typographyStyles.desktopOtherCliTerminalSmall}>
+                <HeadersTable headers={entry.headers} />
+              </div>
 
-          </CachedEntryPanelBlock>
+            </CachedEntryPanelBlock>}
           <CachedEntryPanelBlock onDownload={() => downloadFile()} title='Response' downloadable>
             {renderContentPreview()}
           </CachedEntryPanelBlock>

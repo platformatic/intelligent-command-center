@@ -146,16 +146,33 @@ class NextCacheManager extends EventEmitter {
       return value.value.html
     }
 
+    if (kind === 'NEXT_CACHE_COMPONENT') {
+      value = this.#deserializeNextCacheValue(value)
+      return Buffer.from(value.value).toString()
+    }
+
     throw errors.InvalidCacheKind(kind)
   }
 
   async deleteIds (ids, keyPrefix) {
-    const cacheHandler = await this.#getCacheHandler()
-
     const promises = []
-    for (let key of ids) {
-      key = this.#deserializeNextCacheKey(key, keyPrefix)
-      promises.push(cacheHandler.remove(key, true))
+    const isrKeys = []
+
+    for (const id of ids) {
+      const key = this.#deserializeNextCacheKey(id, keyPrefix)
+
+      if (key.includes(':components:values:')) {
+        promises.push(this.#deleteComponent(key))
+      } else {
+        isrKeys.push(key)
+      }
+    }
+
+    if (isrKeys.length > 0) {
+      const cacheHandler = await this.#getCacheHandler()
+      for (const key of isrKeys) {
+        promises.push(cacheHandler.remove(key, true))
+      }
     }
 
     await Promise.all(promises)
@@ -222,6 +239,12 @@ class NextCacheManager extends EventEmitter {
 
   #convertToCacheEntry (key, entry) {
     const parsedEntry = this.#deserializeNextCacheValue(entry)
+
+    // "use cache" entries hold the raw RSC payload, without a kind
+    if (key.includes(':components:values:')) {
+      return this.#convertComponentToCacheEntry({ key, entry: parsedEntry })
+    }
+
     const kind = parsedEntry.value.kind
 
     if (kind === 'FETCH') {
@@ -280,6 +303,45 @@ class NextCacheManager extends EventEmitter {
     }
   }
 
+  #convertComponentToCacheEntry (componentEntry) {
+    const { key, entry } = componentEntry
+    const { meta, tags, timestamp, revalidate, expire, maxTTL } = entry
+
+    const encodedKey = key.split(':').at(-1)
+    const args = parseCacheFunctionArgs(Buffer.from(encodedKey, 'base64url').toString())
+
+    // The cache handler drops the entry at the earliest of these
+    const ttl = Math.min(...[revalidate, expire, maxTTL].filter(Number.isFinite))
+
+    return {
+      kind: 'COMPONENT',
+      id: this.#generateEntryId(key),
+      serviceId: meta?.applicationId,
+      file: meta?.file,
+      args,
+      tags: tags ?? [],
+      cachedAt: Math.round(timestamp),
+      deleteAt: Math.round(timestamp + ttl * 1000)
+    }
+  }
+
+  // Removes the value and its membership in the sets the cache handler keeps for each tag
+  async #deleteComponent (key) {
+    const value = await this.#redis.get(key)
+    if (!value) return
+
+    const { tags } = this.#deserializeNextCacheValue(value)
+    const section = key.slice(0, key.lastIndexOf(':values:'))
+
+    const promises = [this.#redis.del(key)]
+    for (const tag of tags ?? []) {
+      const tagsKey = `${section}:tags:${Buffer.from(tag).toString('base64url')}`
+      promises.push(this.#redis.srem(tagsKey, key))
+    }
+
+    await Promise.all(promises)
+  }
+
   #deserializeNextCacheValue (data) {
     return unpack(Buffer.from(data, 'base64url'))
   }
@@ -297,6 +359,26 @@ class NextCacheManager extends EventEmitter {
     key = key.split(':cache:next:', 2).at(-1)
     return Buffer.from(key).toString('base64url')
   }
+}
+
+// The Next.js key is the React-encoded list of the function ID, its arguments and other parts.
+// Their order depends on the Next.js version, but the arguments always follow the ID.
+function parseCacheFunctionArgs (nextKey) {
+  const functionId = nextKey.match(/"([0-9a-f]{42})"/)?.[1]
+
+  let args
+  try {
+    const parts = JSON.parse(nextKey)
+    const index = parts.indexOf(functionId)
+
+    if (index !== -1 && Array.isArray(parts[index + 1])) {
+      args = JSON.stringify(parts[index + 1])
+    }
+  } catch {
+    // Keys with root params or non-JSON arguments are not plain JSON
+  }
+
+  return args
 }
 
 module.exports = { NextCacheManager }

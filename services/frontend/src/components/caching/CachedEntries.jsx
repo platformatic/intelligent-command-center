@@ -32,6 +32,7 @@ export default function CachedEntries ({
   const [httpCacheEntries, setHttpCacheEntries] = useState({})
   const [nextJSCacheFetchEntries, setNextJSCacheFetchEntries] = useState({})
   const [nextJSCachePageEntries, setNextJSCachePageEntries] = useState({})
+  const [nextJSCacheComponentEntries, setNextJSCacheComponentEntries] = useState({})
   const [allCacheEntries, setAllCacheEntries] = useState([])
   const [searchValue, setSearchValue] = useState('')
   const [cachedEntriesToInvalidate, setCachedEntriesToInvalidate] = useState([])
@@ -79,6 +80,7 @@ export default function CachedEntries ({
     setHttpCacheEntries(groupedCache.httpCacheEntries)
     setNextJSCacheFetchEntries(groupedCache.nextJSCacheFetchEntries)
     setNextJSCachePageEntries(groupedCache.nextJSCachePageEntries)
+    setNextJSCacheComponentEntries(groupedCache.nextJSCacheComponentEntries)
   }
 
   useEffect(() => {
@@ -124,15 +126,26 @@ export default function CachedEntries ({
     }
     setAllCacheEntries(all)
     // setFilteredCacheEntries(filtered)
-    const { httpCacheEntries, nextJSCacheFetchEntries, nextJSCachePageEntries } = groupCachedEntriesByOrigin(filtered)
-    return { httpCacheEntries, nextJSCacheFetchEntries, nextJSCachePageEntries }
+    const {
+      httpCacheEntries,
+      nextJSCacheFetchEntries,
+      nextJSCachePageEntries,
+      nextJSCacheComponentEntries
+    } = groupCachedEntriesByOrigin(filtered)
+    return {
+      httpCacheEntries,
+      nextJSCacheFetchEntries,
+      nextJSCachePageEntries,
+      nextJSCacheComponentEntries
+    }
   }
 
   function groupCachedEntriesByOrigin (entries) {
     const output = {
       httpCacheEntries: {},
       nextJSCachePageEntries: {},
-      nextJSCacheFetchEntries: {}
+      nextJSCacheFetchEntries: {},
+      nextJSCacheComponentEntries: {}
     }
 
     entries.forEach((entry) => {
@@ -152,6 +165,11 @@ export default function CachedEntries ({
           output.nextJSCachePageEntries[entry.serviceId] = []
         }
         output.nextJSCachePageEntries[entry.serviceId].push(newValue)
+      } else if (entry.kind === 'NEXT_CACHE_COMPONENT') {
+        if (output.nextJSCacheComponentEntries[entry.serviceId] === undefined) {
+          output.nextJSCacheComponentEntries[entry.serviceId] = []
+        }
+        output.nextJSCacheComponentEntries[entry.serviceId].push(newValue)
       }
     })
     return output
@@ -231,6 +249,19 @@ export default function CachedEntries ({
             expanded={expanded[`${origin}|next-page`]}
             checkedEntriesId={checkedEntriesId}
                                                                />)}
+
+          {Object.keys(nextJSCacheComponentEntries).map((origin) => <OriginLine
+            key={origin}
+            name={origin}
+            kind='NEXT_CACHE_COMPONENT'
+            entries={nextJSCacheComponentEntries[origin]}
+            onCacheEntryChecked={onCacheEntryChecked}
+            onCacheEntrySelected={onCacheEntrySelected}
+            hideChart={hideChart}
+            onToggleExpand={() => toggleExpanded(origin, 'next-component')}
+            expanded={expanded[`${origin}|next-component`]}
+            checkedEntriesId={checkedEntriesId}
+                                                                    />)}
         </div>
       </div>
     )

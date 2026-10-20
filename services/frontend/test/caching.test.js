@@ -2,7 +2,8 @@ import { describe, test } from 'node:test'
 import assert from 'node:assert'
 import {
   getCacheDependenciesTreeChart,
-  getCacheDependenciesWarning
+  getCacheDependenciesWarning,
+  getCacheFunctionCall
 } from '../src/utilities/caching.js'
 
 describe('getCacheDependenciesTreeChart', () => {
@@ -468,5 +469,25 @@ linkStyle 1 stroke-width:2px,fill:none,stroke:#feb928
 `
 
     assert.equal(chart, expected)
+  })
+})
+
+describe('getCacheFunctionCall', () => {
+  test('returns the file and the arguments', async () => {
+    const entry = { file: 'src/lib/products.js', args: '["shoes",42]' }
+    assert.equal(getCacheFunctionCall(entry), 'src/lib/products.js ("shoes",42)')
+  })
+
+  test('returns empty parentheses when there are no arguments', async () => {
+    const entry = { file: 'src/app/page.jsx', args: '[]' }
+    assert.equal(getCacheFunctionCall(entry), 'src/app/page.jsx ()')
+  })
+
+  test('returns the file when the arguments are unknown', async () => {
+    assert.equal(getCacheFunctionCall({ file: 'src/lib/products.js' }), 'src/lib/products.js')
+  })
+
+  test('returns a placeholder when the file is unknown', async () => {
+    assert.equal(getCacheFunctionCall({ args: '["shoes"]' }), 'Unknown function ("shoes")')
   })
 })
