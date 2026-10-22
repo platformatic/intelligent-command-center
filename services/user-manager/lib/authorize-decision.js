@@ -8,6 +8,7 @@ const { roleOnApplication } = require('../../../lib/permissions')
 // browser session must never reach them through the gateway proxy: calling
 // /login there would open a session for any email.
 const internalOnlyRoutes = [
+  /^\/notifications\/internal(\/|$)/,
   /^\/user-manager\/(login|logout|authorize)(\/|$)/,
   /^\/user-manager\/internal(\/|$)/,
   /^\/user-manager\/graphql(\/|$)/
@@ -22,6 +23,7 @@ const internalOnlyWriteRoutes = [
 
 // Writes reserved to super-admins: users, teams and system settings.
 const globalWriteRoutes = [
+  /^\/notifications\/settings(\/|$)/,
   /^\/user-manager\/(users|teams|team-members|team-applications)(\/|$)/,
   /^\/cron\/icc-jobs(\/|$)/,
   /^\/cluster-manager\/recommendations\/[^/]+$/,

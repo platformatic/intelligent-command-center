@@ -1,5 +1,6 @@
 CREATE DATABASE user_manager;
 CREATE DATABASE activities;
+CREATE DATABASE notifications;
 CREATE DATABASE control_plane;
 CREATE DATABASE cold_storage;
 CREATE DATABASE cron;

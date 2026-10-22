@@ -1,0 +1,21 @@
+{
+  "name": "notifications",
+  "version": "3.21.6",
+  "scripts": {
+    "start": "platformatic start",
+    "test": "node --test test/*.test.js",
+    "lint": "standard ."
+  },
+  "dependencies": {
+    "@fastify/error": "^4.1.0",
+    "@fastify/env": "^5.0.2",
+    "@platformatic/db": "^3.72.0",
+    "fastify-plugin": "^5.0.1",
+    "nodemailer": "^10.1.7",
+    "undici": "^7.3.0"
+  },
+  "devDependencies": {
+    "fastify": "^5.2.1",
+    "standard": "^17.1.2"
+  }
+}

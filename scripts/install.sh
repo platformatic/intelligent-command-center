@@ -698,6 +698,7 @@ generate_database_sql() {
 		"compliance"
 		"control_plane"
 		"cron"
+		"notifications"
 		"risk_cold_storage"
 		"scaler"
 		"trafficante"

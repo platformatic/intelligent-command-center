@@ -44,6 +44,12 @@
         }
       },
       {
+        "id": "notifications",
+        "proxy": {
+          "prefix": "notifications"
+        }
+      },
+      {
         "id": "frontend",
         "proxy": {
           "prefix": "/"

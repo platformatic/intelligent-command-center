@@ -559,6 +559,34 @@ importers:
         specifier: ^0.9.0
         version: 0.9.0
 
+  services/notifications:
+    dependencies:
+      '@fastify/error':
+        specifier: ^4.1.0
+        version: 4.2.1
+      '@fastify/env':
+        specifier: ^5.0.2
+        version: 5.0.3
+      '@platformatic/db':
+        specifier: ^3.72.0
+        version: 3.72.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
+      fastify-plugin:
+        specifier: ^5.0.1
+        version: 5.1.0
+      nodemailer:
+        specifier: ^10.1.7
+        version: 10.1.7
+      undici:
+        specifier: ^7.3.0
+        version: 7.30.1
+    devDependencies:
+      fastify:
+        specifier: ^5.2.1
+        version: 5.12.7
+      standard:
+        specifier: ^17.1.2
+        version: 17.1.2(@typescript-eslint/parser@8.71.2(eslint@10.13.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
+
   services/risk-cold-storage:
     dependencies:
       '@aws-sdk/client-s3':
@@ -4968,6 +4996,10 @@ packages:
   node-releases@2.0.59:
     resolution: {integrity: sha512-5qr2okC4ItAI0hG5SaV0HoYMpnM/Y6+Oqr7AmPYy/2uEoGvS+GbSKLeRxSS1uAdu59yz0ouzcuXievSgg///WA==}
     engines: {node: '>=18'}
+
+  nodemailer@10.1.7:
+    resolution: {integrity: sha512-OQa6FDln5fLttmqSbjDiRYvFDOFNrBqfiOwHPlEbURil3b+vPB1v8xpi+Sp46drzNDlsTnNsS502vthmz56r4w==}
+    engines: {node: '>=20.0.0'}
 
   normalize-path@3.0.0:
     resolution: {integrity: sha512-6eZs5Ls3WtCisHWp9S2GUy8dqkpGi4BVSz3GaqiE6ezub0512ESztXUwUB6C6IKbQkY2Pnb/mD4WYojCRwcwLA==}
@@ -11635,6 +11667,8 @@ snapshots:
   node-int64@0.4.0: {}
 
   node-releases@2.0.59: {}
+
+  nodemailer@10.1.7: {}
 
   normalize-path@3.0.0: {}
 

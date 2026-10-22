@@ -237,6 +237,45 @@ jobs:
       - name: Run test suite
         run: cd services/traffic-inspector && pnpm run test
 
+  ci-notifications:
+    needs: setup-node_modules
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: notifications_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5433:5432
+    env:
+      PLT_NOTIFICATIONS_TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5433/notifications_test
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4.4.0
+        with:
+          version: 11
+      - uses: actions/setup-node@v7
+        with:
+          registry-url: "https://registry.npmjs.org"
+          node-version: 24
+          cache: "pnpm"
+      - name: pnpm install
+        uses: nick-fields/retry@v3.0.2
+        with:
+          max_attempts: 10
+          timeout_minutes: 5
+          retry_on: error
+          command: pnpm install --frozen-lockfile
+      - run: pnpm --filter notifications lint
+      - run: node --test test/notifications-plugin.test.js services/notifications/test/*.test.js
+
   ci-activities:
     services:
       icc-postgres:

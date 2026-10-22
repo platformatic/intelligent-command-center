@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schemas.platformatic.dev/@platformatic/db/3.54.0.json",
+  "db": {
+    "connectionString": "{PLT_NOTIFICATIONS_DATABASE_URL}",
+    "graphql": false,
+    "openapi": {
+      "ignoreRoutes": [
+        { "method": "POST", "path": "/notificationSettings" },
+        { "method": "PUT", "path": "/notificationSettings" },
+        { "method": "PUT", "path": "/notificationSettings/{id}" },
+        { "method": "DELETE", "path": "/notificationSettings/{id}" }
+      ]
+    },
+    "schemalock": false
+  },
+  "migrations": {
+    "dir": "migrations",
+    "autoApply": true
+  },
+  "types": {
+    "autogenerate": false
+  },
+  "plugins": {
+    "paths": ["./plugins", "./routes"]
+  },
+  "watch": "{DEV_K8S}"
+}

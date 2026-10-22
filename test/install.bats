@@ -176,6 +176,7 @@ setup() {
 	[[ "$output" =~ "CREATE DATABASE compliance" ]]
 	[[ "$output" =~ "CREATE USER test_user" ]]
 	[[ "$output" =~ "CREATE DATABASE cron" ]]
+	[[ "$output" =~ "CREATE DATABASE notifications" ]]
 	[[ "$output" =~ "CREATE DATABASE risk_cold_storage" ]]
 	[[ "$output" =~ "CREATE DATABASE scaler" ]]
 	[[ "$output" =~ "CREATE DATABASE trafficante" ]]

@@ -74,6 +74,8 @@ async function setupPersonas (server) {
 const ALL = ['superAdmin', 'allAdmin', 'allViewer', 'appAdmin', 'appViewer', 'none']
 
 const matrix = [
+  { name: 'notification settings write', method: 'PATCH', path: '/notifications/settings', allowed: ['superAdmin'] },
+  { name: 'internal notification delivery', method: 'POST', path: '/notifications/internal/notifications', allowed: [] },
   { name: 'global write', method: 'POST', path: '/user-manager/users/invitations', allowed: ['superAdmin'] },
   { name: 'user role change', method: 'PUT', path: `/user-manager/users/${APP_B}`, allowed: ['superAdmin'] },
   { name: 'team write', method: 'POST', path: '/user-manager/teams', allowed: ['superAdmin'] },
