@@ -456,7 +456,7 @@ importers:
         version: 11.3.4
       '@platformatic/gateway':
         specifier: ^3.72.0
-        version: 3.72.0(chokidar@3.6.0)(supports-color@7.2.0)
+        version: 3.75.0(chokidar@3.6.0)(supports-color@7.2.0)
       ajv:
         specifier: ^8.17.1
         version: 8.20.0
@@ -2109,8 +2109,8 @@ packages:
     resolution: {integrity: sha512-7JJIIZVYwt0feO2LiiZq6g9Pr0uwcQNliKybuNguYOxgpiZTNPOCfKnrQjIE7TloVRq0fdpBqHUV6zHNuInE+Q==}
     engines: {node: '>=22.19.0'}
 
-  '@platformatic/gateway@3.72.0':
-    resolution: {integrity: sha512-Zlb+dadqngOvShXMsWfyaBAwgUKI3yT4J1ZOceI9wVEwcxw0da0yACEnbKPxBC5FXfRWvrVRicwJ8DRG7jKB1w==}
+  '@platformatic/gateway@3.75.0':
+    resolution: {integrity: sha512-UMb8ZoYvRtxyvEbclgSAZ9Z4DVyb2lszXBrRyfPGbnXjUIL9R49oud2cY5MWmTVfNrRbcUWtX7fnsFt5UVv+fQ==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/generators@3.72.0':
@@ -8061,7 +8061,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@platformatic/gateway@3.72.0(chokidar@3.6.0)(supports-color@7.2.0)':
+  '@platformatic/gateway@3.75.0(chokidar@3.6.0)(supports-color@7.2.0)':
     dependencies:
       '@fastify/error': 4.2.1
       '@fastify/http-proxy': 11.6.4
@@ -8069,17 +8069,17 @@ snapshots:
       '@fastify/static': 10.1.7
       '@fastify/swagger': 9.9.2(supports-color@7.2.0)
       '@fastify/view': 12.0.1
-      '@platformatic/basic': 3.72.0(supports-color@7.2.0)
+      '@platformatic/basic': 3.75.0(supports-color@7.2.0)
       '@platformatic/dynamic-buffer': 0.4.0
       '@platformatic/fastify-openapi-glue': 5.2.0
-      '@platformatic/foundation': 3.72.0(supports-color@7.2.0)
-      '@platformatic/globals': 3.72.0
+      '@platformatic/foundation': 3.75.0(supports-color@7.2.0)
+      '@platformatic/globals': 3.75.0
       '@platformatic/graphql-composer': 0.11.1
       '@platformatic/openapi-schema-validator': 3.0.0
-      '@platformatic/scalar-theme': 3.72.0
-      '@platformatic/service': 3.72.0(supports-color@7.2.0)
-      '@platformatic/telemetry': 3.72.0(supports-color@7.2.0)
-      '@scalar/fastify-api-reference': 1.62.5
+      '@platformatic/scalar-theme': 3.75.0
+      '@platformatic/service': 3.75.0(supports-color@7.2.0)
+      '@platformatic/telemetry': 3.75.0(supports-color@7.2.0)
+      '@scalar/fastify-api-reference': 1.75.0
       ajv: 8.20.0
       console-table-printer: 2.16.1
       execa: 9.6.1
@@ -8089,7 +8089,7 @@ snapshots:
       find-my-way: 9.10.0
       graphql: 16.14.2
       help-me: 5.0.0
-      iovalkey: 0.3.3(supports-color@7.2.0)
+      iovalkey: 0.4.0(supports-color@7.2.0)
       json-schema-traverse: 1.0.0
       mercurius: 16.12.0(graphql@16.14.2)
       minimist: 1.2.8
