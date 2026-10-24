@@ -561,12 +561,12 @@ importers:
 
   services/notifications:
     dependencies:
-      '@fastify/error':
-        specifier: ^4.1.0
-        version: 4.2.1
       '@fastify/env':
         specifier: ^5.0.2
         version: 5.0.3
+      '@fastify/error':
+        specifier: ^4.1.0
+        version: 4.2.1
       '@platformatic/db':
         specifier: ^3.72.0
         version: 3.72.0(@types/node@24.19.2)(supports-color@7.2.0)(typescript@5.9.3)
@@ -701,7 +701,7 @@ importers:
         version: 5.5.0(typescript@5.9.3)
       '@fastify/deepmerge':
         specifier: ^3.2.0
-        version: 3.2.2
+        version: 3.2.4
       '@fastify/env':
         specifier: ^5.0.1
         version: 5.0.3
@@ -1320,8 +1320,8 @@ packages:
   '@fastify/deepmerge@1.3.0':
     resolution: {integrity: sha512-J8TOSBq3SoZbDhM9+R/u77hP93gz/rajSA+K2kGyijPpORPWUXHUpTaleoj+92As0S9uPRP7Oi8IqMf0u+ro6A==}
 
-  '@fastify/deepmerge@3.2.2':
-    resolution: {integrity: sha512-155eqA/WMQdN6gUD4RrhS2K0Pcz2Ou9pQ86L0sipOpP9ONbTA6oYw/hW4VdBjR4egcDHqmWUK9x80oUX7S1mDQ==}
+  '@fastify/deepmerge@3.2.4':
+    resolution: {integrity: sha512-kc8GQq5gX9RRhw0rov3DMrN8wS8yRlxJRdDzsYwwdBV/wazuVgc/1K7CKL90tlvu3RlHan6Y0R0aE3nJtBz2eQ==}
 
   '@fastify/env@5.0.3':
     resolution: {integrity: sha512-VqXKcw+keaZaCry9dDtphDQy6l+B1UOodk4q57NdIK/tjZsPMYEBTXjEDiZCAiD9KaGJXbJOMgYdgejU1iD0jA==}
@@ -7088,7 +7088,7 @@ snapshots:
 
   '@fastify/deepmerge@1.3.0': {}
 
-  '@fastify/deepmerge@3.2.2': {}
+  '@fastify/deepmerge@3.2.4': {}
 
   '@fastify/env@5.0.3':
     dependencies:
@@ -7964,7 +7964,7 @@ snapshots:
       '@fastify/accepts': 5.0.7
       '@fastify/basic-auth': 6.3.1
       '@fastify/cors': 11.3.1
-      '@fastify/deepmerge': 3.2.2
+      '@fastify/deepmerge': 3.2.4
       '@fastify/error': 4.2.1
       '@fastify/static': 10.1.6
       '@fastify/swagger': 9.9.2(supports-color@7.2.0)
@@ -8017,7 +8017,7 @@ snapshots:
 
   '@platformatic/foundation@3.72.0(supports-color@7.2.0)':
     dependencies:
-      '@fastify/deepmerge': 3.2.2
+      '@fastify/deepmerge': 3.2.4
       '@fastify/error': 4.2.1
       '@iarna/toml': 2.2.5
       '@watchable/unpromise': 1.0.2
@@ -8258,7 +8258,7 @@ snapshots:
       '@fastify/accepts': 5.0.7
       '@fastify/autoload': 6.5.1
       '@fastify/cors': 11.3.1
-      '@fastify/deepmerge': 3.2.2
+      '@fastify/deepmerge': 3.2.4
       '@fastify/error': 4.2.1
       '@fastify/static': 10.1.6
       '@fastify/swagger': 9.9.2(supports-color@7.2.0)
@@ -8356,7 +8356,7 @@ snapshots:
 
   '@platformatic/sql-openapi@3.72.0(supports-color@7.2.0)':
     dependencies:
-      '@fastify/deepmerge': 3.2.2
+      '@fastify/deepmerge': 3.2.4
       '@fastify/error': 4.2.1
       '@fastify/swagger': 9.9.2(supports-color@7.2.0)
       '@platformatic/foundation': 3.72.0(supports-color@7.2.0)
@@ -11331,7 +11331,7 @@ snapshots:
 
   light-my-request@6.8.0:
     dependencies:
-      '@fastify/deepmerge': 3.2.2
+      '@fastify/deepmerge': 3.2.4
       cookie: 2.0.1
       process-warning: 5.1.1
       set-cookie-parser: 3.1.4
