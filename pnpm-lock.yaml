@@ -115,7 +115,7 @@ importers:
         version: 3.75.0(supports-color@7.2.0)
       '@platformatic/service':
         specifier: ^3.72.0
-        version: 3.72.0(supports-color@7.2.0)
+        version: 3.75.0(supports-color@7.2.0)
       borp:
         specifier: ^1.0.0
         version: 1.0.0
@@ -526,7 +526,7 @@ importers:
         version: 8.0.2
       '@platformatic/service':
         specifier: ^3.72.0
-        version: 3.72.0(supports-color@7.2.0)
+        version: 3.75.0(supports-color@7.2.0)
       dayjs:
         specifier: ^1.11.13
         version: 1.11.23
@@ -655,7 +655,7 @@ importers:
         version: 7.2.0(supports-color@7.2.0)
       '@platformatic/service':
         specifier: ^3.72.0
-        version: 3.72.0(supports-color@7.2.0)
+        version: 3.75.0(supports-color@7.2.0)
       '@platformatic/sql-inspector':
         specifier: ^0.2.0
         version: 0.2.0
@@ -2187,16 +2187,8 @@ packages:
     resolution: {integrity: sha512-N/qcmd4An6fU0lBXLiu99q3qqybqHfHr106OXSFJkVHgWtKYUVWiW6dxYJk+9G5NDSz7f72d8yZnxj/iddiHhA==}
     engines: {node: '>=22.19.0'}
 
-  '@platformatic/scalar-theme@3.72.0':
-    resolution: {integrity: sha512-JOtQ/U8SoQjPoLmUgSqFXqQb58e7A6frDRLqHt+DTNOiapL4giAfPAWcZhqJsOmvtyvgVIOAGWaLVtJk2E7UJw==}
-    engines: {node: '>=22.19.0'}
-
   '@platformatic/scalar-theme@3.75.0':
     resolution: {integrity: sha512-k9jT2a2L79tZugZkl8k9kwTsLx5ERwzaFwgXV04fslnFNDdhdhjEgT6AL4os/Aue+lNMDiw1SmzI/HuXL4hdVA==}
-    engines: {node: '>=22.19.0'}
-
-  '@platformatic/service@3.72.0':
-    resolution: {integrity: sha512-7fHtnakWOuCpwMfqFKDQe/pqFHCGr4vHBz+tCAcb4QQ8X3+kkqGDK9ZMrVtTeTp8yaidq1skuN0bEIeVtKqX1A==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/service@3.75.0':
@@ -2418,16 +2410,8 @@ packages:
   '@rtsao/scc@1.1.0':
     resolution: {integrity: sha512-zt6OdqaDoOnJ1ZYsCYGt9YmWzDXl4vQdKTyJev62gFhRGKdx7mcT54V9KIjg+d2wi9EXsPvAPKe7i7WjfVWB8g==}
 
-  '@scalar/client-side-rendering@0.3.2':
-    resolution: {integrity: sha512-HXgfSnSQSLaTZupSmN2w4O1Gv0wXdFl+GtrZHQEoNQ4HSzgCtk9fKcmSVxaZiPjyx6eon/x3Ic+Ka5T4tXskyA==}
-    engines: {node: '>=22'}
-
   '@scalar/client-side-rendering@0.4.12':
     resolution: {integrity: sha512-FjzUNhDgMlrIqANp3Lj/2XuRoSL8glyueE6Qc62Y1HzNQEEmk2pmdCTAfrN7bU9L49X5qtNAn3KZdL8ng1taBw==}
-    engines: {node: '>=22'}
-
-  '@scalar/fastify-api-reference@1.62.5':
-    resolution: {integrity: sha512-ONTdXYnwqTGupz4f+8tWuEN9LW2sqXjXC2/63Vf3kZPJKIjDOssk/0WznLaRvVDoJOZUTKWdNd9wi67/uA5+fA==}
     engines: {node: '>=22'}
 
   '@scalar/fastify-api-reference@1.75.0':
@@ -2438,49 +2422,17 @@ packages:
     resolution: {integrity: sha512-9eILWzUcAkHEuYMMvijpSIy69t+Vkq+NudLB/7lgARFTWqXfQpIxW1L3VH7ogKyRie5+E4CNZ3PSvlw6IIfLGw==}
     engines: {node: '>=22'}
 
-  '@scalar/helpers@0.9.0':
-    resolution: {integrity: sha512-M34CLRCttqC1bXthI/QSzQj0s5C6nrU2PFWf/vOT3RpycbiGDGQbqR+5RfFzpOIQvRqbHfNdcRbeiZBw+vCbkQ==}
-    engines: {node: '>=22'}
-
-  '@scalar/json-magic@0.12.17':
-    resolution: {integrity: sha512-Vw2nrUDIjhvMP6vxFtkiiFlabJ6SyTtfn1BsOxgnr1hIB+/rkngMguiDzl5em21VjyfFGIoADia+QWKM2hdcdA==}
-    engines: {node: '>=22'}
-
   '@scalar/json-magic@0.16.0':
     resolution: {integrity: sha512-NXd4v3Ua0w9xv+YJolQBGyXTl/Elb0cWPEl1+hpU78BOKPrfQT3YdDtACGll65uWUgW0W+/1YJA5NKyw0eYUuQ==}
-    engines: {node: '>=22'}
-
-  '@scalar/openapi-parser@0.28.8':
-    resolution: {integrity: sha512-BO98D3TLfKNL80UnE1sIAmI6DQRmOaH0AHnlAooTn1sQjNbRDaeHyRO53EEjo7HjFEdHeQtiRzoXmMB4jvt8AA==}
-    engines: {node: '>=22'}
-
-  '@scalar/openapi-types@0.9.1':
-    resolution: {integrity: sha512-gkGhSkxSzADaBiNg+ZAbJuwj+ZUmzP2Pg9CWZ7ZP+0fck2WjPeDDM7aAbouAm0aQQMF9xBjSPXSA9a/qTHYaTw==}
-    engines: {node: '>=22'}
-
-  '@scalar/openapi-upgrader@0.2.9':
-    resolution: {integrity: sha512-D5b0rGLLZgmkO9mdW2j/ND1KBlH1u3RCpr87HPxv9P9ZSr6PtM5iLqFOJq0ACiaHjY2mikCrxgDmnUEhTzRpHQ==}
     engines: {node: '>=22'}
 
   '@scalar/schemas@0.14.0':
     resolution: {integrity: sha512-tYNfeIOk/G5o/DiW2Yc2tFlNvE42Ls1aHUOQSSeFugjBgv53p3u3tlu7gA5N4uMaS8mQCumURusc/cb4RmiX2g==}
     engines: {node: '>=22'}
 
-  '@scalar/schemas@0.7.2':
-    resolution: {integrity: sha512-6Ble6WcbiKgD3ypIva+wgZv1qIClmeEjXA6jrOo1bKpYUu6sh4e89LZxDK+LULa2jQl/2O5GEaa6aZ0ImlpkHg==}
-    engines: {node: '>=22'}
-
-  '@scalar/types@0.16.2':
-    resolution: {integrity: sha512-QAlCtDVRsX/UV1N9ctLqPsKQy84eceFf4dMnTZM0JhaRfwS/Ovwp8oFf3POSpqQILNiqLFZLE6IV6p/5rNoAag==}
-    engines: {node: '>=22'}
-
   '@scalar/types@0.24.0':
     resolution: {integrity: sha512-x4O8ddCvh+59zwh9Xc+bG2QACxYARcPDfJBYiUzD/hzSxb6vpcms+WKgMksBfYWCZneO6e5Kt6hZFBoE9D9YCg==}
     engines: {node: '>=22'}
-
-  '@scalar/validation@0.6.0':
-    resolution: {integrity: sha512-tpmmG+/xRE2Kn9RpflU3AIyZv08v10+E1ZrJCx7z6+/91zHVxy0M73kC1LT4/8PbYNt85ywyC8+n+D99JdMcGA==}
-    engines: {node: '>=20'}
 
   '@scalar/validation@0.6.7':
     resolution: {integrity: sha512-xvmeYb0LOg9B598oVA/1fs9MvnMdtWjQYG3v2Wgftewizr7tQjsdDYT1TQahlDzqRG+r+ml6zlSkPrFiCE5jHQ==}
@@ -4682,10 +4634,6 @@ packages:
   jsonfile@6.2.1:
     resolution: {integrity: sha512-zwOTdL3rFQ/lRdBnntKVOX6k5cKJwEc1HdilT71BWEu7J41gXIB2MRp+vxduPSwZJPWBxEzv4yH1wYLJGUHX4Q==}
 
-  jsonpointer@5.0.1:
-    resolution: {integrity: sha512-p/nXbhSEcu3pZRdkW1OfJhpsVtW1gd4Wa1fnQc9YLiTfAjn0312eMKimbdIQzuZl9aa9xUGaRlP9T/CJE/ditQ==}
-    engines: {node: '>=0.10.0'}
-
   jsx-ast-utils@3.3.5:
     resolution: {integrity: sha512-ZZow9HBI5O6EPgSJLUb8n2NKgmVWTwCvHGwFuJlMjvLFqlGG6pjirPhtdsseaLZjSibD8eegzmYpUZwoIlj2cQ==}
     engines: {node: '>=4.0'}
@@ -4722,10 +4670,6 @@ packages:
   leven@3.1.0:
     resolution: {integrity: sha512-qsda+H8jTaUaN/x5vzW2rzc+8Rw4TAQ/4KjB46IwK5VH+IlVeeeje/EoZRpiXvIqjFgK84QffqPztGI3VBLG1A==}
     engines: {node: '>=6'}
-
-  leven@4.1.0:
-    resolution: {integrity: sha512-KZ9W9nWDT7rF7Dazg8xyLHGLrmpgq2nVNFUckhqdW3szVP6YhCpp/RAnpmVExA9JvrMynjwSLVrEj3AepHR6ew==}
-    engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
 
   levn@0.4.1:
     resolution: {integrity: sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ==}
@@ -8354,56 +8298,7 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@platformatic/scalar-theme@3.72.0': {}
-
   '@platformatic/scalar-theme@3.75.0': {}
-
-  '@platformatic/service@3.72.0(supports-color@7.2.0)':
-    dependencies:
-      '@fastify/accepts': 5.0.7
-      '@fastify/autoload': 6.5.1
-      '@fastify/cors': 11.3.1
-      '@fastify/deepmerge': 3.2.4
-      '@fastify/error': 4.2.1
-      '@fastify/static': 10.1.7
-      '@fastify/swagger': 9.9.2(supports-color@7.2.0)
-      '@fastify/under-pressure': 9.2.1
-      '@platformatic/basic': 3.72.0(supports-color@7.2.0)
-      '@platformatic/foundation': 3.72.0(supports-color@7.2.0)
-      '@platformatic/generators': 3.72.0(supports-color@7.2.0)
-      '@platformatic/globals': 3.72.0
-      '@platformatic/metrics': 3.72.0
-      '@platformatic/scalar-theme': 3.72.0
-      '@platformatic/telemetry': 3.72.0(supports-color@7.2.0)
-      '@scalar/fastify-api-reference': 1.62.5
-      '@types/node': 22.20.5
-      '@types/ws': 8.18.2
-      ajv: 8.20.0
-      cli-progress: 3.12.0
-      close-with-grace: 2.5.0
-      code-block-writer: 13.0.3
-      colorette: 2.0.20
-      console-table-printer: 2.16.1
-      env-schema: 7.0.0
-      execa: 9.6.1
-      fast-json-patch: 3.1.1
-      fastify: 5.12.7
-      fastify-plugin: 6.0.1
-      graphql: 16.14.2
-      help-me: 5.0.0
-      mercurius: 16.12.0(graphql@16.14.2)
-      minimist: 1.2.8
-      my-ua-parser: 2.0.4
-      ora: 6.3.1
-      pino: 9.14.0
-      pino-pretty: 13.2.0
-      rfdc: 1.4.1
-      semgrator: 0.3.0
-      undici: 7.30.1
-    transitivePeerDependencies:
-      - bufferutil
-      - supports-color
-      - utf-8-validate
 
   '@platformatic/service@3.75.0(supports-color@7.2.0)':
     dependencies:
@@ -8701,26 +8596,12 @@ snapshots:
 
   '@rtsao/scc@1.1.0': {}
 
-  '@scalar/client-side-rendering@0.3.2':
-    dependencies:
-      '@scalar/schemas': 0.7.2
-      '@scalar/types': 0.16.2
-      '@scalar/validation': 0.6.0
-
   '@scalar/client-side-rendering@0.4.12':
     dependencies:
       '@scalar/helpers': 0.16.4
       '@scalar/schemas': 0.14.0
       '@scalar/types': 0.24.0
       '@scalar/validation': 0.6.7
-
-  '@scalar/fastify-api-reference@1.62.5':
-    dependencies:
-      '@scalar/client-side-rendering': 0.3.2
-      '@scalar/openapi-parser': 0.28.8
-      '@scalar/openapi-types': 0.9.1
-      fastify-plugin: 4.5.1
-      github-slugger: 2.0.0
 
   '@scalar/fastify-api-reference@1.75.0':
     dependencies:
@@ -8732,14 +8613,6 @@ snapshots:
 
   '@scalar/helpers@0.16.4': {}
 
-  '@scalar/helpers@0.9.0': {}
-
-  '@scalar/json-magic@0.12.17':
-    dependencies:
-      '@scalar/helpers': 0.9.0
-      pathe: 2.0.3
-      yaml: 2.9.1
-
   '@scalar/json-magic@0.16.0':
     dependencies:
       '@scalar/helpers': 0.16.4
@@ -8747,41 +8620,10 @@ snapshots:
       undici: 7.29.1
       yaml: 2.9.1
 
-  '@scalar/openapi-parser@0.28.8':
-    dependencies:
-      '@scalar/helpers': 0.9.0
-      '@scalar/json-magic': 0.12.17
-      '@scalar/openapi-types': 0.9.1
-      '@scalar/openapi-upgrader': 0.2.9
-      ajv: 8.20.0
-      ajv-draft-04: 1.0.0(ajv@8.20.0)
-      ajv-formats: 3.0.1
-      jsonpointer: 5.0.1
-      leven: 4.1.0
-      yaml: 2.9.1
-
-  '@scalar/openapi-types@0.9.1': {}
-
-  '@scalar/openapi-upgrader@0.2.9':
-    dependencies:
-      '@scalar/openapi-types': 0.9.1
-
   '@scalar/schemas@0.14.0':
     dependencies:
       '@scalar/helpers': 0.16.4
       '@scalar/validation': 0.6.7
-
-  '@scalar/schemas@0.7.2':
-    dependencies:
-      '@scalar/helpers': 0.9.0
-      '@scalar/validation': 0.6.0
-
-  '@scalar/types@0.16.2':
-    dependencies:
-      '@scalar/helpers': 0.9.0
-      nanoid: 5.1.16
-      type-fest: 5.10.0
-      zod: 4.6.7
 
   '@scalar/types@0.24.0':
     dependencies:
@@ -8789,8 +8631,6 @@ snapshots:
       nanoid: 5.1.16
       type-fest: 5.10.0
       zod: 4.6.7
-
-  '@scalar/validation@0.6.0': {}
 
   '@scalar/validation@0.6.7': {}
 
@@ -11458,8 +11298,6 @@ snapshots:
     optionalDependencies:
       graceful-fs: 4.2.11
 
-  jsonpointer@5.0.1: {}
-
   jsx-ast-utils@3.3.5:
     dependencies:
       array-includes: 3.2.0
@@ -11498,8 +11336,6 @@ snapshots:
       readable-stream: 2.3.8
 
   leven@3.1.0: {}
-
-  leven@4.1.0: {}
 
   levn@0.4.1:
     dependencies:
