@@ -34,7 +34,7 @@ importers:
         version: 4.7.1
       wattpm:
         specifier: ^3.72.0
-        version: 3.72.0(supports-color@7.2.0)
+        version: 3.75.0(supports-color@7.2.0)
     devDependencies:
       '@platformatic/runtime':
         specifier: ^3.72.0
