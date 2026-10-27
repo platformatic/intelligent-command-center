@@ -25,7 +25,7 @@ importers:
         version: 1.5.3
       platformatic:
         specifier: ^3.72.0
-        version: 3.72.0(supports-color@7.2.0)
+        version: 3.75.0(supports-color@7.2.0)
       undici:
         specifier: ^7.3.0
         version: 7.30.1
@@ -99,7 +99,7 @@ importers:
         version: 1.12.1
       platformatic:
         specifier: ^3.72.0
-        version: 3.72.0(supports-color@7.2.0)
+        version: 3.75.0(supports-color@7.2.0)
       undici:
         specifier: ^7.1.0
         version: 7.30.1
@@ -299,7 +299,7 @@ importers:
         version: 5.12.7
       platformatic:
         specifier: ^3.72.0
-        version: 3.72.0(supports-color@7.2.0)
+        version: 3.75.0(supports-color@7.2.0)
       snazzy:
         specifier: ^9.0.0
         version: 9.0.0
@@ -480,7 +480,7 @@ importers:
         version: 7.2.1(supports-color@7.2.0)
       platformatic:
         specifier: ^3.72.0
-        version: 3.72.0(supports-color@7.2.0)
+        version: 3.75.0(supports-color@7.2.0)
       semver:
         specifier: ^7.7.2
         version: 7.8.5
@@ -618,7 +618,7 @@ importers:
         version: 0.1.1
       platformatic:
         specifier: ^3.72.0
-        version: 3.72.0(supports-color@7.2.0)
+        version: 3.75.0(supports-color@7.2.0)
       unzipper:
         specifier: ^0.12.3
         version: 0.12.5
@@ -750,7 +750,7 @@ importers:
         version: 8.23.1
       platformatic:
         specifier: ^3.72.0
-        version: 3.72.0(supports-color@7.2.0)
+        version: 3.75.0(supports-color@7.2.0)
       snazzy:
         specifier: ^9.0.0
         version: 9.0.0
@@ -2080,6 +2080,10 @@ packages:
 
   '@platformatic/control@3.72.0':
     resolution: {integrity: sha512-qr+lZUhzmIoyACWSxGLiGo3IswCKjjF5QfkHVjiXliKFthGhjxirzCdhbDjM0n7WjsSXD8dB/39vh6+WMB80Gg==}
+    engines: {node: '>=22.19.0'}
+
+  '@platformatic/control@3.75.0':
+    resolution: {integrity: sha512-tQEYfvV1+ra8aL+ZZh0l9GBOo12cx1kYmHawfrzJhDjwHq7t6lOlz8P/r9PFOLTigVEBW3lnHqzpYCuhoM3bBQ==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/db-authorization@3.75.0':
@@ -5246,8 +5250,8 @@ packages:
     resolution: {integrity: sha512-m0OTbR/5VPNPqO1ph6Fqbj7Hv6QU7gR/tQW40ZqrL1rjgCU85W6C1bJn0BItuJqnR98PWzw7Z8hHeChD1WrgdQ==}
     engines: {node: '>=6'}
 
-  platformatic@3.72.0:
-    resolution: {integrity: sha512-6Fm+F8sZHatgIKvr+QB3uXhbRYkec6YvbvwpFnu94WMuvw80fFL3YycM6qACDcJYfCEoodNoBPtFZW0uK2kQFw==}
+  platformatic@3.75.0:
+    resolution: {integrity: sha512-uavu3sHVzGgY3OwZp2dIlbCqNZMaf+zEuMrg1BptG7haOvLU8U2rZc9oEIPGaPeXjKe1hYag112MDI3QhV3YCg==}
     engines: {node: '>=22.19.0'}
     hasBin: true
 
@@ -6260,6 +6264,11 @@ packages:
 
   wattpm@3.72.0:
     resolution: {integrity: sha512-8kx2f85+9fXujC1R0KSHiXNnfn1G0zwVSKiDi5z8O/EZmnvRvYEm8DCnIxCoymhlMrahJg41TvUkn+fkOV8pJQ==}
+    engines: {node: '>=22.19.0'}
+    hasBin: true
+
+  wattpm@3.75.0:
+    resolution: {integrity: sha512-FWO3ttMnbTjfSntB6Em3/TOgtloar2NNujm4VE7ITHOj8ip1wT1L4xZbYrCBQbcRKwLBfV9WVcT87apx08GM4w==}
     engines: {node: '>=22.19.0'}
     hasBin: true
 
@@ -7876,6 +7885,21 @@ snapshots:
     dependencies:
       '@fastify/error': 4.2.1
       '@platformatic/foundation': 3.72.0(supports-color@7.2.0)
+      help-me: 5.0.0
+      pino: 9.14.0
+      pino-pretty: 13.2.0
+      table: 6.9.0
+      undici: 7.30.1
+      ws: 8.22.0
+    transitivePeerDependencies:
+      - bufferutil
+      - supports-color
+      - utf-8-validate
+
+  '@platformatic/control@3.75.0(supports-color@7.2.0)':
+    dependencies:
+      '@fastify/error': 4.2.1
+      '@platformatic/foundation': 3.75.0(supports-color@7.2.0)
       help-me: 5.0.0
       pino: 9.14.0
       pino-pretty: 13.2.0
@@ -11986,10 +12010,10 @@ snapshots:
       find-up: 3.0.0
       load-json-file: 5.3.0
 
-  platformatic@3.72.0(supports-color@7.2.0):
+  platformatic@3.75.0(supports-color@7.2.0):
     dependencies:
-      '@platformatic/foundation': 3.72.0(supports-color@7.2.0)
-      wattpm: 3.72.0(supports-color@7.2.0)
+      '@platformatic/foundation': 3.75.0(supports-color@7.2.0)
+      wattpm: 3.75.0(supports-color@7.2.0)
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -13126,6 +13150,23 @@ snapshots:
       '@platformatic/foundation': 3.72.0(supports-color@7.2.0)
       '@platformatic/globals': 3.72.0
       '@platformatic/runtime': 3.72.0(supports-color@7.2.0)
+      colorette: 2.0.20
+      pino-pretty: 13.2.0
+      split2: 4.2.0
+      table: 6.9.0
+    transitivePeerDependencies:
+      - bufferutil
+      - supports-color
+      - utf-8-validate
+
+  wattpm@3.75.0(supports-color@7.2.0):
+    dependencies:
+      '@fastify/error': 4.2.1
+      '@fastify/websocket': 11.3.4
+      '@platformatic/control': 3.75.0(supports-color@7.2.0)
+      '@platformatic/foundation': 3.75.0(supports-color@7.2.0)
+      '@platformatic/globals': 3.75.0
+      '@platformatic/runtime': 3.75.0(supports-color@7.2.0)
       colorette: 2.0.20
       pino-pretty: 13.2.0
       split2: 4.2.0
