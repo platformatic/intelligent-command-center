@@ -49,8 +49,8 @@ test('should get the nextjs "use cache" entries', async (t) => {
   assert.deepStrictEqual(entry.tags, ['products'])
   assert.strictEqual(typeof entry.id, 'string')
   assert.strictEqual(typeof entry.cachedAt, 'number')
-  // The deletion time comes from the TTL in Valkey, read some milliseconds after the entry was stored
-  assert.ok(Math.abs(entry.deleteAt - entry.cachedAt - 120_000) < 1000, `${entry.deleteAt - entry.cachedAt}`)
+  // The deletion time comes from the TTL in Valkey (the expire), read some milliseconds after the entry was stored
+  assert.ok(Math.abs(entry.deleteAt - entry.cachedAt - 300_000) < 1000, `${entry.deleteAt - entry.cachedAt}`)
 
   // Only recorded by @platformatic/next versions that read the server references manifest
   if (entry.file !== undefined) {
