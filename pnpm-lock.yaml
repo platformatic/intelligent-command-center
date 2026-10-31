@@ -438,7 +438,7 @@ importers:
         version: 5.1.2
       '@fastify/cookie':
         specifier: ^11.0.0
-        version: 11.1.3
+        version: 11.1.5
       '@fastify/env':
         specifier: ^5.0.1
         version: 5.0.3
@@ -790,7 +790,7 @@ importers:
     dependencies:
       '@fastify/cookie':
         specifier: ^11.0.0
-        version: 11.1.3
+        version: 11.1.5
       '@fastify/env':
         specifier: ^5.0.1
         version: 5.0.3
@@ -1311,8 +1311,8 @@ packages:
   '@fastify/basic-auth@6.3.1':
     resolution: {integrity: sha512-g6rbj93uDVESth5Zo7DWfWEZS9RCbDS9LXMLEk7jPvhWA9xGAxeZ3EVp5rNUV1jO8OFV433Ykcc9pXu68o+13Q==}
 
-  '@fastify/cookie@11.1.3':
-    resolution: {integrity: sha512-RBhlMNsmSG6C5KGiTkhSXBF75xIrUMSytDDBcpnVewhJ8XVYnJTu+SV6FYKXClIRsBuRjOfKbBSULvnPD3X/mg==}
+  '@fastify/cookie@11.1.5':
+    resolution: {integrity: sha512-hs7e0otf7n/lJMpt63EFdQb5/u8kO6DeexEtLPVTybSdItC6SwJ1O0vtTyWvKNR70LZcHLlsUr/y3jFpqtyWRA==}
 
   '@fastify/cors@11.3.1':
     resolution: {integrity: sha512-gZXNzd6FLHzOIfvoK4+Az3Wko2V6Y0MIsLxpyo4AEYl7a9q1JBPwPaxLea4nkr++8FCiJiPpYYo6E02uZW0dqw==}
@@ -1985,6 +1985,7 @@ packages:
   '@opentelemetry/propagator-jaeger@2.12.0':
     resolution: {integrity: sha512-Kz2Vz+NILW7S1WtN4rV1wr76fMtT/RRWvAMFBc91uTIi2dDMXxrfBKNe2KH7yaCfFp1X0xfAuabzuFczvoPB6A==}
     engines: {node: ^18.19.0 || >=20.6.0}
+    deprecated: Package no longer supported. See https://github.com/open-telemetry/opentelemetry-js/pull/7077
     peerDependencies:
       '@opentelemetry/api': '>=1.0.0 <1.10.0'
 
@@ -2040,6 +2041,7 @@ packages:
   '@opentelemetry/sdk-trace-node@2.12.0':
     resolution: {integrity: sha512-9DufH1IlmQMoKAfot5y/FhTP1RnmhLb5K6eKmJO/bvzPjYwPAazoiAUbTZFdPbqxOXN0FEbhZx/e6SB1Og4jmg==}
     engines: {node: ^18.19.0 || >=20.6.0}
+    deprecated: Use @opentelemetry/sdk-trace package
     peerDependencies:
       '@opentelemetry/api': '>=1.0.0 <1.10.0'
 
@@ -2070,10 +2072,6 @@ packages:
     resolution: {integrity: sha512-+1VkjdD0QBLPodGrJUeqarH8VAIvQODIbwh9XpP5Syisf7YoQgsJKPNFoqqLQlu+VQ/tVSshMR6loPMn8U+dPg==}
     engines: {node: '>=14'}
 
-  '@platformatic/basic@3.72.0':
-    resolution: {integrity: sha512-aWmTMhONQ9/U+Yq1XWBYANThWCeEhYsItpv+1AeU1XB+myYJPpUz14mmdBk97iS+dtHZ0QLBWBhNNYesBqv3qw==}
-    engines: {node: '>=22.19.0'}
-
   '@platformatic/basic@3.75.0':
     resolution: {integrity: sha512-fjeOIYDWz2qaaULBAVgRzo0EyXSbtLkTRnxXj2WhDu0/qLlFqZqTbqu8xApYqqPLDWFv0oWIDzzGM0DG+R5kyg==}
     engines: {node: '>=22.19.0'}
@@ -2101,10 +2099,6 @@ packages:
   '@platformatic/fastify-openapi-glue@5.2.0':
     resolution: {integrity: sha512-5Syxh9EHCcxwrTvqRm2jv9Lpw7AUni3EWK95/5aFtIFAtz+POxlCbMaHcz3rdAD+D44nd1ZGqWa6wZ6dKNTqlg==}
 
-  '@platformatic/foundation@3.72.0':
-    resolution: {integrity: sha512-sv5w452Y3+OimHnoIu7YT+O+C4p3s5cf7TodORzdC5O+itUiODR9Rw7Exei14u4DAsLOZrE4/xGvzLncEk3ftA==}
-    engines: {node: '>=22.19.0'}
-
   '@platformatic/foundation@3.75.0':
     resolution: {integrity: sha512-7JJIIZVYwt0feO2LiiZq6g9Pr0uwcQNliKybuNguYOxgpiZTNPOCfKnrQjIE7TloVRq0fdpBqHUV6zHNuInE+Q==}
     engines: {node: '>=22.19.0'}
@@ -2115,10 +2109,6 @@ packages:
 
   '@platformatic/generators@3.75.0':
     resolution: {integrity: sha512-vTX8rLxCARjYWks3GLLcE1LPFUpLAsapGwXM81gJJWMwaoVOmJdJh2UHpcrQVSU3lIPnSOhHWd6u6gLav0kxbQ==}
-    engines: {node: '>=22.19.0'}
-
-  '@platformatic/globals@3.72.0':
-    resolution: {integrity: sha512-U9peexfftZUdP6jdwqVWhwmcQnV2agsJnGFBaEVGEpSVTDJHZ4GmZS3w0+ip7J52WOeWK0ZdUUFprhUU3f8iuw==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/globals@3.75.0':
@@ -2135,20 +2125,12 @@ packages:
     resolution: {integrity: sha512-CSNiWaZ0c5ysyIu2LyenPkJwNbHOTSxEb3e69isFSvDF7Of2KuTAelKmElf8CuveQUa7SwmxNh2yG7bbAfrpgQ==}
     engines: {node: '>= 22.19.0'}
 
-  '@platformatic/itc@3.72.0':
-    resolution: {integrity: sha512-Ydbg9XopYdF6chN9yfZkmC9ponWfVnQKubVyHDcU0AquPKS/rvxRZSvxg8+YP5eimfhbs6glLGYQRoyks1DFZg==}
-    engines: {node: '>=22.19.0'}
-
   '@platformatic/itc@3.75.0':
     resolution: {integrity: sha512-1Wyy0WzQjDTCogR3iBvc+bnehupqvXpY0+/FPCHv2TdFbd8UeiTuwc9aOsrjKvN7uCeKBeCSIcqjg6CT5pFr9w==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/job-queue@0.4.1':
     resolution: {integrity: sha512-oFXAi7DDRVGHqPzfkpcs8i3TKx3ppz4YQ1KIkNEkJWYpzglJv6Xkc/aF4tgUZBaUptEGLorwE4SsEFVGspgh0A==}
-    engines: {node: '>=22.19.0'}
-
-  '@platformatic/metrics@3.72.0':
-    resolution: {integrity: sha512-GOC52O1PK6HXBP8D5jF1138xOh9bjRWoAqWoG8PKgbG9SFkW1AJctat/Ykok0injNn76r2677+gWP1Z2tifaTw==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/metrics@3.75.0':
@@ -2208,10 +2190,6 @@ packages:
 
   '@platformatic/sql-openapi@3.75.0':
     resolution: {integrity: sha512-MRD8KkMUXRxJyOoQNK6FHRS007O+zKaPEHbAQKx4RGqZboY3BdcD4Ys0Eq++N5SMb3X7lUtw93lDsXzUADkH1w==}
-    engines: {node: '>=22.19.0'}
-
-  '@platformatic/telemetry@3.72.0':
-    resolution: {integrity: sha512-UCtlzkBeOzCnnCZ4C/9JrAhy91AZr4qzrrASeltievubh/1ikCvUT1VAaG5gcZdmA0g2kEXOet6daHX8O08Xiw==}
     engines: {node: '>=22.19.0'}
 
   '@platformatic/telemetry@3.75.0':
@@ -7007,7 +6985,7 @@ snapshots:
       '@fastify/error': 4.2.1
       fastify-plugin: 6.0.1
 
-  '@fastify/cookie@11.1.3':
+  '@fastify/cookie@11.1.5':
     dependencies:
       cookie: 2.0.1
       fastify-plugin: 6.0.1
@@ -7063,7 +7041,7 @@ snapshots:
 
   '@fastify/oauth2@8.3.2(supports-color@7.2.0)':
     dependencies:
-      '@fastify/cookie': 11.1.3
+      '@fastify/cookie': 11.1.5
       fastify-plugin: 6.0.1
       simple-oauth2: 5.1.0(supports-color@7.2.0)
     transitivePeerDependencies:
@@ -7093,7 +7071,7 @@ snapshots:
 
   '@fastify/secure-session@8.4.1(bare-events@2.9.2)(bare-url@2.5.5)':
     dependencies:
-      '@fastify/cookie': 11.1.3
+      '@fastify/cookie': 11.1.5
       fastify-plugin: 6.0.1
       sodium-native: 5.2.0(bare-events@2.9.2)(bare-url@2.5.5)
     transitivePeerDependencies:
@@ -7822,27 +7800,6 @@ snapshots:
   '@pkgjs/parseargs@0.11.0':
     optional: true
 
-  '@platformatic/basic@3.72.0(supports-color@7.2.0)':
-    dependencies:
-      '@fastify/error': 4.2.1
-      '@platformatic/foundation': 3.72.0(supports-color@7.2.0)
-      '@platformatic/globals': 3.72.0
-      '@platformatic/itc': 3.72.0
-      '@platformatic/metrics': 3.72.0
-      '@platformatic/telemetry': 3.72.0(supports-color@7.2.0)
-      execa: 9.6.1
-      fast-json-patch: 3.1.1
-      pino: 9.14.0
-      pino-abstract-transport: 2.0.0
-      semver: 7.8.5
-      split2: 4.2.0
-      undici: 7.30.1
-      ws: 8.22.0
-    transitivePeerDependencies:
-      - bufferutil
-      - supports-color
-      - utf-8-validate
-
   '@platformatic/basic@3.75.0(supports-color@7.2.0)':
     dependencies:
       '@fastify/error': 4.2.1
@@ -7959,27 +7916,6 @@ snapshots:
       fastify-plugin: 5.1.0
       js-yaml: 4.3.2
 
-  '@platformatic/foundation@3.72.0(supports-color@7.2.0)':
-    dependencies:
-      '@fastify/deepmerge': 3.2.4
-      '@fastify/error': 4.2.1
-      '@iarna/toml': 2.2.5
-      '@watchable/unpromise': 1.0.2
-      ajv: 8.20.0
-      boring-name-generator: 1.0.3
-      colorette: 2.0.20
-      debug: 4.4.3(supports-color@7.2.0)
-      fast-json-patch: 3.1.1
-      json5: 2.2.3
-      leven: 3.1.0
-      pino: 9.14.0
-      pino-pretty: 13.2.0
-      semver: 7.8.5
-      undici: 7.30.1
-      yaml: 2.9.1
-    transitivePeerDependencies:
-      - supports-color
-
   '@platformatic/foundation@3.75.0(supports-color@7.2.0)':
     dependencies:
       '@fastify/deepmerge': 3.2.4
@@ -8061,12 +7997,6 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@platformatic/globals@3.72.0':
-    dependencies:
-      '@opentelemetry/api': 1.9.1
-      '@platformatic/prom-client': 1.0.0
-      pino: 9.14.0
-
   '@platformatic/globals@3.75.0':
     dependencies:
       '@opentelemetry/api': 1.9.1
@@ -8103,13 +8033,6 @@ snapshots:
       - '@types/node'
       - supports-color
 
-  '@platformatic/itc@3.72.0':
-    dependencies:
-      '@fastify/error': 4.2.1
-      '@opentelemetry/api': 1.9.1
-      '@platformatic/globals': 3.72.0
-      '@watchable/unpromise': 1.0.2
-
   '@platformatic/itc@3.75.0':
     dependencies:
       '@fastify/error': 4.2.1
@@ -8126,13 +8049,6 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
     optional: true
-
-  '@platformatic/metrics@3.72.0':
-    dependencies:
-      '@platformatic/globals': 3.72.0
-      '@platformatic/http-metrics': 0.3.0
-      '@platformatic/prom-client': 1.0.0
-      '@platformatic/promotel': 0.2.2
 
   '@platformatic/metrics@3.75.0':
     dependencies:
@@ -8356,29 +8272,6 @@ snapshots:
       fastify-plugin: 6.0.1
       inflected: 2.1.0
       secure-json-parse: 4.1.1
-    transitivePeerDependencies:
-      - supports-color
-
-  '@platformatic/telemetry@3.72.0(supports-color@7.2.0)':
-    dependencies:
-      '@fastify/swagger': 9.9.2(supports-color@7.2.0)
-      '@opentelemetry/api': 1.9.1
-      '@opentelemetry/core': 2.12.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/exporter-trace-otlp-grpc': 0.223.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/exporter-trace-otlp-proto': 0.223.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/exporter-zipkin': 2.12.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/instrumentation': 0.223.0(@opentelemetry/api@1.9.1)(supports-color@7.2.0)
-      '@opentelemetry/instrumentation-http': 0.223.0(@opentelemetry/api@1.9.1)(supports-color@7.2.0)
-      '@opentelemetry/instrumentation-undici': 0.33.0(@opentelemetry/api@1.9.1)(supports-color@7.2.0)
-      '@opentelemetry/resources': 2.12.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/sdk-node': 0.223.0(@opentelemetry/api@1.9.1)(supports-color@7.2.0)
-      '@opentelemetry/sdk-trace': 2.12.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/sdk-trace-base': 2.12.0(@opentelemetry/api@1.9.1)
-      '@opentelemetry/semantic-conventions': 1.43.0
-      '@platformatic/foundation': 3.72.0(supports-color@7.2.0)
-      '@platformatic/globals': 3.72.0
-      fast-uri: 4.2.2
-      fastify-plugin: 5.1.0
     transitivePeerDependencies:
       - supports-color
 
