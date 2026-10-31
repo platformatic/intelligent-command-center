@@ -447,7 +447,7 @@ importers:
         version: 4.2.1
       '@fastify/jwt':
         specifier: ^10.0.0
-        version: 10.2.5
+        version: 10.2.6
       '@fastify/oauth2':
         specifier: ^8.1.0
         version: 8.3.2(supports-color@7.2.0)
@@ -1341,8 +1341,8 @@ packages:
   '@fastify/http-proxy@11.6.4':
     resolution: {integrity: sha512-JPsbLX9D5X5yES1A6M2yx1i2PGf8eNyKT48j+6pgLIwxfRYpj1MEzR1CwASRvqdZOWhcPmdsZiIKehSgioW6ww==}
 
-  '@fastify/jwt@10.2.5':
-    resolution: {integrity: sha512-pObTiMwxYNYdTZ2E/aoU3REIQAMCFXtXMBcUTP1r60nbPqxQEDbN9zh/SQUEefL7gn+KBOaXcoU/Qmza4NxANA==}
+  '@fastify/jwt@10.2.6':
+    resolution: {integrity: sha512-tnhl0U6foEHz9v/eGh8zh+tMiJlX867h+yv0sCpWAvWcXYCdjt2Ji/szfD1gDWLy/EQKwYt4OZCKCKIjvenwXw==}
 
   '@fastify/merge-json-schemas@0.2.2':
     resolution: {integrity: sha512-d/gx9sRbUCVgGRGzma46wLcwiY8noTqO2Nmjg/vbTARxHRE5bdh5PIL8s97Lt1X7ScRWRW52eVYxwIoPwIdVUA==}
@@ -7027,7 +7027,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@fastify/jwt@10.2.5':
+  '@fastify/jwt@10.2.6':
     dependencies:
       '@fastify/error': 4.2.1
       '@lukeed/ms': 2.0.2
@@ -7839,7 +7839,7 @@ snapshots:
   '@platformatic/db-authorization@3.75.0':
     dependencies:
       '@fastify/error': 4.2.1
-      '@fastify/jwt': 10.2.5
+      '@fastify/jwt': 10.2.6
       fastify-plugin: 6.0.1
       fastify-user: 2.0.0
       leven: 3.1.0
@@ -10428,7 +10428,7 @@ snapshots:
   fastify-user@2.0.0:
     dependencies:
       '@fastify/error': 4.2.1
-      '@fastify/jwt': 10.2.5
+      '@fastify/jwt': 10.2.6
       fastify: 5.12.7
       fastify-plugin: 6.0.1
       get-jwks: 11.0.3
