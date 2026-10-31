@@ -735,7 +735,7 @@ importers:
     devDependencies:
       '@fastify/static':
         specifier: ^10.0.0
-        version: 10.1.7
+        version: 10.1.8
       '@fastify/websocket':
         specifier: ^11.1.0
         version: 11.3.4
@@ -1363,11 +1363,11 @@ packages:
     resolution: {integrity: sha512-V9khuSlcbpupL3ZVKvAsnPtxFWDj41946W17vmRYvL4Ov57lh7ZVyYYioB4SYNf7xdV8qa+ZRQ86Ni9sBE2oQQ==}
     hasBin: true
 
-  '@fastify/send@4.1.2':
-    resolution: {integrity: sha512-PitRBXg/N4IrE5ToLuP7lITI5Mz8MmP13dv2aMtMNfaGfc5W5hNOwHqcsdQdqu0Lwm5cpDiYLkiOsZTgmhyt2Q==}
+  '@fastify/send@4.2.0':
+    resolution: {integrity: sha512-B5Hr+IFsPbqJJQu6FHE2MFpnHfbPlCOVQUPTdm6PxCcilYGrEQsulbO0z9blgbjndIyLJwa2NWFIIjXpPhbwUg==}
 
-  '@fastify/static@10.1.7':
-    resolution: {integrity: sha512-7+lUiPRraENCiULgjhcqZyWSW6qnwIT87Is0u3c2Z3iGEEEGB45wJhYxzrSdzu12gHM4qcviEYcPEiCe4J6MCQ==}
+  '@fastify/static@10.1.8':
+    resolution: {integrity: sha512-3CbgWOXJX8f46xxsuOgQl9h0lyQQiABMG40kxRF5PWJk4LyBW5m3mLZoW5glnm2TUTC1gVFCBnqOt5S6zIIIrg==}
 
   '@fastify/swagger@9.9.2':
     resolution: {integrity: sha512-ayxItVgf/1axBvw33lqsA5ns02YMpT1r59G/HCJraRNWWBzvLgN+oiCBPhuzTiN67TvctlCYkG0+40WLKYuusQ==}
@@ -7081,7 +7081,7 @@ snapshots:
       - bare-url
       - react-native-b4a
 
-  '@fastify/send@4.1.2':
+  '@fastify/send@4.2.0':
     dependencies:
       '@lukeed/ms': 2.0.2
       escape-html: 1.0.3
@@ -7089,11 +7089,11 @@ snapshots:
       http-errors: 2.0.1
       mime: 3.0.0
 
-  '@fastify/static@10.1.7':
+  '@fastify/static@10.1.8':
     dependencies:
       '@fastify/accept-negotiator': 2.1.1
       '@fastify/error': 4.2.1
-      '@fastify/send': 4.1.2
+      '@fastify/send': 4.2.0
       content-disposition: 3.0.0
       fastify-plugin: 6.0.1
       fastq: 1.20.3
@@ -7867,7 +7867,7 @@ snapshots:
       '@fastify/cors': 11.3.1
       '@fastify/deepmerge': 3.2.4
       '@fastify/error': 4.2.1
-      '@fastify/static': 10.1.7
+      '@fastify/static': 10.1.8
       '@fastify/swagger': 9.9.2(supports-color@7.2.0)
       '@platformatic/basic': 3.75.0(supports-color@7.2.0)
       '@platformatic/db-authorization': 3.75.0
@@ -7942,7 +7942,7 @@ snapshots:
       '@fastify/error': 4.2.1
       '@fastify/http-proxy': 11.6.4
       '@fastify/reply-from': 12.7.1
-      '@fastify/static': 10.1.7
+      '@fastify/static': 10.1.8
       '@fastify/swagger': 9.9.2(supports-color@7.2.0)
       '@fastify/view': 12.0.1
       '@platformatic/basic': 3.75.0(supports-color@7.2.0)
@@ -8161,7 +8161,7 @@ snapshots:
       '@fastify/cors': 11.3.1
       '@fastify/deepmerge': 3.2.4
       '@fastify/error': 4.2.1
-      '@fastify/static': 10.1.7
+      '@fastify/static': 10.1.8
       '@fastify/swagger': 9.9.2(supports-color@7.2.0)
       '@fastify/under-pressure': 9.2.1
       '@platformatic/basic': 3.75.0(supports-color@7.2.0)
@@ -8311,7 +8311,7 @@ snapshots:
 
   '@platformatic/vite@3.75.0(supports-color@7.2.0)':
     dependencies:
-      '@fastify/static': 10.1.7
+      '@fastify/static': 10.1.8
       '@platformatic/basic': 3.75.0(supports-color@7.2.0)
       '@platformatic/foundation': 3.75.0(supports-color@7.2.0)
       '@platformatic/globals': 3.75.0
@@ -11271,7 +11271,7 @@ snapshots:
   mercurius@16.12.0(graphql@16.14.2):
     dependencies:
       '@fastify/error': 4.2.1
-      '@fastify/static': 10.1.7
+      '@fastify/static': 10.1.8
       '@fastify/websocket': 11.3.4
       fastify-plugin: 6.0.1
       graphql: 16.14.2
