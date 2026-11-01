@@ -378,7 +378,7 @@ importers:
         version: 17.4.2
       mercurius:
         specifier: ^16.0.0
-        version: 16.12.0(graphql@16.14.2)
+        version: 16.12.1(graphql@16.14.2)
       mermaid:
         specifier: ^11.0.0
         version: 11.17.2
@@ -505,7 +505,7 @@ importers:
         version: 5.12.7
       mercurius:
         specifier: ^16.0.0
-        version: 16.12.0(graphql@16.14.2)
+        version: 16.12.1(graphql@16.14.2)
       nock:
         specifier: ^14.0.0
         version: 14.0.17
@@ -2783,10 +2783,6 @@ packages:
     resolution: {integrity: sha512-MGkxfQ4AC2HDycZ12kDrKab9GbPChraCjfJz6ySbV04zthNrcrijbpPJLwap6wP4Ij0T8TbBl9Y4TMkzQinmiA==}
     engines: {node: '>= 22.21.0'}
 
-  aggregate-error@3.1.0:
-    resolution: {integrity: sha512-4I7Td01quW/RpocfNayFdFVk1qSuoh0E7JrbRJ16nH01HhKFQ88INq9Sd+nd72zqRySlr9BmDA8xlEJ6vJMrYA==}
-    engines: {node: '>=8'}
-
   ajv-draft-04@1.0.0:
     resolution: {integrity: sha512-mv00Te6nmYbRp5DCwclxtt7yV/joXJPGS7nM+97GdxvuttCOfgI3K4U25zboyeX0O+myI8ERluxQe5wljMmVIw==}
     peerDependencies:
@@ -3174,10 +3170,6 @@ packages:
 
   classcat@5.0.5:
     resolution: {integrity: sha512-JhZUT7JFcQy/EzW605k/ktHtncoo9vnyW/2GspNYwFlN1C/WmjuV/xtS04e9SOkL2sTdw0VAZ2UGCcQ9lR6p6w==}
-
-  clean-stack@2.2.0:
-    resolution: {integrity: sha512-4diC9HaTE+KRAMWhDhrGOECgWZxoevMc5TlkObMqNSsVU62PYzXZ/SMTjzyGAFF1YusgxGcSWTEXBhp0CPwQ1A==}
-    engines: {node: '>=6'}
 
   cli-cursor@4.0.0:
     resolution: {integrity: sha512-VGtlMu3x/4DOtIUwEkRezxUZ2lBacNJCHash0N0WeZDBS+7Ux1dm3XWAgWYxLJFMMdOeXMHXorshEFhbMSGelg==}
@@ -4174,8 +4166,8 @@ packages:
   graphemer@1.4.0:
     resolution: {integrity: sha512-EtKwoO6kxCL9WO5xipiHTZlSzBm7WLT627TqC/uVRd0HKmq8NXyebnNYxDoBi7wt8eTWrUrKXCOVaFq9x1kgag==}
 
-  graphql-jit@0.8.9:
-    resolution: {integrity: sha512-h3CUhDa9c0OfFU2UkTNZLHBNtGTMVbsgLSesNgsEB+Dr5eglRuqDVxrMONj5q7RO8jOctoSFcgNU01W0BInEpw==}
+  graphql-jit@0.8.10:
+    resolution: {integrity: sha512-vvjth/yqAW+zhPYXhNVntJGTR2j9O0Z+/f+j6Jyr5AxlzOMh7jglW5SLfUGxkstewrUSniwUDvod8jcm3zz8gA==}
     peerDependencies:
       graphql: '>=15'
 
@@ -4297,10 +4289,6 @@ packages:
   imurmurhash@0.1.4:
     resolution: {integrity: sha512-JmXMZ6wuvDmLiHEml9ykzqO6lwFbof0GG4IkcGaENdCRDDmMVnny7s5HsIgHCbaq0w2MyPhDqkhTUgS2LU2PHA==}
     engines: {node: '>=0.8.19'}
-
-  indent-string@4.0.0:
-    resolution: {integrity: sha512-EdDDZu4A2OyIK7Lr/2zG+w5jmbuk1DVBnEwREQvBzspBJkCEbRa8GxU1lghYcaGJCnRWibjDXlq779X1/y5xwg==}
-    engines: {node: '>=8'}
 
   inflected@2.1.0:
     resolution: {integrity: sha512-hAEKNxvHf2Iq3H60oMBHkB4wl5jn3TPF3+fXek/sRwAB5gP9xWs4r7aweSF95f99HFoz69pnZTcu8f0SIHV18w==}
@@ -4750,8 +4738,8 @@ packages:
     resolution: {integrity: sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==}
     engines: {node: '>= 0.4'}
 
-  mercurius@16.12.0:
-    resolution: {integrity: sha512-00AZMStfln/Gml1SO5y1SdwUl3YV4zckkaUUStmdfs0/VxjlXHSAk9hNt9Cli9PJC+Uev6zAgxBL499WjWWYIg==}
+  mercurius@16.12.1:
+    resolution: {integrity: sha512-hYiL89ShIhUAhgZyza2C2g6ObawjB4zIsK9Fbw031nTPh9Hw0yETY3TiplWpjX8Qx4rsYIkkVosSb8pvtF5rMQ==}
     engines: {node: ^20.9.0 || >=22.0.0}
     peerDependencies:
       graphql: ^16.0.0 || ^17.0.0
@@ -5049,10 +5037,6 @@ packages:
   p-locate@6.0.0:
     resolution: {integrity: sha512-wPrq66Llhl7/4AGC6I+cqxT07LhXvWL08LNXz1fENOw0Ap4sRZZ/gZpTTJ5jpurzzzfS2W/Ge9BY3LgLjCShcw==}
     engines: {node: ^12.20.0 || ^14.13.1 || >=16.0.0}
-
-  p-map@4.0.0:
-    resolution: {integrity: sha512-/bjOqmgETBYB5BoEeGVea8dmvHb2m9GLy1E9W43yeyfP6QQCZGFNa+XRceJEuDB6zqr+gKpIAmlLebMpykw/MQ==}
-    engines: {node: '>=10'}
 
   p-try@2.2.0:
     resolution: {integrity: sha512-R4nPAVTAU0B9D35/Gk3uJf/7XYbQcyohSKdvAxIRSNghFl4e71hVoGnBNQz9cWaXxO2I10KTC+3jMdvvoKw6dQ==}
@@ -5593,6 +5577,10 @@ packages:
   safe-stable-stringify@2.5.0:
     resolution: {integrity: sha512-b3rppTKm9T+PsVCBEOUR46GWI7fdOs00VKZ1+9c1EWDaDMvjQc6tUwuFyIprgGgTcWoVHSKrU8H31ZHA2e0RHA==}
     engines: {node: '>=10'}
+
+  safe-stable-stringify@3.0.0:
+    resolution: {integrity: sha512-1z5+QfsSGAtBGJrCw2DP9cwfdvSEMRN4BKKaZxFIKwcwRbshkrtKzzueVFAJ2d1QJm+J3AmpYvI88jFnlEZmyg==}
+    engines: {node: '>=18'}
 
   safer-buffer@2.1.2:
     resolution: {integrity: sha512-YZo3K82SD7Riyi0E1EQPojLz7kpepnSQI9IyPbHHg1XXXevb5dJI7tpyN2ADxGcQbHG7vcyRHk0cbwqcQriUtg==}
@@ -7378,7 +7366,7 @@ snapshots:
     dependencies:
       '@fastify/error': 4.2.1
       graphql: 16.14.2
-      mercurius: 16.12.0(graphql@16.14.2)
+      mercurius: 16.12.1(graphql@16.14.2)
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -7967,7 +7955,7 @@ snapshots:
       help-me: 5.0.0
       iovalkey: 0.4.0(supports-color@7.2.0)
       json-schema-traverse: 1.0.0
-      mercurius: 16.12.0(graphql@16.14.2)
+      mercurius: 16.12.1(graphql@16.14.2)
       minimist: 1.2.8
       msgpackr: 1.12.1
       my-ua-parser: 2.0.4
@@ -8008,7 +7996,7 @@ snapshots:
       abstract-logger: 0.2.5
       fastify: 5.12.7
       graphql: 16.14.2
-      mercurius: 16.12.0(graphql@16.14.2)
+      mercurius: 16.12.1(graphql@16.14.2)
       metaline: 1.1.0
       pino: 9.14.0
       undici: 7.30.1
@@ -8187,7 +8175,7 @@ snapshots:
       fastify-plugin: 6.0.1
       graphql: 16.14.2
       help-me: 5.0.0
-      mercurius: 16.12.0(graphql@16.14.2)
+      mercurius: 16.12.1(graphql@16.14.2)
       minimist: 1.2.8
       my-ua-parser: 2.0.4
       ora: 6.3.1
@@ -8222,7 +8210,7 @@ snapshots:
       graphql-scalars: 1.26.0(graphql@16.14.2)
       graphql-type-json: 0.3.2(graphql@16.14.2)
       inflected: 2.1.0
-      mercurius: 16.12.0(graphql@16.14.2)
+      mercurius: 16.12.1(graphql@16.14.2)
     transitivePeerDependencies:
       - bufferutil
       - supports-color
@@ -8946,11 +8934,6 @@ snapshots:
 
   acquerello@4.0.3: {}
 
-  aggregate-error@3.1.0:
-    dependencies:
-      clean-stack: 2.2.0
-      indent-string: 4.0.0
-
   ajv-draft-04@1.0.0(ajv@8.20.0):
     optionalDependencies:
       ajv: 8.20.0
@@ -9396,8 +9379,6 @@ snapshots:
   cjs-module-lexer@2.3.0: {}
 
   classcat@5.0.5: {}
-
-  clean-stack@2.2.0: {}
 
   cli-cursor@4.0.0:
     dependencies:
@@ -10678,7 +10659,7 @@ snapshots:
 
   graphemer@1.4.0: {}
 
-  graphql-jit@0.8.9(graphql@16.14.2):
+  graphql-jit@0.8.10(graphql@16.14.2):
     dependencies:
       '@graphql-typed-document-node/core': 3.2.0(graphql@16.14.2)
       fast-json-stringify: 7.1.0
@@ -10796,8 +10777,6 @@ snapshots:
   import-meta-resolve@4.2.0: {}
 
   imurmurhash@0.1.4: {}
-
-  indent-string@4.0.0: {}
 
   inflected@2.1.0: {}
 
@@ -11268,19 +11247,18 @@ snapshots:
 
   math-intrinsics@1.1.0: {}
 
-  mercurius@16.12.0(graphql@16.14.2):
+  mercurius@16.12.1(graphql@16.14.2):
     dependencies:
       '@fastify/error': 4.2.1
       '@fastify/static': 10.1.8
       '@fastify/websocket': 11.3.4
       fastify-plugin: 6.0.1
       graphql: 16.14.2
-      graphql-jit: 0.8.9(graphql@16.14.2)
+      graphql-jit: 0.8.10(graphql@16.14.2)
       mqemitter: 7.1.0
-      p-map: 4.0.0
       quick-lru: 7.3.0
       readable-stream: 4.8.0
-      safe-stable-stringify: 2.5.0
+      safe-stable-stringify: 3.0.0
       secure-json-parse: 4.1.1
       single-user-cache: 2.1.0
       tiny-lru: 13.1.0
@@ -11634,10 +11612,6 @@ snapshots:
   p-locate@6.0.0:
     dependencies:
       p-limit: 4.0.0
-
-  p-map@4.0.0:
-    dependencies:
-      aggregate-error: 3.1.0
 
   p-try@2.2.0: {}
 
@@ -12220,6 +12194,8 @@ snapshots:
       ret: 0.5.1
 
   safe-stable-stringify@2.5.0: {}
+
+  safe-stable-stringify@3.0.0: {}
 
   safer-buffer@2.1.2: {}
 
