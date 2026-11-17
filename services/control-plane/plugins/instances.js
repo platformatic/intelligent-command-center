@@ -753,6 +753,15 @@ module.exports = fp(async function (app) {
       version: scalerVersion
     }
 
+    // The pods of a version learn whether it is staged before starting, for their
+    // Durable Objects, see durable-objects.js
+    const durableObjects = app.durableObjectsRegistration
+      ? await app.durableObjectsRegistration(deployment).catch(err => {
+        ctx.logger.error({ err }, 'cannot resolve the Durable Objects state of the version')
+        return null
+      })
+      : null
+
     return {
       application,
       deploymentVersion,
@@ -762,7 +771,8 @@ module.exports = fp(async function (app) {
       iccServices,
       enableOpenTelemetry,
       enableSlicerInterceptor,
-      enableTrafficInterceptor
+      enableTrafficInterceptor,
+      ...(durableObjects ? { durableObjects } : {})
     }
   })
 

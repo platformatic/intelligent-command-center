@@ -1913,6 +1913,9 @@ test('should throw ApplicationNameNotFound when controller name is empty string'
   assert.strictEqual(statusCode, 400, body)
 
   const error = JSON.parse(body)
+  // Under skew protection, which the tests above leave enabled in the environment, a refusal also tells the pod to
+  // start its Durable Objects staged: see the test of the explicit versions
+  delete error.durableObjects
   assert.deepStrictEqual(error, {
     statusCode: 400,
     code: 'PLT_CONTROL_PLANE_APPLICATION_NAME_NOT_FOUND',
@@ -2188,6 +2191,9 @@ test('should throw error when applicationName in request does not match database
   assert.strictEqual(statusCode, 400, body)
 
   const error = JSON.parse(body)
+  // Under skew protection, which the tests above leave enabled in the environment, a refusal also tells the pod to
+  // start its Durable Objects staged: see the test of the explicit versions
+  delete error.durableObjects
   assert.deepStrictEqual(error, {
     statusCode: 400,
     code: 'PLT_CONTROL_PLANE_MACHINE_ASSIGNED_TO_DIFFERENT_APPLICATION',
@@ -3309,6 +3315,13 @@ test('explicit versions reuse their deployment on scale-up but not across versio
   const mismatch = await registerPod(wrongImage)
   assert.strictEqual(mismatch.statusCode, 409, mismatch.body)
   assert.strictEqual(JSON.parse(mismatch.body).code, 'PLT_CONTROL_PLANE_VERSION_DEPLOYMENT_MISMATCH')
+  // A refused pod is told to start its Durable Objects staged: it is part of no accepted version. The rest of the
+  // error is the usual one, and a failure of ICC itself says nothing.
+  assert.deepStrictEqual(JSON.parse(mismatch.body).durableObjects, { staged: true })
+  assert.strictEqual(JSON.parse(mismatch.body).statusCode, 409)
+  assert.strictEqual(JSON.parse(mismatch.body).error, 'Conflict')
+  assert.match(JSON.parse(mismatch.body).message, /already bound to another controller or image/)
+  assert.strictEqual(JSON.parse(unavailable.body).durableObjects, undefined)
   assert.strictEqual((await entities.generation.find()).length, 2)
 
   // A reconnect from the same pod also remains on its original deployment.

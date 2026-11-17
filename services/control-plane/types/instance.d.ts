@@ -9,5 +9,6 @@ export interface Instance {
   deploymentId?: string | null;
   machineId: string;
   namespace: string;
+  promotedGeneration?: number | null;
   status: "running" | "starting" | "stopped";
 }

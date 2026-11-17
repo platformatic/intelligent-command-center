@@ -356,6 +356,18 @@ module.exports = fp(async function (app) {
       await forceExpireWorkflow(version, { log: ctx.logger, workflowUrl })
     }
 
+    // A version with Durable Objects is never expired by the checker before its
+    // pods drained: reaching here with them undrained is the manual, forced
+    // path, recorded with what the last drain left (see durable-objects.js).
+    if (version.status === 'draining' && app.recordDurableObjectsForcedExpiry) {
+      // The row as it is now: the caller can hold it from before the drain which completed
+      const [current] = await app.platformatic.entities.versionRegistry.find({ where: { id: { eq: version.id } }, limit: 1 })
+
+      if (current && !app.durableObjectsDrained(current) && await app.deploymentHasDurableObjects(current.deploymentId, ctx)) {
+        await app.recordDurableObjectsForcedExpiry(current, ctx)
+      }
+    }
+
     // Two-phase, so a failure is retryable. `pending-expire` is the documented
     // funnel into `expired` -- intent recorded, teardown not yet done -- and the
     // draining checker already polls it. Recording the intent BEFORE expiring is

@@ -22,7 +22,9 @@ module.exports = async function (fastify, opts) {
               'trigger-flamegraph',
               'trigger-heapprofile',
               'start-profiling',
-              'stop-profiling'
+              'stop-profiling',
+              'durable-objects-promote',
+              'durable-objects-drain'
             ]
           },
           params: {
@@ -50,14 +52,27 @@ module.exports = async function (fastify, opts) {
       const { podId: machineId } = request.params
       const { command, params } = request.body
 
-      // Profiling commands change a running pod: a user needs app:write on
-      // the pod's Watt. Internal callers (scaler) carry no user.
+      // Profiling and Durable Objects commands change a running pod: a user
+      // needs app:write on the pod's Watt. Internal callers (scaler,
+      // control-plane) carry no user.
       if (request.user) {
         const machine = await fastify.getMachineDetails(machineId)
         if (!machine?.applicationId) {
           throw new PermissionDeniedError('app:write', `pod ${machineId}`)
         }
         request.assertCan('app:write', machine.applicationId)
+      }
+
+      // The Durable Objects commands order the deployments of an application: only control-plane sends them, with the
+      // generation it persisted. A user could otherwise approve a deployment past every later approval of ICC.
+      if (command.startsWith('durable-objects-')) {
+        if (request.user) {
+          throw new PermissionDeniedError('internal', `command ${command}`)
+        }
+
+        if (command === 'durable-objects-promote' && !(Number.isInteger(params?.generation) && params.generation >= 1)) {
+          return reply.code(400).send({ success: false, message: 'The durable-objects-promote command requires a positive integer generation' })
+        }
       }
 
       try {

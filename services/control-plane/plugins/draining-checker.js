@@ -167,7 +167,9 @@ module.exports = fp(async function (app) {
       const adviseMode = resolveActuation(skewPolicy.mode).routing === 'plan'
       const drainAge = now - drainedAt
       const policyName = version.expirePolicy || 'http-traffic'
+      const policy = policies[policyName] ?? policies['http-traffic']
       const isWorkflow = policyName === 'workflow'
+
       const gracePeriodMs = isWorkflow ? skewPolicy.workflowGracePeriodMs : skewPolicy.httpGracePeriodMs
       const maxAliveMs = isWorkflow ? skewPolicy.workflowMaxAliveMs : skewPolicy.httpMaxAliveMs
 
@@ -180,13 +182,38 @@ module.exports = fp(async function (app) {
         maxAliveSec: Math.round(maxAliveMs / 1000)
       }, 'evaluating draining version')
 
+      // A version whose pods run Durable Objects (Lavoratore) is asked to drain
+      // them on every check, from the moment it drains, whatever its policy and
+      // traffic say: the policy decides when nobody needs the version, the drain
+      // is the condition for tearing it down (see durable-objects.js). In every
+      // mode: the drain is a command to the application, not a change of the
+      // cluster, and the version is draining only once the new one is live.
+      const durable = app.deploymentHasDurableObjects ? await app.deploymentHasDurableObjects(version.deploymentId, ctx) : false
+      let drained = true
+
+      if (durable) {
+        const drain = await app.drainDurableObjectsVersion(version, ctx).catch(err => {
+          app.log.error({ err, appLabel: version.appLabel, versionLabel: version.versionLabel }, 'failed to drain the Durable Objects of the draining version')
+          return null
+        })
+        drained = drain?.status === 'drained'
+      }
+
       // Advise mode: ICC never force-expires a draining version. It records a
       // single recommendation once the version is ripe; the customer decides to
       // expire it (-> pending-expire), and the teardown is then confirmed by
       // confirmPendingExpires above. The grace/max-alive/traffic branches below
-      // are the manage-mode force path.
+      // are the manage-mode force path. A version whose Durable Objects are not
+      // drained is not ripe: the recommendation waits for them, and past
+      // max-alive the version is reported as overdue instead.
       if (adviseMode) {
-        if (drainAge >= gracePeriodMs) {
+        if (!drained) {
+          if (drainAge > maxAliveMs) {
+            await app.markDurableObjectsOverdue(version, ctx).catch(err => {
+              app.log.error({ err, appLabel: version.appLabel, versionLabel: version.versionLabel }, 'failed to mark the draining version overdue')
+            })
+          }
+        } else if (drainAge >= gracePeriodMs) {
           await recommendOnce(version, drainAge > maxAliveMs ? 'max-alive' : 'traffic-zero', ctx)
         }
         continue
@@ -202,14 +229,23 @@ module.exports = fp(async function (app) {
         continue
       }
 
-      // 2. Past max alive — force expire regardless (manage mode; advise returned above)
+      // 2. Past max alive — force expire regardless (manage mode; advise returned above).
+      // Unless its Durable Objects are not drained yet: then the version is
+      // reported as overdue and kept, since killing it would lose the warm
+      // handover of its objects; only a manual expiry does that.
+      if (drainAge > maxAliveMs && !drained) {
+        await app.markDurableObjectsOverdue(version, ctx).catch(err => {
+          app.log.error({ err, appLabel: version.appLabel, versionLabel: version.versionLabel }, 'failed to mark the draining version overdue')
+        })
+        continue
+      }
+
       if (drainAge > maxAliveMs) {
         app.log.info({
           appLabel: version.appLabel,
           versionLabel: version.versionLabel
         }, 'expiring draining version — max alive exceeded')
 
-        const policy = policies[policyName]
         if (policy.forceExpire) {
           await policy.forceExpire(version, { log: app.log, workflowUrl })
         }
@@ -239,8 +275,16 @@ module.exports = fp(async function (app) {
         continue
       }
 
-      const policy = policies[policyName]
       const expire = await policy.shouldExpire(version, { getVersionRPS, log: app.log, workflowUrl })
+
+      if (expire && !drained) {
+        app.log.info({
+          appLabel: version.appLabel,
+          versionLabel: version.versionLabel,
+          drainStatus: version.drainStatus?.status
+        }, 'policy check passed, but the Durable Objects of the version are not drained yet — keeping it')
+        continue
+      }
 
       if (expire) {
         app.log.info({

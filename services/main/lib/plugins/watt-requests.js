@@ -15,13 +15,21 @@ module.exports = fp(async function (fastify) {
     'trigger-heapprofile',
     'start-profiling',
     'stop-profiling',
-    'run-scheduled-job'
+    'run-scheduled-job',
+    'durable-objects-promote',
+    'durable-objects-drain'
   ])
   // Commands whose frame carries a requestId, because the pod answers with the
   // result of the execution once it is done. Sending a requestId for anything
   // else would register a correlation which is never settled.
-  const resultCommands = new Set(['run-scheduled-job'])
+  const resultCommands = new Set(['run-scheduled-job', 'durable-objects-promote', 'durable-objects-drain'])
+  // Commands whose caller waits for the pod's answer: the dispatch resolves with
+  // it, within the command timeout, instead of reporting it out of band as the
+  // scheduler does. The pod answers these quickly: a drain is started and its
+  // progress reported, not awaited.
+  const awaitedCommands = new Set(['durable-objects-promote', 'durable-objects-drain'])
   const resultTimeout = fastify.config.PLT_APPLICATION_COMMAND_RESULT_TIMEOUT
+  const awaitedResultTimeout = fastify.config.PLT_APPLICATION_COMMAND_TIMEOUT
   // requestId -> the dispatch awaiting the pod's execution result
   const pendingResults = new Map()
 
@@ -35,17 +43,18 @@ module.exports = fp(async function (fastify) {
     return connection && (connection.readyState === undefined || connection.readyState === 1)
   }
 
-  function trackPendingResult (requestId, machineId, connection, metadata) {
-    const pending = { machineId, connection, metadata }
+  function trackPendingResult (requestId, machineId, connection, metadata, waiter = null) {
+    const timeout = waiter ? awaitedResultTimeout : resultTimeout
+    const pending = { machineId, connection, metadata, waiter }
     pending.timer = setTimeout(() => {
       settlePendingResult(requestId, {
         success: false,
         error: {
           name: 'Error',
-          message: `Machine ${machineId} did not report the result of the command within ${resultTimeout}ms`
+          message: `Machine ${machineId} did not report the result of the command within ${timeout}ms`
         }
       })
-    }, resultTimeout)
+    }, timeout)
     pending.timer.unref?.()
     pendingResults.set(requestId, pending)
   }
@@ -69,6 +78,13 @@ module.exports = fp(async function (fastify) {
 
     clearTimeout(pending.timer)
     pendingResults.delete(requestId)
+
+    // An awaited command hands the answer to its caller; the others are
+    // reconciled with the scheduler run they belong to
+    if (pending.waiter) {
+      pending.waiter(execution)
+      return true
+    }
 
     fastify.reportJobExecutionResult(pending.metadata, execution).catch(err => {
       fastify.log.error({ err, requestId }, 'Failed to report a command execution result')
@@ -160,10 +176,20 @@ module.exports = fp(async function (fastify) {
       })
     }
 
+    let answer = null
+
     if (requestId) {
       // Registered before the write so a reply arriving immediately still
       // finds its correlation.
-      trackPendingResult(requestId, machineId, connection, options.metadata)
+      let waiter = null
+
+      if (awaitedCommands.has(command)) {
+        answer = new Promise(resolve => {
+          waiter = resolve
+        })
+      }
+
+      trackPendingResult(requestId, machineId, connection, options.metadata, waiter)
     }
 
     try {
@@ -171,6 +197,12 @@ module.exports = fp(async function (fastify) {
     } catch (err) {
       discardPendingResult(requestId)
       throw err
+    }
+
+    if (answer) {
+      // { success, result } or { success: false, error }, as the pod answered
+      const { success, result, error } = await answer
+      return { triggered: true, requestId, success, ...(result === undefined ? {} : { result }), ...(error === undefined ? {} : { error }) }
     }
 
     return requestId ? { triggered: true, requestId } : { triggered: true }
@@ -340,6 +372,8 @@ module.exports = fp(async function (fastify) {
   fastify.addHook('onClose', async () => {
     for (const pending of pendingResults.values()) {
       clearTimeout(pending.timer)
+      // A caller waiting for the answer is not left hanging
+      pending.waiter?.({ success: false, error: { name: 'Error', message: 'The service is closing' } })
     }
     pendingResults.clear()
   })

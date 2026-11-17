@@ -2,6 +2,7 @@
 
 'use strict'
 
+const { STATUS_CODES } = require('node:http')
 const fp = require('fastify-plugin')
 const errors = require('../plugins/errors')
 
@@ -123,6 +124,18 @@ module.exports = fp(async function (app) {
               },
               required: ['mode'],
               additionalProperties: false
+            },
+            // For the pods of a version under skew protection: a staged pod
+            // receives no Durable Objects until ICC promotes it, see
+            // plugins/durable-objects.js (watt-extra applies it to the
+            // Lavoratore applications only)
+            durableObjects: {
+              type: 'object',
+              properties: {
+                staged: { type: 'boolean' }
+              },
+              required: ['staged'],
+              additionalProperties: false
             }
           },
           required: [
@@ -136,21 +149,42 @@ module.exports = fp(async function (app) {
         }
       }
     },
-    handler: async (req) => {
+    handler: async (req, reply) => {
       const { machineId, namespace } = authMachineRequest(req.params.podId, req.context)
       const { applicationName, apiVersion = 'v2', buildDeploymentId = null } = req.body
 
       const logger = req.log.child({ machineId })
       const ctx = { req, logger }
 
-      const { application, ...instanceConfig } = await app.initApplicationInstance(
-        applicationName,
-        machineId,
-        namespace,
-        apiVersion,
-        ctx,
-        { buildDeploymentId }
-      )
+      let registration
+
+      try {
+        registration = await app.initApplicationInstance(
+          applicationName,
+          machineId,
+          namespace,
+          apiVersion,
+          ctx,
+          { buildDeploymentId }
+        )
+      } catch (err) {
+        // A pod which is refused is part of no accepted version: when ICC
+        // orchestrates Durable Objects, the refusal tells Watt-extra to start
+        // its Lavoratore applications staged, so that it receives no objects
+        // (see docs/durable-objects.md). Failures of ICC itself say nothing.
+        const durableObjects = app.durableObjectsRefusal?.(err)
+        if (!durableObjects) throw err
+
+        return reply.code(err.statusCode).send({
+          statusCode: err.statusCode,
+          code: err.code,
+          error: STATUS_CODES[err.statusCode],
+          message: err.message,
+          durableObjects
+        })
+      }
+
+      const { application, ...instanceConfig } = registration
 
       return {
         applicationId: application.id,
@@ -199,6 +233,15 @@ module.exports = fp(async function (app) {
       const ctx = { req, logger }
 
       await app.saveApplicationInstanceStatus(instance, status, ctx)
+
+      // A pod which connects, or connects again, receives the state of its
+      // version with Durable Objects: the promotion it may have missed
+      if (status === 'running' && app.reconcileDurableObjectsPod) {
+        app.reconcileDurableObjectsPod(instance, ctx).catch(err => {
+          logger.error({ err }, 'cannot reconcile the Durable Objects state of the pod')
+        })
+      }
+
       return {}
     }
   })
@@ -286,6 +329,14 @@ module.exports = fp(async function (app) {
         { metadata, services },
         ctx
       )
+
+      // The state says whether the pod runs Durable Objects: the promotion of
+      // its version, if any, can be delivered now
+      if (app.reconcileDurableObjectsPod) {
+        app.reconcileDurableObjectsPod(instance, ctx).catch(err => {
+          logger.error({ err }, 'cannot reconcile the Durable Objects state of the pod')
+        })
+      }
 
       // Register/coordinate the cron jobs detected in the watt runtime.
       // Failures must not prevent the state from being saved.

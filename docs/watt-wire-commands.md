@@ -192,6 +192,88 @@ The immediate `200` response is a dispatch acknowledgement:
 It does not mean the scheduled job succeeded. Main reconciles the later
 WebSocket reply with the cron run identified by `x-plt-cron-message-id`.
 
+### `durable-objects-promote` / `durable-objects-drain`
+
+These commands orchestrate the Durable Objects of Lavoratore applications
+(`@platformatic/lavoratore`) across the versions of an application under skew
+protection. Control-plane sends them to one pod at a time through
+`POST /api/pods/:podId/command`, and the HTTP response carries the pod's
+answer: unlike the scheduler command, the caller waits for the reply, within
+`PLT_APPLICATION_COMMAND_TIMEOUT`.
+
+**ICC to Watt-extra**
+
+```json
+{ "requestId": "...", "command": "durable-objects-promote", "params": { "generation": 3 } }
+{ "requestId": "...", "command": "durable-objects-drain", "params": { "wait": false, "generation": 3 } }
+```
+
+`generation` is the approval generation of the application: an integer which
+grows with every approval, persisted by control-plane and shared by every pod
+and retry of that approval. Watt-extra forwards each command to every
+Lavoratore application of the runtime, as the runtime messages
+`plt:lavoratore:promote` and `plt:lavoratore:drain`, and aggregates their
+answers.
+
+**Watt-extra to ICC**
+
+Both commands answer `success: true` once they ran; what they did is in the
+`result`. `success: false` with an `error` means the command itself failed, in
+watt-extra or in an application. A promotion reports whether every application
+was promoted:
+
+```json
+{
+  "requestId": "...",
+  "success": true,
+  "result": {
+    "promoted": true,
+    "applications": { "objects": { "promoted": true, "status": "applied", "generation": 3, "admission": 2 } }
+  }
+}
+```
+
+`status` is `applied` (the generation applied the classes of the deployment),
+`duplicate` (it was applied already), `superseded` (a newer approval was applied
+meanwhile), `unadopted` (the catalog of the application is not ordered by ICC)
+or `generation-required`. A promotion which did not promote the pod answers
+`promoted: false` in the same `result`, and control-plane sends it again
+later.
+
+A drain answers `success: true` with the progress of the drain:
+
+```json
+{
+  "requestId": "...",
+  "success": true,
+  "result": {
+    "status": "draining",
+    "applications": { "objects": { "status": "draining" } }
+  }
+}
+```
+
+The drain carries the approval generation of the version which replaced the
+draining one. An application drains only once that approval is the last one it
+applied: before, it answers `waiting`, which the aggregate reports as
+`draining`; after, the version was approved again, and it answers
+`superseded`, reported as `partial`.
+
+`status` is `draining` while the pod moves its objects away, then `drained`,
+`blocked` (some objects have no eligible target, with their count and
+namespaces) or `partial` (some moves failed, with the counts). Applications
+without Durable Objects placed across pods have no handler for the commands:
+watt-extra lists them under `skipped` and does not wait for them. With
+`wait: false`, which control-plane always sends, the application answers at
+once: it starts the drain, or reports the result of the last one, so
+control-plane repeats the command on every check until every pod of the
+version answers `drained`. Without it the application waits for the drain,
+which can take longer than the command timeout.
+
+An older Watt-extra ignores both commands, and main reports the missing reply
+as a timeout. Main accepts both commands from control-plane only, not from a
+user.
+
 ## Delivery and failure semantics
 
 - Main returns `503` if no ICC instance has an open connection for the

@@ -138,6 +138,22 @@
         },
         {
           "method": "POST",
+          "path": "/approvalGenerations"
+        },
+        {
+          "method": "PUT",
+          "path": "/approvalGenerations"
+        },
+        {
+          "method": "PUT",
+          "path": "/approvalGenerations/{appLabel}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/approvalGenerations/{appLabel}"
+        },
+        {
+          "method": "POST",
           "path": "/routingGenerations"
         },
         {

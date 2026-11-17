@@ -161,6 +161,15 @@ module.exports = fp(async function (app) {
         buildDeploymentId: after.buildDeploymentId
       }, 'workload rolled in place to a new image; keeping its version, which skew protection cannot pin')
 
+      // The new image is a new deployment for its Durable Objects: the active version takes a new approval generation,
+      // so that the pods of the new image apply their classes and are promoted (see durable-objects.js). The pods of
+      // the previous image keep theirs, and drain when the rollout stops them.
+      if (live.status === STATES.ACTIVE) {
+        const approvalGeneration = await bumpApprovalGeneration(live.appLabel, tx)
+        await entities.versionRegistry.save({ input: { id: live.id, approvalGeneration }, tx })
+        defer(ctx, async () => { await app.deliverDurableObjectsPromotion?.(live.id, afterCommit(ctx)) })
+      }
+
       defer(ctx, () => app.emitUpdate('icc', {
         topic: 'ui-updates/deployments',
         type: 'version-status-changed',
@@ -281,6 +290,19 @@ module.exports = fp(async function (app) {
       tx
     })
 
+    // The version takes the next approval generation of the application: the
+    // pods with Durable Objects apply their classes under it, and are promoted
+    // once they did (see durable-objects.js). Assigned to every version, since
+    // whether its pods run Durable Objects is known only once they report
+    // their state. The counter follows commit order, like the routing
+    // generation, since it is bumped under the application lock.
+    const approvalGeneration = await bumpApprovalGeneration(version.appLabel, tx)
+    await entities.versionRegistry.save({
+      input: { id: version.id, approvalGeneration, overdueAt: null, drainStatus: null },
+      tx
+    })
+    defer(ctx, async () => { await app.deliverDurableObjectsPromotion?.(version.id, afterCommit(ctx)) })
+
     if (app.sendVersionRegistryActivity && ctx.req?.activities) {
       defer(ctx, () => app.sendVersionRegistryActivity(version.applicationId, version.versionLabel, 'active', ctx))
     }
@@ -332,6 +354,8 @@ module.exports = fp(async function (app) {
         appLabel: version.appLabel,
         versionLabel: v.versionLabel
       }, 'marked version as draining')
+      // Its Durable Objects, if any, start moving to the new version now
+      defer(ctx, async () => { await app.startDurableObjectsDrain?.(v.id, afterCommit(ctx)) })
     }
 
     defer(ctx, () => app.emitUpdate('icc', {
@@ -1404,6 +1428,12 @@ module.exports = fp(async function (app) {
   // unreachable peer holds the version's advisory lock and its database
   // transaction open for the duration, queueing every other transition for that
   // application behind it.
+  // The context of an action deferred past the commit: without the transaction, which is over by then
+  function afterCommit (ctx) {
+    const { tx: _, __afterCommit: __, ...rest } = ctx
+    return rest
+  }
+
   function defer (ctx, fn) {
     if (!ctx.__afterCommit) ctx.__afterCommit = []
     ctx.__afterCommit.push(fn)
@@ -1415,6 +1445,20 @@ module.exports = fp(async function (app) {
     for (const fn of queued) {
       await fn().catch((err) => ctx.logger?.error?.({ err }, 'deferred notification failed'))
     }
+  }
+
+  // Raise the application's approval generation, under the same lock and for
+  // the same reason as the routing generation below. Returns the new value.
+  async function bumpApprovalGeneration (appLabel, tx) {
+    const { sql } = app.platformatic
+    const rows = await tx.query(sql`
+      INSERT INTO approval_generations (app_label, generation)
+      VALUES (${appLabel}, 1)
+      ON CONFLICT (app_label)
+      DO UPDATE SET generation = approval_generations.generation + 1
+      RETURNING generation
+    `)
+    return Number(rows[0]?.generation ?? 1)
   }
 
   // Raise the application's routing generation. Must be called inside the

@@ -144,6 +144,7 @@ async function startControlPlane (t, entities = {}, env = {}) {
   await db.query(sql`DELETE FROM "version_audit"`)
   await db.query(sql`DELETE FROM "skew_protection_policies"`)
   await db.query(sql`DELETE FROM "version_registry"`)
+  await db.query(sql`DELETE FROM "approval_generations"`)
   await db.query(sql`DELETE FROM "generations_deployments"`)
   await db.query(sql`DELETE FROM "generations_applications_configs"`)
   await db.query(sql`DELETE FROM "graphs"`)

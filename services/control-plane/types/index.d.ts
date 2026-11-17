@@ -5,6 +5,7 @@ import { type FastifyInstance } from 'fastify'
 import { type Application } from './application.ts'
 import { type ApplicationsConfig } from './applicationsConfig.ts'
 import { type ApplicationState } from './applicationState.ts'
+import { type ApprovalGeneration } from './approvalGeneration.ts'
 import { type Deployment } from './deployment.ts'
 import { type DeployToken } from './deployToken.ts'
 import { type Generation } from './generation.ts'
@@ -21,6 +22,7 @@ import { type VersionRegistry } from './versionRegistry.ts'
 export { type Application } from './application.ts'
 export { type ApplicationsConfig } from './applicationsConfig.ts'
 export { type ApplicationState } from './applicationState.ts'
+export { type ApprovalGeneration } from './approvalGeneration.ts'
 export { type Deployment } from './deployment.ts'
 export { type DeployToken } from './deployToken.ts'
 export { type Generation } from './generation.ts'
@@ -38,6 +40,7 @@ export interface Entities extends DatabaseEntities {
   application: Entity<Application>
   applicationsConfig: Entity<ApplicationsConfig>
   applicationState: Entity<ApplicationState>
+  approvalGeneration: Entity<ApprovalGeneration>
   deployment: Entity<Deployment>
   deployToken: Entity<DeployToken>
   generation: Entity<Generation>
@@ -56,6 +59,7 @@ export interface EntityTypes {
   application: Application
   applicationsConfig: ApplicationsConfig
   applicationState: ApplicationState
+  approvalGeneration: ApprovalGeneration
   deployment: Deployment
   deployToken: DeployToken
   generation: Generation
@@ -74,6 +78,7 @@ export interface EntitiesHooks {
   addEntityHooks(entityName: 'application', hooks: EntityHooks<Application>): any
   addEntityHooks(entityName: 'applicationsConfig', hooks: EntityHooks<ApplicationsConfig>): any
   addEntityHooks(entityName: 'applicationState', hooks: EntityHooks<ApplicationState>): any
+  addEntityHooks(entityName: 'approvalGeneration', hooks: EntityHooks<ApprovalGeneration>): any
   addEntityHooks(entityName: 'deployment', hooks: EntityHooks<Deployment>): any
   addEntityHooks(entityName: 'deployToken', hooks: EntityHooks<DeployToken>): any
   addEntityHooks(entityName: 'generation', hooks: EntityHooks<Generation>): any
@@ -113,6 +118,15 @@ getSchema(schemaId: 'applicationState'): {
     description: string,
     type: string,
     properties: { [x in keyof ApplicationState]: { type: string, nullable?: boolean } },
+    required: string[]
+  }
+
+getSchema(schemaId: 'approvalGeneration'): {
+    '$id': string,
+    title: string,
+    description: string,
+    type: string,
+    properties: { [x in keyof ApprovalGeneration]: { type: string, nullable?: boolean } },
     required: string[]
   }
 
