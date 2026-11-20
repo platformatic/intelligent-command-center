@@ -206,10 +206,12 @@ async function startMachinist (t, opts = {}) {
 
   machinist.post('/k8s/controllers/:namespace/:name', async (req) => {
     const { namespace, name } = req.params
-    const { replicas } = req.body
+    const { replicas, remove } = req.body
     const providerMetadata = { ...req.query }
-    opts.setPodController?.({ controllerId: name, namespace, replicas, providerMetadata })
-    return { name, replicas, labels: {}, providerMetadata }
+    opts.setPodController?.({ controllerId: name, namespace, replicas, providerMetadata, remove })
+    // What machinist did with the machines to remove first, when some were named: see opts.removal
+    const removal = remove ? opts.removal?.(remove) : undefined
+    return removal ? { name, replicas, labels: {}, providerMetadata, removal } : { name, replicas, labels: {}, providerMetadata }
   })
 
   t?.after(async () => {

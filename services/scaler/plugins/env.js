@@ -51,6 +51,15 @@ const schema = {
     PLT_SCALER_WINDOW_MIN_FRACTION: { type: 'number', default: 0.1 },
     PLT_ICC_SESSION_SECRET: { type: 'string' },
 
+    // Scale down of the applications with Durable Objects, see plugins/durable-objects.js. The time the pods to remove
+    // have to drain before the count is lowered: 0 lowers it at once, as without Durable Objects.
+    PLT_SCALER_DURABLE_OBJECTS_DRAIN_TIMEOUT_MS: { type: 'number', default: 20000 },
+    PLT_SCALER_DURABLE_OBJECTS_DRAIN_POLL_MS: { type: 'number', default: 2000 },
+    // After how long a drained pod which the provider did not remove is resumed
+    PLT_SCALER_DURABLE_OBJECTS_VERIFY_DELAY_MS: { type: 'number', default: 60000 },
+    // How often the drained pods which stayed are looked at, until they are gone or confirmed that they resumed
+    PLT_SCALER_DURABLE_OBJECTS_RECONCILE_MS: { type: 'number', default: 10000 },
+
     // LoadPredictor (v2) - Global config
     PLT_SIGNALS_SCALER_RECONNECT_TIMEOUT_MS: { type: 'number', default: 5000 },
     PLT_SIGNALS_SCALER_READINESS_DELAY_MS: { type: 'number', default: 10000 },

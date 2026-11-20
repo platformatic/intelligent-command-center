@@ -78,7 +78,9 @@ class Machinist {
     return this.getController(controllerId, namespace, providerMetadata)
   }
 
-  async updateController (controllerId, namespace, replicas, providerMetadata = {}) {
+  // options.remove names the machines to remove first when the count is lowered. Returns what machinist answered:
+  // with `removal`, which tells whether it could, when machines were named to a machinist which knows of them.
+  async updateController (controllerId, namespace, replicas, providerMetadata = {}, options = {}) {
     const reqId = `update-${namespace}-${controllerId}`
 
     const prevSignal = this.#abortControllers.get(reqId)
@@ -99,7 +101,7 @@ class Machinist {
         method: 'POST',
         query: providerMetadata,
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ replicas }),
+        body: JSON.stringify(options.remove?.length > 0 ? { replicas, remove: options.remove } : { replicas }),
         dispatcher: this.#dispatcher,
         signal: ac.signal
       })
@@ -121,6 +123,12 @@ class Machinist {
         'Failed to update controller replicas'
       )
       throw new errors.FAILED_TO_UPDATE_CONTROLLER(error)
+    }
+
+    try {
+      return await body.json()
+    } catch {
+      return null
     }
   }
 

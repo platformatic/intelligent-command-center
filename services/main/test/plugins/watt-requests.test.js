@@ -153,6 +153,20 @@ test('an awaited command resolves with the answer of the pod', async (t) => {
   assert.strictEqual(server.handleMachineCommandReply('durable-pod-2', JSON.stringify({ requestId: sent[2].requestId, success: true, result: {} })), false)
   server.handleMachineCommandReply(podId, JSON.stringify({ requestId: sent[2].requestId, success: true, result: { status: 'draining', applications: {} } }))
   assert.strictEqual((await waiting).result.status, 'draining')
+  // The list of the objects of the pod is awaited like the others
+  const listing = server.executeMachineCommand(podId, 'durable-objects-list')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.strictEqual(sent[3].command, 'durable-objects-list')
+  const list = { total: 1, truncated: false, objects: [{ application: 'objects', className: 'Counter', id: 'a1', name: 'a', state: 'active' }] }
+  server.handleMachineCommandReply(podId, JSON.stringify({ requestId: sent[3].requestId, success: true, result: list }))
+  assert.deepStrictEqual((await listing).result, list)
+
+  // The resume of a drained pod is awaited as well
+  const resuming = server.executeMachineCommand(podId, 'durable-objects-resume')
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepStrictEqual(sent[4], { requestId: sent[4].requestId, command: 'durable-objects-resume', params: {} })
+  server.handleMachineCommandReply(podId, JSON.stringify({ requestId: sent[4].requestId, success: true, result: { resumed: true, applications: {} } }))
+  assert.deepStrictEqual((await resuming).result, { resumed: true, applications: {} })
 })
 
 test('an awaited command fails when the pod does not answer within the command timeout', async (t) => {

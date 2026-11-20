@@ -270,9 +270,57 @@ control-plane repeats the command on every check until every pod of the
 version answers `drained`. Without it the application waits for the drain,
 which can take longer than the command timeout.
 
+`durable-objects-resume` ends the drain of a pod, which then receives objects
+again. It takes no parameter, and answers
+`{ "resumed": true, "applications": { ... } }`, with `skipped` for the
+applications which have no handler for it: `resumed` is then false, since such
+an application can still be draining. The scaler sends it around a scale down,
+see [Durable Objects](durable-objects.md#scale-down): once per deployment to a
+pod it is about to drain, which tells that the pods can be resumed, and to the
+drained pods which were not removed. Watt-extra runs the drains and the resumes of a pod one at a
+time, in the order they arrived.
+
 An older Watt-extra ignores both commands, and main reports the missing reply
-as a timeout. Main accepts both commands from control-plane only, not from a
-user.
+as a timeout. Main accepts these commands from the services of ICC only, the
+control plane and the scaler, not from a user.
+
+### `durable-objects-list`
+
+Asks a pod for the Durable Objects it holds. It is sent like the commands
+above, to one pod at a time, and its answer is awaited. It changes nothing in
+the pod. The scaler sends it to choose the pods to remove on a scale down, the
+ones which hold the fewest objects.
+
+```json
+{ "requestId": "...", "command": "durable-objects-list", "params": {} }
+```
+
+Watt-extra forwards it to every Lavoratore application of the runtime, as the
+runtime message `plt:lavoratore:objects`, and answers with their objects:
+
+```json
+{
+  "requestId": "...",
+  "success": true,
+  "result": {
+    "total": 2,
+    "truncated": false,
+    "applications": ["objects"],
+    "objects": [
+      { "application": "objects", "className": "Counter", "internal": false, "id": "5855...b4c0", "name": "b", "state": "active", "storageBytes": 12288, "webSockets": 0, "inflight": 0, "lastUsed": 1794999600000 }
+    ]
+  }
+}
+```
+
+`state` is `active`, or `hibernated` for an object evicted while its
+hibernatable WebSockets stay open. An application lists at most its 1000 most
+recently used objects: `total` counts them all, and `truncated` tells when some
+are missing. `applications` are those which listed their objects, even none,
+and `skipped` those whose Lavoratore predates the message: a pod where none
+listed and some were skipped cannot list, one where some listed misses the
+objects of the skipped ones, and one where all listed and `objects` is empty
+holds no object. A watt-extra which predates the command does not answer it.
 
 ## Delivery and failure semantics
 

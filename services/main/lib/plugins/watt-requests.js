@@ -17,17 +17,19 @@ module.exports = fp(async function (fastify) {
     'stop-profiling',
     'run-scheduled-job',
     'durable-objects-promote',
-    'durable-objects-drain'
+    'durable-objects-drain',
+    'durable-objects-list',
+    'durable-objects-resume'
   ])
   // Commands whose frame carries a requestId, because the pod answers with the
   // result of the execution once it is done. Sending a requestId for anything
   // else would register a correlation which is never settled.
-  const resultCommands = new Set(['run-scheduled-job', 'durable-objects-promote', 'durable-objects-drain'])
+  const resultCommands = new Set(['run-scheduled-job', 'durable-objects-promote', 'durable-objects-drain', 'durable-objects-list', 'durable-objects-resume'])
   // Commands whose caller waits for the pod's answer: the dispatch resolves with
   // it, within the command timeout, instead of reporting it out of band as the
   // scheduler does. The pod answers these quickly: a drain is started and its
   // progress reported, not awaited.
-  const awaitedCommands = new Set(['durable-objects-promote', 'durable-objects-drain'])
+  const awaitedCommands = new Set(['durable-objects-promote', 'durable-objects-drain', 'durable-objects-list', 'durable-objects-resume'])
   const resultTimeout = fastify.config.PLT_APPLICATION_COMMAND_RESULT_TIMEOUT
   const awaitedResultTimeout = fastify.config.PLT_APPLICATION_COMMAND_TIMEOUT
   // requestId -> the dispatch awaiting the pod's execution result

@@ -24,7 +24,9 @@ module.exports = async function (fastify, opts) {
               'start-profiling',
               'stop-profiling',
               'durable-objects-promote',
-              'durable-objects-drain'
+              'durable-objects-drain',
+              'durable-objects-list',
+              'durable-objects-resume'
             ]
           },
           params: {
@@ -63,8 +65,9 @@ module.exports = async function (fastify, opts) {
         request.assertCan('app:write', machine.applicationId)
       }
 
-      // The Durable Objects commands order the deployments of an application: only control-plane sends them, with the
-      // generation it persisted. A user could otherwise approve a deployment past every later approval of ICC.
+      // The Durable Objects commands order the deployments of an application, and drain and resume its pods: only the
+      // services of ICC send them, the control plane with the generation it persisted, and the scaler around a scale
+      // down. A user could otherwise approve a deployment past every later approval of ICC.
       if (command.startsWith('durable-objects-')) {
         if (request.user) {
           throw new PermissionDeniedError('internal', `command ${command}`)

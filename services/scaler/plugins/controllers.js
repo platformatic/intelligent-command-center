@@ -131,10 +131,80 @@ module.exports = fp(async function (app) {
     return controller
   })
 
+  // The scale downs in progress here, by controller: { superseded, done }. With Durable Objects one takes a while, see
+  // scaleDown(), and a newer decision for the controller can come meanwhile: a higher minimum, or load. The newer one
+  // wins: the one in progress stops, resumes the pods it drained and writes nothing, and the newer one runs after it.
+  // So the provider is also told the machines to remove by one request at a time for a controller, as machinist asks.
+  //
+  // This holds for the decisions taken by this process, which is the leader for all the scaling but the one of a
+  // scale configuration saved through another replica of ICC: see docs/durable-objects.md for what is not covered.
+  const scalingDown = new Map()
+
+  // Lowers the count of a controller. With Durable Objects the pods to remove are chosen and drained first, the
+  // provider is told to remove those, and the ones which stay are resumed: see plugins/durable-objects.js. Whatever
+  // fails in that, the count is lowered as without Durable Objects. Returns false when a newer decision superseded
+  // this one, and the count was not changed.
+  async function scaleDown (applicationId, controller, replicas, current) {
+    let prepared = null
+
+    try {
+      // The plugin is optional: without it the count is lowered as without Durable Objects
+      if (app.hasDecorator('prepareDurableObjectsScaleDown')) {
+        prepared = await app.prepareDurableObjectsScaleDown(applicationId, controller, replicas, () => current.superseded)
+      }
+    } catch (err) {
+      app.log.warn({ err, applicationId, controllerId: controller.controllerId }, 'Cannot drain the Durable Objects of the pods to remove')
+    }
+
+    if (current.superseded) {
+      if (prepared) {
+        await app.abortDurableObjectsScaleDown(prepared)
+      }
+
+      return false
+    }
+
+    let answer
+
+    try {
+      answer = await app.machinist.updateController(
+        controller.controllerId,
+        controller.namespace,
+        replicas,
+        controller.providerMetadata ?? {},
+        prepared?.remove.length > 0 ? { remove: prepared.remove } : {}
+      )
+    } catch (err) {
+      if (prepared) {
+        await app.abortDurableObjectsScaleDown(prepared)
+      }
+
+      throw err
+    }
+
+    if (prepared) {
+      await app.settleDurableObjectsScaleDown(prepared, answer?.removal)
+    }
+
+    return true
+  }
+
   app.decorate('updateControllerReplicas', async (applicationId, replicas, reason = null, controller = null, options = {}) => {
     controller = controller || await app.getApplicationController(applicationId)
     if (controller === null) {
       throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(applicationId)
+    }
+
+    // This decision is newer than a scale down still in progress for the controller, which stops for it. That one can
+    // have lowered the count already, when it was past its preparation: the controller is read again.
+    const previous = scalingDown.get(controller.id)
+
+    if (previous) {
+      previous.superseded = true
+      await previous.done
+
+      const rows = await app.platformatic.entities.controller.find({ where: { id: { eq: controller.id } }, limit: 1 })
+      controller = rows[0] ?? controller
     }
 
     const oldReplicas = controller.replicas
@@ -146,12 +216,32 @@ module.exports = fp(async function (app) {
     }
 
     // Apply scaling decision via the provider
-    await app.machinist.updateController(
-      controller.controllerId,
-      controller.namespace,
-      replicas,
-      controller.providerMetadata ?? {}
-    )
+    if (replicasDiff < 0) {
+      const current = { superseded: false, done: null }
+      let finish
+      current.done = new Promise(resolve => { finish = resolve })
+      scalingDown.set(controller.id, current)
+
+      try {
+        if (!(await scaleDown(applicationId, controller, replicas, current))) {
+          app.log.info({ applicationId, replicas }, 'The scale down was superseded by a newer decision, skipping update')
+          return
+        }
+      } finally {
+        if (scalingDown.get(controller.id) === current) {
+          scalingDown.delete(controller.id)
+        }
+
+        finish()
+      }
+    } else {
+      await app.machinist.updateController(
+        controller.controllerId,
+        controller.namespace,
+        replicas,
+        controller.providerMetadata ?? {}
+      )
+    }
 
     await app.platformatic.entities.controller.save({
       input: {

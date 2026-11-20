@@ -130,13 +130,91 @@ drain.
 
 ## Scale-down
 
-Scaling a version down is not driven by ICC yet. The pods removed by the
-ReplicaSet drain their objects at shutdown, within `placement.drainTimeout` of
-the application, which must stay below the termination grace period of the pod.
-Objects left behind recover on demand on another pod from their replica once
-the record of the member expires. Draining the chosen pods before the replica
-count changes, and steering the ReplicaSet to remove those pods, is future work
-in the scaler and machinist.
+When the scaler lowers the replica count of an application with Durable
+Objects, it chooses the pods to remove, drains them while they still run, and
+asks the provider to remove those pods and not others:
+
+1. It asks every running pod of the controller how many objects it holds,
+   with `durable-objects-list`, and chooses the pods which hold the fewest, as
+   many as the count goes down by, so that the fewest objects move. Among the
+   pods which hold as many, the newest go first, and those which cannot tell
+   last. Machines which did not start yet are expected to go first, so fewer
+   running pods are chosen when there are some. Only the machines which
+   machinist reports as controlled by that controller are considered: its
+   labels can also match the pods of another one. Each pod is judged by the
+   deployment it registered with, not by the one of the controller: during an
+   in-place rollout the pods of two versions share a controller, and only
+   those of a deployment which runs Lavoratore and whose version is active are
+   chosen.
+2. It checks that the pods of each deployment can be resumed, by sending
+   `durable-objects-resume` to one of the chosen pods, once per deployment. A
+   pod which is not draining answers that it resumed, and nothing changes. When
+   the pod does not answer, i.e. its Watt-extra predates the command, no pod of
+   the deployment is drained.
+3. It sends the chosen pods `durable-objects-drain` with `wait: false`, and
+   again every `PLT_SCALER_DURABLE_OBJECTS_DRAIN_POLL_MS` (2 seconds) until
+   they answer `drained`. The whole preparation, from the first read of the
+   control plane and of machinist, takes
+   `PLT_SCALER_DURABLE_OBJECTS_DRAIN_TIMEOUT_MS` at most (20 seconds), with
+   the pods asked ten at a time. When the time runs out the count is
+   lowered all the same: the pods finish draining while they stop, within
+   `placement.drainTimeout` of the application, as any pod which is removed.
+4. It lowers the count through machinist, naming the pods which took the drain
+   as the machines to `remove`. Machinist answers with `removal`, which tells
+   whether it could ask the provider for them: on Kubernetes they get the
+   lowest pod deletion cost, which is a preference, and on ECS the other tasks
+   are protected from the scale in. The scaler does not depend on which it is.
+5. A pod which was sent a drain and is not removed receives no objects until
+   it restarts, so it is resumed. Every such pod is tracked from before the
+   command leaves, whatever it answered, until it is gone or confirmed that it
+   resumed. It is resumed at once when machinist could not ask for it
+   (`steered` is false, or machinist predates `remove` and answers no
+   `removal`), when it did not take the drain, or when the count could not be
+   lowered; and after `PLT_SCALER_DURABLE_OBJECTS_VERIFY_DELAY_MS` (60 seconds)
+   when machinist could, if it is still there. A pod which does not confirm is
+   asked again every `PLT_SCALER_DURABLE_OBJECTS_RECONCILE_MS` (10 seconds),
+   for 30 minutes at most.
+
+Whatever does not apply or fails, the count is lowered as without Durable
+Objects: an application whose pods reported no Lavoratore service, a pod which
+is not connected, a control plane or a main service which does not answer.
+`PLT_SCALER_DURABLE_OBJECTS_DRAIN_TIMEOUT_MS=0` turns all of it off.
+
+A newer decision for the controller supersedes a scale down which is still
+draining: a higher minimum, a scale up for load, another scale down, or a
+decision to keep the count. The one in progress stops, resumes the pods it
+drained and writes nothing, neither to the provider nor to ICC, and the newer
+one runs after it. So the requests which name machines for a controller also
+reach machinist one at a time, as it requires.
+
+A pod is resumed only by the scale down which drained it last: a later one
+which drains the same pod takes it over, and the check of the earlier one
+leaves it alone. The pods of a version which is being retired, i.e. draining
+or expired, are drained by the control plane, which waits for them before the
+version is torn down: the scaler neither drains nor resumes them, and lowers
+the count of such a version as without Durable Objects.
+
+Limits of this version:
+
+- It is done by the leader of the scaler, which takes all the scaling
+  decisions but one: a scale configuration saved through another replica of
+  ICC is applied by that replica, which lowers the count without draining.
+  Such a decision is not ordered with a scale down the leader is preparing.
+- A scale down which removes more than 100 machines, which is what machinist
+  takes, lowers the count without draining.
+- The scale down of a controller waits for the drain, for 20 seconds at most.
+  A scale up of the same controller decided meanwhile stops it, and waits for
+  it to stop, which is quick.
+- When several decisions wait behind a scale down which is draining, they run
+  in the order they wake up in, not the one they were asked in.
+- The pods to resume are kept in the memory of the scaler. If ICC restarts
+  while a drained pod which the provider did not remove waits to be resumed,
+  that pod stays drained until it restarts.
+- A version which starts being retired just after the scaler checked that it
+  is active can have a pod resumed under it: the check and the resume are two
+  steps. The window is the time of one command. Closing it needs the pod to
+  know which drain a resume ends, which Lavoratore does not have yet. For the
+  same reason the check that the pods can be resumed sends a real resume.
 
 ## Operations
 
