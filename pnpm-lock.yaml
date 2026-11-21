@@ -735,7 +735,7 @@ importers:
     devDependencies:
       '@fastify/static':
         specifier: ^10.0.0
-        version: 10.1.10
+        version: 10.1.12
       '@fastify/websocket':
         specifier: ^11.1.0
         version: 11.3.7
@@ -1366,8 +1366,8 @@ packages:
   '@fastify/send@4.2.0':
     resolution: {integrity: sha512-B5Hr+IFsPbqJJQu6FHE2MFpnHfbPlCOVQUPTdm6PxCcilYGrEQsulbO0z9blgbjndIyLJwa2NWFIIjXpPhbwUg==}
 
-  '@fastify/static@10.1.10':
-    resolution: {integrity: sha512-CGwOoZiKg5m4SAqeiS8bzCSKDa71DMFQ7QeVsuWBOrfFu32DpVZWFFb0cpEg7e54YK6HZZsl4g/wfoKMnRQMUw==}
+  '@fastify/static@10.1.12':
+    resolution: {integrity: sha512-D0pmf8OgurIsKiIjxC8ZJP/bCYnUSAiU6PS/se/6Me63UoliAu8FqrzDRX8FdgJMqFMXy45ISlfUZ1Gi6AJnqA==}
 
   '@fastify/swagger@9.9.2':
     resolution: {integrity: sha512-ayxItVgf/1axBvw33lqsA5ns02YMpT1r59G/HCJraRNWWBzvLgN+oiCBPhuzTiN67TvctlCYkG0+40WLKYuusQ==}
@@ -7167,7 +7167,7 @@ snapshots:
       http-errors: 2.0.1
       mime: 3.0.0
 
-  '@fastify/static@10.1.10':
+  '@fastify/static@10.1.12':
     dependencies:
       '@fastify/accept-negotiator': 2.1.2
       '@fastify/error': 4.2.1
@@ -8030,7 +8030,7 @@ snapshots:
       '@fastify/cors': 11.3.1
       '@fastify/deepmerge': 3.2.4
       '@fastify/error': 4.2.1
-      '@fastify/static': 10.1.10
+      '@fastify/static': 10.1.12
       '@fastify/swagger': 9.9.2(supports-color@7.2.0)
       '@platformatic/basic': 3.75.0(supports-color@7.2.0)
       '@platformatic/db-authorization': 3.75.0
@@ -8078,7 +8078,7 @@ snapshots:
       '@fastify/cors': 11.3.1
       '@fastify/deepmerge': 3.2.4
       '@fastify/error': 4.2.1
-      '@fastify/static': 10.1.10
+      '@fastify/static': 10.1.12
       '@fastify/swagger': 9.9.2(supports-color@7.2.0)
       '@platformatic/basic': 3.75.0(supports-color@7.2.0)
       '@platformatic/db-authorization': 3.75.0
@@ -8153,7 +8153,7 @@ snapshots:
       '@fastify/error': 4.2.1
       '@fastify/http-proxy': 11.6.5
       '@fastify/reply-from': 12.8.0
-      '@fastify/static': 10.1.10
+      '@fastify/static': 10.1.12
       '@fastify/swagger': 9.9.2(supports-color@7.2.0)
       '@fastify/view': 12.0.1
       '@platformatic/basic': 3.75.0(supports-color@7.2.0)
@@ -8372,7 +8372,7 @@ snapshots:
       '@fastify/cors': 11.3.1
       '@fastify/deepmerge': 3.2.4
       '@fastify/error': 4.2.1
-      '@fastify/static': 10.1.10
+      '@fastify/static': 10.1.12
       '@fastify/swagger': 9.9.2(supports-color@7.2.0)
       '@fastify/under-pressure': 9.2.1
       '@platformatic/basic': 3.75.0(supports-color@7.2.0)
@@ -8542,7 +8542,7 @@ snapshots:
 
   '@platformatic/vite@3.75.0(supports-color@7.2.0)':
     dependencies:
-      '@fastify/static': 10.1.10
+      '@fastify/static': 10.1.12
       '@platformatic/basic': 3.75.0(supports-color@7.2.0)
       '@platformatic/foundation': 3.75.0(supports-color@7.2.0)
       '@platformatic/globals': 3.75.0
@@ -11537,7 +11537,7 @@ snapshots:
   mercurius@16.12.1(graphql@16.14.2):
     dependencies:
       '@fastify/error': 4.2.1
-      '@fastify/static': 10.1.10
+      '@fastify/static': 10.1.12
       '@fastify/websocket': 11.3.7
       fastify-plugin: 6.0.1
       graphql: 16.14.2
