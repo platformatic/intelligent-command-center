@@ -6,7 +6,7 @@
     "test": "pnpm run lint && borp --concurrency 1 --timeout=120000"
   },
   "devDependencies": {
-    "@platformatic/db": "^3.72.0",
+    "@platformatic/db": "^3.80.2",
     "borp": "^1.0.0",
     "standard": "^17.1.2"
   },

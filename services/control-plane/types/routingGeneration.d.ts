@@ -4,5 +4,5 @@
  */
 export interface RoutingGeneration {
   appLabel?: string;
-  generation: string;
+  generation?: string;
 }

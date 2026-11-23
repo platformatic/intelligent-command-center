@@ -9,6 +9,12 @@ supportedArchitectures:
 
 minimumReleaseAge: 1440
 
+# Our own packages: take a release (e.g. a security fix) without the delay
+minimumReleaseAgeExclude:
+  - '@platformatic/*'
+  - platformatic
+  - wattpm
+
 resolutionMode: highest
 
 allowBuilds:

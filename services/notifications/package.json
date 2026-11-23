@@ -9,7 +9,7 @@
   "dependencies": {
     "@fastify/error": "^4.1.0",
     "@fastify/env": "^5.0.2",
-    "@platformatic/db": "^3.72.0",
+    "@platformatic/db": "^3.80.2",
     "fastify-plugin": "^5.0.1",
     "nodemailer": "^10.1.7",
     "undici": "^7.3.0"

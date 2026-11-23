@@ -15,18 +15,18 @@ export interface VersionRegistry {
     [name: string]: any;
   } | null;
   drainedAt?: string | null;
-  expirePolicy: string;
+  expirePolicy?: string;
   expiredAt?: string | null;
   hostname?: string | null;
   mode?: string | null;
   namespace: string;
   overdueAt?: string | null;
-  pathPrefix: string;
+  pathPrefix?: string;
   plan?: {
     [name: string]: any;
   } | null;
   serviceName: string;
   servicePort: number;
-  status: "active" | "draining" | "expired" | "pending-apply" | "pending-expire" | "staged";
+  status?: "active" | "draining" | "expired" | "pending-apply" | "pending-expire" | "staged";
   versionLabel: string;
 }

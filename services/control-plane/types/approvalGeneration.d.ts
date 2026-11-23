@@ -4,5 +4,5 @@
  */
 export interface ApprovalGeneration {
   appLabel?: string;
-  generation: number;
+  generation?: number;
 }
