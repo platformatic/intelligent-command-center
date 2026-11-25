@@ -1,5 +1,7 @@
 'use strict'
 
+const { getServicesFilter } = require('./queries')
+
 const serviceIdFilter = (serviceId) => serviceId ? `, serviceId="${serviceId}"` : ''
 
 // Services running as separate OS processes have their own labeled RSS series;
@@ -64,8 +66,11 @@ const createEventLoopPodChartQuery = (podId, serviceId = null) =>
   `max(nodejs_eventloop_utilization{instanceId="${podId}"${serviceIdFilter(serviceId)}}) * 100`
 
 // quantile as fraction, so 0.95 for 95th percentile
-const createLatencyPodChartQuery = (podId, serviceId, quantile) =>
-    `http_request_all_summary_seconds{instanceId="${podId}", serviceId="${serviceId}", quantile="${quantile}"}`
+// The latency of the slowest service: the workers of each service are averaged
+const createLatencyPodChartQuery = (podId, serviceIds, quantile) => {
+  const servicesFilter = getServicesFilter(serviceIds)
+  return `max(avg by(serviceId)(http_request_all_summary_seconds{instanceId="${podId}", ${servicesFilter}, quantile="${quantile}"}))`
+}
 
 module.exports = {
   createRSSMemoryPodChartQuery,

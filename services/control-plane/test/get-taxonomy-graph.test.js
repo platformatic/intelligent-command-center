@@ -399,3 +399,42 @@ test('should get a previous generation graph', async (t) => {
   })
   assert.deepStrictEqual(graph.graph, { applications, links: linksWithoutMetrics })
 })
+
+test('should link the ingress to every entrypoint of an application', async (t) => {
+  await startMetrics(t, {
+    postServices: () => ({
+      averageCallsCount: 0,
+      overall50pLatency: 0,
+      overall95pLatency: 0,
+      servicesLinks: {}
+    })
+  })
+  const controlPlane = await startControlPlane(t)
+  const { application, deployment } = await controlPlane.testApi.saveInstance(
+    'test-app-1',
+    'test-image-1',
+    'test-pod-1'
+  )
+
+  const applicationState = generateApplicationState(application.id)
+  const state = JSON.parse(applicationState.state)
+  for (const service of state.services) {
+    service.entrypoint = true
+  }
+  applicationState.state = JSON.stringify(state)
+
+  await controlPlane.platformatic.entities.applicationState.insert({ inputs: [applicationState] })
+  await controlPlane.platformatic.entities.deployment.save({
+    input: { id: deployment.id, applicationStateId: applicationState.id }
+  })
+
+  const { statusCode, body } = await controlPlane.inject({ url: '/graph' })
+  assert.strictEqual(statusCode, 200, body)
+
+  const targets = []
+  for (const { source, target } of JSON.parse(body).links) {
+    assert.strictEqual(source.telemetryId, 'X')
+    targets.push(target.serviceId)
+  }
+  assert.deepStrictEqual(targets, ['service1', 'service2'])
+})

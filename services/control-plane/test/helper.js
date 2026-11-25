@@ -465,6 +465,12 @@ async function startMachinist (t, opts = {}) {
     return opts.getMachineDetails?.(machineId)
   })
 
+  // Without getMachinePorts it answers like a machinist that does not have the route
+  machinist.get(`${p}/machines/:namespace/:id/ports`, async (req, reply) => {
+    if (!opts.getMachinePorts) return reply.code(404).send({ message: 'Not Found' })
+    return { ports: opts.getMachinePorts(req.params.id) }
+  })
+
   machinist.get(`${p}/machines/:namespace`, async (req) => {
     const namespace = req.params.namespace
     const labelsParam = req.query.labels

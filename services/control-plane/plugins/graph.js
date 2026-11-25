@@ -32,11 +32,11 @@ module.exports = fp(async function (app) {
       const services = application.state?.services ?? []
 
       if (services.length > 0) {
-        const entrypoint = services.find(
+        const entrypoints = services.filter(
           (service) => service.entrypoint === true
         )
 
-        if (entrypoint) {
+        for (const entrypoint of entrypoints) {
           links.push({
             source: {
               applicationId: null,

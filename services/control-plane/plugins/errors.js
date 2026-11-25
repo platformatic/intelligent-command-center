@@ -112,6 +112,10 @@ module.exports = {
     `${ERROR_PREFIX}_FAILED_TO_GET_MACHINE_DETAILS`,
     'Failed to get machine details'
   ),
+  FailedToGetMachinePorts: createError(
+    `${ERROR_PREFIX}_FAILED_TO_GET_MACHINE_PORTS`,
+    'Failed to get machine ports'
+  ),
   FailedToSetMachineLabels: createError(
     `${ERROR_PREFIX}_FAILED_TO_SET_MACHINE_LABELS`,
     'Failed to set machine labels: %s'

@@ -118,7 +118,9 @@ const getPodChartsMetrics = async ({ podId, serviceId = null }) => {
   return data
 }
 
-const getPodLatencyMetrics = async ({ podId, serviceId }) => {
+const getPodLatencyMetrics = async ({ podId, serviceIds }) => {
+  if (serviceIds.length === 0) return []
+
   const chartWindowInMinutes = 5
 
   const end = dayjs()
@@ -126,10 +128,10 @@ const getPodLatencyMetrics = async ({ podId, serviceId }) => {
   // Note that this must be <= of the refresh interval of the chart in ui.
   // Otherwise we shift the chart but the data ars not updated
   const step = '2s'
-  const latencyQuery50 = createLatencyPodChartQuery(podId, serviceId, '0.5')
-  const latencyQuery90 = createLatencyPodChartQuery(podId, serviceId, '0.9')
-  const latencyQuery95 = createLatencyPodChartQuery(podId, serviceId, '0.95')
-  const latencyQuery99 = createLatencyPodChartQuery(podId, serviceId, '0.99')
+  const latencyQuery50 = createLatencyPodChartQuery(podId, serviceIds, '0.5')
+  const latencyQuery90 = createLatencyPodChartQuery(podId, serviceIds, '0.9')
+  const latencyQuery95 = createLatencyPodChartQuery(podId, serviceIds, '0.95')
+  const latencyQuery99 = createLatencyPodChartQuery(podId, serviceIds, '0.99')
   const [latencyRes50, latencyRes90, latencyRes95, latencyRes99] = await Promise.all([
     queryRangePrometheus(latencyQuery50, start.unix(), end.unix(), step),
     queryRangePrometheus(latencyQuery90, start.unix(), end.unix(), step),

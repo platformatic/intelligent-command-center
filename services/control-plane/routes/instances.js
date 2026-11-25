@@ -70,6 +70,17 @@ module.exports = fp(async function (app) {
             applicationId: { type: 'string' },
             applicationName: { type: 'string' },
             deploymentVersion: { type: 'string' },
+            ports: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  port: { type: ['integer', 'null'] },
+                  targetPort: { type: 'integer' }
+                },
+                required: ['port', 'targetPort']
+              }
+            },
             config: { $ref: 'applicationInstanceConfig' },
             enableOpenTelemetry: { type: 'boolean' },
             enableSlicerInterceptor: { type: 'boolean' },

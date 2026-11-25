@@ -31,7 +31,7 @@ async function getDeployment (controlPlane, appId, logger) {
   return deployment
 }
 
-const getEntrypoint = async (controlPlane, appId, logger) => {
+const getEntrypoints = async (controlPlane, appId, logger) => {
   const deployment = await getDeployment(controlPlane, appId, logger)
   if (!deployment) {
     logger.error({ appId }, 'No deployment found')
@@ -51,14 +51,13 @@ const getEntrypoint = async (controlPlane, appId, logger) => {
   const { state } = applicationState
   const { services } = state
 
-  let entrypoint = null
+  const entrypoints = []
   for (const service of services) {
     if (service.entrypoint) {
-      entrypoint = service.id
-      break
+      entrypoints.push(service.id)
     }
   }
-  return entrypoint
+  return entrypoints
 }
 
 // Resolve a version's workload instance name (app.kubernetes.io/instance = the
@@ -88,6 +87,6 @@ async function getVersionInstance (controlPlane, appId, versionLabel, logger, pr
 
 module.exports = {
   getDeployment,
-  getEntrypoint,
+  getEntrypoints,
   getVersionInstance
 }

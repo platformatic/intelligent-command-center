@@ -737,9 +737,13 @@ module.exports = fp(async function (app) {
       deployment = result.deployment
     }
 
-    const [config, httpCacheClientOpts] = await Promise.all([
+    const [config, httpCacheClientOpts, machinePorts] = await Promise.all([
       app.getWattproConfig(application, ctx),
-      app.getValkeyClientOpts(application.id, ctx)
+      app.getValkeyClientOpts(application.id, ctx),
+      app.machinist.getMachinePorts(namespace, machineId, ctx).catch(err => {
+        ctx.logger.warn({ err }, 'cannot get the ports routed to the machine')
+        return null
+      })
     ])
 
     const httpCache = { clientOpts: httpCacheClientOpts }
@@ -762,7 +766,7 @@ module.exports = fp(async function (app) {
       })
       : null
 
-    return {
+    const applicationInstance = {
       application,
       deploymentVersion,
       config,
@@ -774,6 +778,10 @@ module.exports = fp(async function (app) {
       enableTrafficInterceptor,
       ...(durableObjects ? { durableObjects } : {})
     }
+    if (machinePorts) {
+      applicationInstance.ports = machinePorts
+    }
+    return applicationInstance
   })
 
   app.decorate('saveInstance', async (

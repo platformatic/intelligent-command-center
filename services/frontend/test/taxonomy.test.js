@@ -604,6 +604,17 @@ describe('getLinksForTaxonomyGraph', () => {
     assert.deepEqual(getLinksForTaxonomyGraph(links, { 'app-test-1': 'service-3' }), [])
   })
 
+  test('return the called entrypoint of the other app when it has several', async () => {
+    const links = [{
+      source: { applicationId: 'app-1', serviceId: 'Service-1', telemetryId: 'app-1-Service-1' },
+      target: { applicationId: 'app-2', serviceId: 'admin', telemetryId: 'app-2-admin' }
+    }]
+    const services = [{ id: 'api', entrypoint: true }, { id: 'admin', entrypoint: true }]
+
+    const [link] = getLinksForTaxonomyGraph(links, [{ id: 'app-2', services }])
+    assert.equal(link.target, 'admin')
+  })
+
   test('return correct service for the other app', async () => {
     const links = [{
       source: {

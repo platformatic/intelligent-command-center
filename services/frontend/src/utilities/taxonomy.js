@@ -150,7 +150,6 @@ export function getLinksForTaxonomyGraph (links = [], applications = []) {
 
   let updatedLinks = []
   let applicationTarget = null
-  let applicationTargetEntrypoint = null
   let applicationSourceId = null
   let source = null
   updatedLinks = links.map(link => {
@@ -179,13 +178,16 @@ export function getLinksForTaxonomyGraph (links = [], applications = []) {
 
     applicationTarget = applications.find(application => application.id === link.target.applicationId)
     if (applicationTarget) {
-      applicationTargetEntrypoint = applicationTarget.services.find(service => service.entrypoint)
-      if (applicationTargetEntrypoint) {
+      let serviceTarget = applicationTarget.services.find(service => service.id === link.target.serviceId)
+      if (!serviceTarget) {
+        serviceTarget = applicationTarget.services.find(service => service.entrypoint)
+      }
+      if (serviceTarget) {
         return {
           applicationSourceId: link.source.applicationId,
           source: link.source.serviceId,
           applicationTargetId: link.target.applicationId,
-          target: applicationTargetEntrypoint.id,
+          target: serviceTarget.id,
           responseTime: (link?.responseTime ?? 0) === 0 ? NO_REQUEST_TIME : link.responseTime,
           requestsAmount: (link?.requestsAmount ?? 0) === 0 ? NO_REQUESTS_AMOUNT : link.requestsAmount
         }

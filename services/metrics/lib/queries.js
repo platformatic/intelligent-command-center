@@ -87,9 +87,22 @@ const createCPUQuery = ({ appId, instance }) => {
 const createEventLoopQuery = ({ appId, instance, deploymentVersion }) =>
   `avg(max by(instanceId) (${withInstanceFilter(`nodejs_eventloop_utilization{${getAppFilter(appId, deploymentVersion)}}`, instance)}))`
 
-// quantile as fraction, so 0.95 for 95th percentile
-const createLatencyQuery = ({ appId, quantile, entrypoint, instance, deploymentVersion }) =>
-  `avg(avg by(instanceId)(${withInstanceFilter(`http_request_all_summary_seconds{${labelSelector(getAppFilter(appId, deploymentVersion), `serviceId="${entrypoint}"`, `quantile="${quantile}"`)}}`, instance)}))`
+// Selects the series of any of the services
+const getServicesFilter = (serviceIds) => {
+  const escapedServiceIds = serviceIds.map(serviceId => serviceId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+  return `serviceId=~"${escapeLabelValue(escapedServiceIds.join('|'))}"`
+}
+
+// quantile as fraction, so 0.95 for 95th percentile. The latency of the slowest entrypoint.
+const createLatencyQuery = ({ appId, quantile, entrypoints, instance, deploymentVersion }) => {
+  const selector = labelSelector(
+    getAppFilter(appId, deploymentVersion),
+    getServicesFilter(entrypoints),
+    `quantile="${quantile}"`
+  )
+  const latency = withInstanceFilter(`http_request_all_summary_seconds{${selector}}`, instance)
+  return `max(avg by(serviceId)(avg by(serviceId, instanceId)(${latency})))`
+}
 
 // We should have one value for the whole process. Given that we get one value per service, uses the `max`.
 const createRSSMemoryPodQuery = ({ podId, timeWindow }) =>
@@ -210,6 +223,7 @@ module.exports = {
   createCPUQuery,
   createEventLoopQuery,
   createLatencyQuery,
+  getServicesFilter,
   createRSSMemoryPodQuery,
   createTotalHEAPMemoryPodQuery,
   createUsedHEAPMemoryPodQuery,

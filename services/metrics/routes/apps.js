@@ -13,7 +13,7 @@ const {
   getPodLatencyMetrics
 } = require('../lib/pods-metrics')
 
-const { getEntrypoint } = require('../lib/control-plane')
+const { getEntrypoints } = require('../lib/control-plane')
 const { createVersionSelector } = require('../lib/version-selector')
 
 const { getServiceThreadMetrics, getThreadCountByPod } = require('../lib/services')
@@ -71,10 +71,10 @@ module.exports = async function (app) {
       const { versionLabel } = req.query
       const { controlPlane } = req
       app.log.info({ appId, versionLabel }, 'Getting application latency metrics')
-      const entrypoint = await getEntrypoint(controlPlane, appId, app.log)
+      const entrypoints = await getEntrypoints(controlPlane, appId, app.log)
       return getLatencyMetrics({
         appId,
-        entrypoint,
+        entrypoints,
         timeWindow: applicationTimeWindow,
         ...(await versionSelector(req, appId, versionLabel))
       })
@@ -105,9 +105,9 @@ module.exports = async function (app) {
       await checkPodInApplication(req)
       const { appId, podId } = req.params
       const { controlPlane } = req
-      const entrypoint = await getEntrypoint(controlPlane, appId, app.log)
+      const entrypoints = await getEntrypoints(controlPlane, appId, app.log)
       const chart = await getPodChartsMetrics({ podId, serviceId: null })
-      const latency = await getPodLatencyMetrics({ podId, serviceId: entrypoint })
+      const latency = await getPodLatencyMetrics({ podId, serviceIds: entrypoints })
       return { chart, latency }
     }
   })
@@ -118,7 +118,7 @@ module.exports = async function (app) {
       await checkPodInApplication(req)
       const { podId, serviceId } = req.params
       const chart = await getPodChartsMetrics({ podId, serviceId })
-      const latency = await getPodLatencyMetrics({ podId, serviceId })
+      const latency = await getPodLatencyMetrics({ podId, serviceIds: [serviceId] })
       return { chart, latency }
     }
   })

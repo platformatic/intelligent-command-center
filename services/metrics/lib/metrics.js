@@ -92,12 +92,14 @@ const getCpuEventMetrics = async ({ appId, timeWindow, instance, deploymentVersi
   return data
 }
 
-const getLatencyMetrics = async ({ appId, entrypoint, timeWindow, instance, deploymentVersion }) => {
+const getLatencyMetrics = async ({ appId, entrypoints, timeWindow, instance, deploymentVersion }) => {
+  if (entrypoints.length === 0) return []
+
   const end = new Date().getTime() / 1000
   const start = end - timeWindow * 60
-  const latencyQuery90 = createLatencyQuery({ appId, entrypoint, quantile: '0.9', instance, deploymentVersion })
-  const latencyQuery95 = createLatencyQuery({ appId, entrypoint, quantile: '0.95', instance, deploymentVersion })
-  const latencyQuery99 = createLatencyQuery({ appId, entrypoint, quantile: '0.99', instance, deploymentVersion })
+  const latencyQuery90 = createLatencyQuery({ appId, entrypoints, quantile: '0.9', instance, deploymentVersion })
+  const latencyQuery95 = createLatencyQuery({ appId, entrypoints, quantile: '0.95', instance, deploymentVersion })
+  const latencyQuery99 = createLatencyQuery({ appId, entrypoints, quantile: '0.99', instance, deploymentVersion })
   const [latencyRes90, latencyRes95, latencyRes99] = await Promise.all([
     queryRangePrometheus(latencyQuery90, start, end, step),
     queryRangePrometheus(latencyQuery95, start, end, step),

@@ -40,6 +40,25 @@ class Machinist {
     return body.json()
   }
 
+  // The ports traffic reaches the machine on, each with the container port it is forwarded to
+  async getMachinePorts (namespace, machineId, ctx) {
+    ctx.logger.info('Getting machine ports')
+
+    const url = this.url + this.#prefix + `/machines/${namespace}/${machineId}/ports`
+    const { statusCode, body } = await request(url, {
+      dispatcher: this.#dispatcher
+    })
+
+    if (statusCode !== 200) {
+      const error = await body.text()
+      ctx.logger.error({ error, machineId, namespace }, 'Failed to get machine ports')
+      throw new errors.FailedToGetMachinePorts(error)
+    }
+
+    const { ports } = await body.json()
+    return ports
+  }
+
   async getMachines (namespace, labels, ctx) {
     ctx.logger.info('Getting machines')
 

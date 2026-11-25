@@ -9,13 +9,14 @@ const {
   createEventLoopQuery,
   createLatencyQuery
 } = require('../lib/queries')
+const { createLatencyPodChartQuery } = require('../lib/chart-queries')
 
 test('application metrics filter directly on Watt-Extra deployment version', () => {
   const options = { appId: 'app-1', deploymentVersion: 'dpl_version' }
   const queries = [
     createRSSMemoryQuery(options),
     createEventLoopQuery(options),
-    createLatencyQuery({ ...options, entrypoint: 'main', quantile: '0.95' })
+    createLatencyQuery({ ...options, entrypoints: ['main'], quantile: '0.95' })
   ]
 
   for (const query of queries) {
@@ -88,4 +89,20 @@ test('elsewhere the version filter is the label the application reports', () => 
   const q = createRSSMemoryQuery({ appId: 'app-1', deploymentVersion: 'v1' })
   assert.ok(q.includes('deploymentVersion="v1"'))
   assert.ok(!q.includes('kube_pod_labels'), 'there is no such join off Kubernetes')
+})
+
+test('the latency query averages each entrypoint and takes the slowest one', () => {
+  const query = createLatencyQuery({ appId: 'app-1', entrypoints: ['api', 'my.admin'], quantile: '0.95' })
+  assert.equal(
+    query,
+    'max(avg by(serviceId)(avg by(serviceId, instanceId)(http_request_all_summary_seconds{' +
+      'applicationId="app-1", serviceId=~"api|my\\\\.admin", quantile="0.95"})))'
+  )
+})
+
+test('the pod latency query averages the workers of each service and takes the slowest one', () => {
+  assert.equal(
+    createLatencyPodChartQuery('pod-1', ['api', 'admin'], '0.5'),
+    'max(avg by(serviceId)(http_request_all_summary_seconds{instanceId="pod-1", serviceId=~"api|admin", quantile="0.5"}))'
+  )
 })
