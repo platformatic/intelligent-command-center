@@ -354,7 +354,8 @@ module.exports = async function (app) {
           type: 'object',
           properties: {
             elu: metricSnapshotSchema,
-            heap: metricSnapshotSchema
+            heap: metricSnapshotSchema,
+            lavoratore_saturation: metricSnapshotSchema
           },
           additionalProperties: false
         }
@@ -377,6 +378,7 @@ module.exports = async function (app) {
       const response = {}
       if (snapshot.elu !== null) response.elu = snapshot.elu
       if (snapshot.heap !== null) response.heap = snapshot.heap
+      if (snapshot.lavoratore_saturation) response.lavoratore_saturation = snapshot.lavoratore_saturation
       return response
     }
   })

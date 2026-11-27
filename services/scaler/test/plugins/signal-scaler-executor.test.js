@@ -2,7 +2,7 @@
 
 const { test } = require('node:test')
 const { strict: assert } = require('node:assert')
-const { buildServer } = require('../helper')
+const { buildServer, startMachinist } = require('../helper')
 const { randomUUID } = require('crypto')
 
 function createTestController (applicationId, replicas = 2) {
@@ -444,4 +444,73 @@ test('non-leader should not trigger scaling but should forward to leader', async
 
   assert.ok(result.alerts, 'Should still return alerts')
   assert.ok(notifyScalerCalled, 'Should call notifySignalScaler when not leader')
+})
+
+test('a scale event triggered by the saturation keeps the snapshot of the saturation', async (t) => {
+  await startMachinist(t)
+  const app = await buildServer(t, { PLT_SCALER_ALGORITHM_VERSION: 'v2' })
+
+  app.isScalerLeader = () => true
+
+  const applicationId = randomUUID()
+  const deploymentId = randomUUID()
+  const podId = 'test-pod-1'
+  const runtimeId = randomUUID()
+  const controllerData = createTestController(applicationId, 2)
+  controllerData.deploymentId = deploymentId
+
+  await app.platformatic.entities.controller.save({ input: controllerData })
+
+  await app.signalScalerExecutor.initialize()
+  await app.signalScalerExecutor.onReady(applicationId, controllerData.controllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+
+  // The ELU and the heap are quiet: the application holds three times the objects it has room for
+  const samples = createMetricsSamples(5, 0.1, 50)
+  samples.lavoratore_saturation = {
+    options: { threshold: 0.9 },
+    workers: { 'worker-0': { values: samples.elu.workers['worker-0'].values.map(([timestamp]) => [timestamp, 3]) } }
+  }
+
+  const result = await app.signalScalerExecutor.processSignals({
+    applicationId,
+    controllerId: controllerData.controllerId,
+    podId,
+    runtimeId,
+    deploymentId,
+    signals: { objects: samples },
+    batchStartedAt: Date.now()
+  })
+
+  // No alert, nor flamegraph, for a metric which is not the work of a thread
+  assert.deepStrictEqual(result.alerts, [])
+
+  let scaleEvents = []
+
+  for (let i = 0; i < 100 && scaleEvents.length === 0; i++) {
+    await new Promise(resolve => setTimeout(resolve, 100))
+    scaleEvents = await app.platformatic.entities.scaleEvent.find({
+      where: { applicationId: { eq: applicationId }, direction: { eq: 'up' } }
+    })
+  }
+
+  assert.strictEqual(scaleEvents.length, 1, 'The saturation should scale the application up')
+  assert.strictEqual(scaleEvents[0].triggerService, 'objects')
+  assert.strictEqual(scaleEvents[0].triggerMetric, 'lavoratore_saturation')
+  assert.match(scaleEvents[0].reason, /The saturation of "objects" application is at 300%, above the 90% threshold\./)
+
+  let snapshots = []
+
+  for (let i = 0; i < 50 && snapshots.length < 3; i++) {
+    await new Promise(resolve => setTimeout(resolve, 100))
+    snapshots = await app.platformatic.entities.metricSnapshot.find({
+      where: { scaleEventId: { eq: scaleEvents[0].id } }
+    })
+  }
+
+  assert.deepStrictEqual(snapshots.map(snapshot => snapshot.metricName).sort(), ['elu', 'heap', 'lavoratore_saturation'])
+
+  const saturation = snapshots.find(snapshot => snapshot.metricName === 'lavoratore_saturation')
+  assert.strictEqual(saturation.serviceId, 'objects')
+  assert.strictEqual(saturation.data.threshold, 0.9)
+  assert.ok(saturation.data.history.length > 0)
 })

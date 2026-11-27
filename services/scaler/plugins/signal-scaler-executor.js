@@ -63,6 +63,16 @@ class SignalScalerExecutor {
         alphaDown: Number(app.env.PLT_SIGNALS_SCALER_HEAP_ALPHA_DOWN),
         betaUp: Number(app.env.PLT_SIGNALS_SCALER_HEAP_BETA_UP),
         betaDown: Number(app.env.PLT_SIGNALS_SCALER_HEAP_BETA_DOWN)
+      },
+      lavoratore_saturation: {
+        threshold: Number(app.env.PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_THRESHOLD),
+        windowMs: Number(app.env.PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_WINDOW_MS),
+        sampleInterval: Number(app.env.PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_SAMPLE_INTERVAL),
+        redistributionMs: Number(app.env.PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_REDISTRIBUTION_MS),
+        alphaUp: Number(app.env.PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_ALPHA_UP),
+        alphaDown: Number(app.env.PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_ALPHA_DOWN),
+        betaUp: Number(app.env.PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_BETA_UP),
+        betaDown: Number(app.env.PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_BETA_DOWN)
       }
     }
 

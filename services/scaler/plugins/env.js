@@ -113,6 +113,18 @@ const schema = {
     PLT_SIGNALS_SCALER_HEAP_BETA_UP: { type: 'number', default: 0.12 },
     PLT_SIGNALS_SCALER_HEAP_BETA_DOWN: { type: 'number', default: 0.1 },
 
+    // LoadPredictor - Lavoratore saturation config: a metric only the Lavoratore applications
+    // send, i.e. how full they are of Durable Objects. The threshold
+    // is the one used when the application does not send its own.
+    PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_THRESHOLD: { type: 'number', exclusiveMinimum: 0, default: 0.9 },
+    PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_WINDOW_MS: { type: 'number', default: 90000 },
+    PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_SAMPLE_INTERVAL: { type: 'number', default: 1000 },
+    PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_REDISTRIBUTION_MS: { type: 'number', default: 30000 },
+    PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_ALPHA_UP: { type: 'number', default: 0.2 },
+    PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_ALPHA_DOWN: { type: 'number', default: 0.1 },
+    PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_BETA_UP: { type: 'number', default: 0.12 },
+    PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_BETA_DOWN: { type: 'number', default: 0.1 },
+
     // LoadPredictor - Valkey key prefix
     PLT_SIGNALS_SCALER_VALKEY_KEY_PREFIX: { type: 'string', default: 'scaler:' }
   }
