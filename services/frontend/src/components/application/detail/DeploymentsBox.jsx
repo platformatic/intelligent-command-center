@@ -13,6 +13,7 @@ import { getVersionRegistryByApplicationId, getApiDeploymentsHistory } from '~/a
 import { NavLink } from 'react-router-dom'
 import DeploymentStatusPill from './deployments/DeploymentStatusPill'
 import { truncateLabel } from '~/utilities/truncate'
+import { imageTag } from '~/utilities/image'
 import useSubscribeToUpdates from '~/hooks/useSubscribeToUpdates'
 
 // Build a copy-pasteable, runnable plan: the stored `command` is
@@ -188,7 +189,7 @@ const selectedClassByStatus = {
 // and no lifecycle actions, since without skew protection there is nothing
 // to route, drain or expire.
 function PlainDeploymentItem ({ deployment, isLatest = false }) {
-  const imageId = deployment.imageId ?? deployment.image_id ?? '-'
+  const imageId = deployment.imageId ?? deployment.image_id
   // Without skew protection a deployment never leaves the 'started' status
   // (nothing demotes it), so only the newest is actually current. Show the
   // rest as 'previous' instead of every row reading LATEST; a truthful
@@ -203,7 +204,7 @@ function PlainDeploymentItem ({ deployment, isLatest = false }) {
       </div>
 
       <div className={styles.deploymentDetailsRow}>
-        <DeploymentDetail label='Image' value={truncateLabel(imageId) ?? '-'} title={imageId} />
+        <DeploymentDetail label='Image' value={imageTag(imageId) ?? '-'} title={imageId} />
         <DeploymentDetail label='Deployed on' value={getFormattedTimeAndDate(deployment?.createdAt ?? '-')} />
       </div>
     </div>
