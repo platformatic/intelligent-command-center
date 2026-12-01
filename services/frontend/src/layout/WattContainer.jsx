@@ -8,6 +8,7 @@ import { Outlet, useLoaderData, useNavigation, generatePath } from 'react-router
 import { LoadingSpinnerV2 } from '@platformatic/ui-components'
 import useICCStore from '~/useICCStore'
 import NoAccess from '~/components/errors/NoAccess'
+import { hasDurableObjects } from '~/components/durable-objects/utils'
 
 function WattContainer ({ children }) {
   const { application } = useLoaderData()
@@ -103,6 +104,15 @@ function WattContainer ({ children }) {
                 link: generatePath('workflows', { applicationId: application.id }),
                 label: 'Workflows',
                 iconName: 'WorkflowIcon',
+                disabled: !application?.isDeployed
+              }]
+            : []),
+          // Only for the Watts running a Lavoratore application
+          ...(hasDurableObjects(application?.state?.services)
+            ? [{
+                link: generatePath('durable-objects', { applicationId: application.id }),
+                label: 'Durable Objects',
+                iconName: 'DatabaseIcon',
                 disabled: !application?.isDeployed
               }]
             : [])]}

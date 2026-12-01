@@ -72,6 +72,18 @@ function getApplicationPageBreadcrumbs (routeId, application, otherParams) {
       output.push({ label: 'Scheduled Jobs', link: generatePath('/watts/:applicationId/scheduled-jobs', { applicationId: application.id }) })
       output.push({ label: otherParams.jobName })
       break
+    case 'watt/durable-objects':
+      output.push({ label: 'Durable Objects' })
+      break
+    case 'watt/durable-objects-namespace':
+      output.push({ label: 'Durable Objects', link: generatePath('/watts/:applicationId/durable-objects', { applicationId: application.id }) })
+      output.push({ label: otherParams.namespace })
+      break
+    case 'watt/durable-objects-pod':
+      output.push({ label: 'Durable Objects', link: generatePath('/watts/:applicationId/durable-objects', { applicationId: application.id }) })
+      output.push({ label: 'Deployments', link: `${generatePath('/watts/:applicationId/durable-objects', { applicationId: application.id })}?tab=deployments` })
+      output.push({ label: otherParams.podId })
+      break
     case 'watt/autoscaler':
       output.push({ label: 'Autoscaler' })
       break

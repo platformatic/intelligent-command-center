@@ -2,9 +2,19 @@
 
 const fp = require('fastify-plugin')
 const { request } = require('undici')
+const errors = require('./errors')
 
 const PROMOTE = 'durable-objects-promote'
 const DRAIN = 'durable-objects-drain'
+const LIST = 'durable-objects-list'
+const INDEX = 'durable-objects-index'
+const MEMBERS = 'durable-objects-members'
+const CLASSES = 'durable-objects-classes'
+// The pods asked, one after the other, before a page gives up
+const MAX_PODS_ASKED = 3
+const DEFAULT_PAGE = 20
+// The ID of an object: 64 hexadecimal characters
+const OBJECT_ID = /^[0-9a-f]{64}$/
 const LAVORATORE_TYPES = new Set(['@platformatic/lavoratore', 'lavoratore'])
 
 /**
@@ -348,6 +358,317 @@ module.exports = fp(async function (app) {
     }
 
     return drainStatus
+  })
+
+  // What the UI shows of the Durable Objects of an application: its versions
+  // running Lavoratore, newest first, each with the generation of its approval,
+  // the progress of its drain and the pods with the generation each acknowledged
+  app.decorate('describeDurableObjects', async (applicationId, ctx = systemCtx()) => {
+    const { entities } = app.platformatic
+    const versions = []
+
+    for (const version of await app.listVersions(applicationId)) {
+      if (!(await app.deploymentHasDurableObjects(version.deploymentId, ctx))) continue
+
+      const pods = []
+
+      // The pods which are gone are of no use here: an expired version has none
+      if (version.status !== 'expired') {
+        // In pages: the mapper returns at most 100 rows
+        for (let offset = 0; ; offset += 100) {
+          const instances = await entities.instance.find({
+            where: { deploymentId: { eq: version.deploymentId }, status: { in: ['running', 'starting'] } },
+            orderBy: [{ field: 'machineId', direction: 'asc' }],
+            limit: 100,
+            offset
+          })
+
+          for (const instance of instances) {
+            pods.push({
+              id: instance.machineId,
+              status: instance.status,
+              promotedGeneration: instance.promotedGeneration ?? null,
+              promoted: Boolean(version.approvalGeneration) && instance.promotedGeneration === version.approvalGeneration
+            })
+          }
+
+          if (instances.length < 100) break
+        }
+      }
+
+      versions.push({
+        versionLabel: version.versionLabel,
+        status: version.status,
+        approvalGeneration: version.approvalGeneration ?? null,
+        createdAt: version.createdAt ?? null,
+        drainedAt: version.drainedAt ?? null,
+        expiredAt: version.expiredAt ?? null,
+        overdueAt: version.overdueAt ?? null,
+        drainStatus: version.drainStatus ?? null,
+        pods
+      })
+    }
+
+    return { orchestrated: enabled, versions }
+  })
+
+  // What the pages of the UI read of the objects. None of it asks every pod:
+  // - the objects of a class, and the members, are in Valkey, which any pod
+  //   reads: one pod is asked, whatever the number of the pods and of the
+  //   objects, and it answers for all of them, the idle objects too;
+  // - the objects a pod holds, i.e. the active and the hibernated ones, are
+  //   asked to that pod alone, for the page of that pod.
+  // Nothing is stored: the pod is asked at every request.
+
+  // The pods which can answer for the application, the best first: the
+  // promoted ones of the active version, its others, then those of the other
+  // versions. With the version of every pod.
+  async function podsToAsk (applicationId, ctx) {
+    const { versions } = await app.describeDurableObjects(applicationId, ctx)
+    const versionOf = new Map()
+    const ranked = []
+
+    for (const version of versions) {
+      for (const pod of version.pods) {
+        versionOf.set(pod.id, version.versionLabel)
+
+        let rank = 3
+        if (pod.status === 'running') {
+          rank = version.status !== 'active' ? 2 : pod.promoted ? 0 : 1
+        }
+
+        ranked.push({ id: pod.id, rank })
+      }
+    }
+
+    ranked.sort((a, b) => a.rank - b.rank || a.id.localeCompare(b.id))
+
+    const pods = []
+    for (const pod of ranked) pods.push(pod.id)
+
+    return { pods, versionOf }
+  }
+
+  // Asks one pod, and the next one when it has no connection or fails, a few
+  // at most: a page must not wait for the timeout of every pod. Returns
+  // { podId, result }, with the pod which answered.
+  async function askOnePod (pods, command, params, ctx) {
+    let reason = 'no pod of the application is running'
+
+    for (const podId of pods.slice(0, MAX_PODS_ASKED)) {
+      try {
+        const answer = await app.sendDurableObjectsCommand(podId, command, params)
+
+        if (answer?.success === true) {
+          return { podId, result: answer.result ?? {} }
+        }
+
+        reason = answer?.error?.message ?? `the pod ${podId} did not answer`
+      } catch (err) {
+        reason = err.message
+      }
+
+      ctx.logger?.warn({ podId, command, reason }, 'A pod did not answer for the Durable Objects of its application')
+    }
+
+    throw new errors.DurableObjectsUnavailable(reason)
+  }
+
+  // A page of the objects of a class, from the index Lavoratore keeps in
+  // Valkey: every object which was ever activated, in memory or not, with the
+  // pod it is placed on. search is the start of a name, or a whole ID.
+  // Returns { status, askedPod, application, total, inMemory, truncated,
+  // complete, nextOffset, objects: [{ id, name, state, podId, versionLabel,
+  // storageBytes, webSockets, activatedAt, evictedAt }] }, where status is:
+  // - ok;
+  // - unknown_class: no Lavoratore application of the pod has the class;
+  // - unsupported: the applications keep no index, i.e. their Lavoratore
+  //   predates it, or they do not place their objects with the coordinator.
+  // nextOffset is the offset of the next page, null after the last one: a page
+  // can come back short and still have others after it, so it is followed,
+  // not computed.
+  app.decorate('listDurableObjectsOfClass', async (applicationId, { namespace, service = null, search = null, inMemory = false, offset = 0, limit = DEFAULT_PAGE } = {}, ctx = systemCtx()) => {
+    const { pods, versionOf } = await podsToAsk(applicationId, ctx)
+    const params = { className: namespace, offset, limit }
+
+    if (service) params.application = service
+    if (inMemory) params.inMemory = true
+
+    if (search) {
+      if (OBJECT_ID.test(search)) {
+        params.id = search
+      } else {
+        params.prefix = search
+      }
+    }
+
+    const { podId, result } = await askOnePod(pods, INDEX, params, ctx)
+    const answers = Object.entries(result.applications ?? {})
+    const found = answers.find(([, answer]) => answer?.status === 'ok')
+
+    if (!found) {
+      const unsupported = answers.some(([, answer]) => answer?.status === 'unsupported') || (answers.length === 0 && result.skipped?.length > 0)
+      return { status: unsupported ? 'unsupported' : 'unknown_class', askedPod: podId, application: null, total: 0, inMemory: 0, truncated: false, complete: true, nextOffset: null, objects: [] }
+    }
+
+    const [application, page] = found
+    const objects = []
+
+    for (const object of page.objects ?? []) {
+      objects.push({
+        id: object.id,
+        name: object.name ?? null,
+        state: object.state ?? 'idle',
+        podId: object.memberId ?? null,
+        versionLabel: versionOf.get(object.memberId) ?? null,
+        storageBytes: object.storageBytes ?? null,
+        webSockets: object.webSockets ?? 0,
+        activatedAt: object.activatedAt ?? null,
+        evictedAt: object.evictedAt ?? null
+      })
+    }
+
+    return {
+      status: 'ok',
+      askedPod: podId,
+      application,
+      total: page.total ?? objects.length,
+      inMemory: page.inMemory ?? 0,
+      truncated: page.truncated === true,
+      complete: page.complete !== false,
+      nextOffset: page.nextOffset ?? null,
+      objects
+    }
+  })
+
+  // The members of the Lavoratore applications, i.e. their live pods, as
+  // Valkey has them: the objects placed on each, those it has in memory, and
+  // how much room it has left. Returns { askedPod, members: [{ podId,
+  // versionLabel, application, placed, inMemory, promoted, draining, room,
+  // saturation, utilization }] }: a pod has a row per Lavoratore application.
+  app.decorate('listDurableObjectsMembers', async (applicationId, ctx = systemCtx()) => {
+    const { pods, versionOf } = await podsToAsk(applicationId, ctx)
+    const { podId, result } = await askOnePod(pods, MEMBERS, {}, ctx)
+    const members = []
+
+    for (const [application, answer] of Object.entries(result.applications ?? {})) {
+      if (answer?.status !== 'ok' || !Array.isArray(answer.members)) continue
+
+      for (const member of answer.members) {
+        members.push({
+          podId: member.memberId,
+          versionLabel: versionOf.get(member.memberId) ?? null,
+          application,
+          placed: member.placed ?? 0,
+          inMemory: member.inMemory ?? 0,
+          promoted: member.promoted === true,
+          draining: member.draining === true,
+          room: member.room ?? null,
+          saturation: member.saturation ?? null,
+          utilization: member.utilization ?? null
+        })
+      }
+    }
+
+    return { askedPod: podId, members }
+  })
+
+  // The classes of the Lavoratore applications, with the number of the objects
+  // of each, from the configuration of a pod and the index Lavoratore keeps in
+  // Valkey: every class, also one whose objects are all out of memory, or
+  // which has none, where the metrics have a class only once a pod activated
+  // one of its objects. Returns { askedPod, supported, complete, classes: [{
+  // application, className, internal, total, inMemory }] }: total counts the
+  // objects which were ever activated, null when the application keeps no
+  // index. complete is false when a pod of an application does not write the
+  // index: its totals are then lower bounds. supported is false when no
+  // application of the pod lists its
+  // classes, i.e. their Lavoratore predates the command: the classes are then
+  // those of the metrics alone.
+  app.decorate('listDurableObjectsClasses', async (applicationId, ctx = systemCtx()) => {
+    const { pods } = await podsToAsk(applicationId, ctx)
+    const { podId, result } = await askOnePod(pods, CLASSES, {}, ctx)
+    const classes = []
+    let supported = false
+    let complete = true
+
+    for (const [application, answer] of Object.entries(result.applications ?? {})) {
+      if (answer?.status !== 'ok' || !Array.isArray(answer.classes)) continue
+      supported = true
+      complete &&= answer.complete === true
+
+      for (const entry of answer.classes) {
+        classes.push({
+          application,
+          className: entry.className,
+          internal: entry.internal === true,
+          total: entry.total ?? null,
+          inMemory: entry.inMemory ?? null
+        })
+      }
+    }
+
+    return { askedPod: podId, supported, complete: supported && complete, classes }
+  })
+
+  // A page of the objects a pod holds, by name: the active and the hibernated
+  // ones, since an object evicted with no WebSocket open is on no pod. The
+  // pod itself is asked, and no other. search is the start of a name, or a
+  // whole ID. Returns { versionLabel, total, truncated, skipped, objects:
+  // [{ application, className, internal, id, name, state, storageBytes,
+  // webSockets, inflight }] }, where total counts the objects which match and
+  // skipped are the Lavoratore applications of the pod which cannot list.
+  // With several Lavoratore applications in the pod and no service, each
+  // answers with its own page: the offset is the one of each.
+  app.decorate('listDurableObjectsOfPod', async (applicationId, podId, { namespace = null, service = null, search = null, offset = 0, limit = DEFAULT_PAGE } = {}, ctx = systemCtx()) => {
+    const { versionOf } = await podsToAsk(applicationId, ctx)
+
+    if (!versionOf.has(podId)) {
+      throw new errors.DurableObjectsPodNotFound(podId)
+    }
+
+    const params = { order: 'name', offset, limit }
+    if (namespace) params.className = namespace
+    if (service) params.application = service
+    if (search) params.prefix = search
+
+    let answer
+
+    try {
+      answer = await app.sendDurableObjectsCommand(podId, LIST, params)
+    } catch (err) {
+      throw new errors.DurableObjectsUnavailable(err.message)
+    }
+
+    const result = answer?.result
+
+    if (answer?.success !== true || !Array.isArray(result?.objects)) {
+      throw new errors.DurableObjectsUnavailable(answer?.error?.message ?? `the pod ${podId} did not list its objects`)
+    }
+
+    const objects = []
+
+    for (const object of result.objects) {
+      objects.push({
+        application: object.application ?? null,
+        className: object.className,
+        internal: object.internal === true,
+        id: object.id,
+        name: object.name ?? null,
+        state: object.state,
+        storageBytes: object.storageBytes ?? null,
+        webSockets: object.webSockets ?? 0,
+        inflight: object.inflight ?? 0
+      })
+    }
+
+    return {
+      versionLabel: versionOf.get(podId),
+      total: result.total ?? objects.length,
+      truncated: result.truncated === true,
+      skipped: Array.isArray(result.skipped) ? result.skipped : [],
+      objects
+    }
   })
 
   // Whether the last drain of a version moved every object away

@@ -372,12 +372,20 @@ ones which hold the fewest objects.
 { "command": "durable-objects-list", "params": {} }
 ```
 
+The Durable Objects page sends it to the pod somebody looks at, for a page of
+its objects by name: `{ "order": "name", "offset": 40, "limit": 20 }`, with
+`className` for the objects of a class and `prefix` for those whose name
+starts with it, or whose ID is it. `total` then counts the objects which
+match.
+
 With `application` in its parameters, only that application of the pod is
-asked: main names it in the frame, not in the message. So do the three commands
+asked: main names it in the frame, not in the message. So do the commands
 which read from the index of Lavoratore, `durable-objects-index`
 (`plt:lavoratore:objects:index`, a page of the objects of a class),
-`durable-objects-members` (`plt:lavoratore:members`) and
-`durable-objects-diagnose` (`plt:lavoratore:diagnose`): they answer
+`durable-objects-classes` (`plt:lavoratore:classes`, the classes with the
+number of their objects), `durable-objects-members`
+(`plt:lavoratore:members`) and `durable-objects-diagnose`
+(`plt:lavoratore:diagnose`): they answer
 `{ "applications": { ... } }`, with what each application said.
 
 Main sends it as an `application-command` with the message

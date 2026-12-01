@@ -31,6 +31,9 @@ import ErrorPage from './pages/ErrorPage'
 // Import App Details Pages
 import WattWorkflows from './components/workflows/WattWorkflows'
 import ScheduledJobs from './components/scheduled-jobs/ScheduledJobs'
+import WattDurableObjects from './components/durable-objects/WattDurableObjects'
+import NamespaceDetail from './components/durable-objects/NamespaceDetail'
+import PodDetail from './components/durable-objects/PodDetail'
 import ScheduledJobDetail from './components/scheduled-jobs/ScheduledJobDetail'
 import Autoscaler from './components/application/autoscaler/Autoscaler'
 import AutoscalerV2 from './components/application/autoscaler/v2/AutoscalerV2'
@@ -240,6 +243,23 @@ export function getRouter () {
           id: 'watt/scheduled-jobs',
           path: 'scheduled-jobs',
           element: <ScheduledJobs />
+        },
+        {
+          id: 'watt/durable-objects',
+          path: 'durable-objects',
+          element: <WattDurableObjects />
+        },
+        {
+          id: 'watt/durable-objects-pod',
+          loader: ({ params }) => ({ podId: params.podId }),
+          path: 'durable-objects/pods/:podId',
+          element: <PodDetail />
+        },
+        {
+          id: 'watt/durable-objects-namespace',
+          loader: ({ params }) => ({ namespace: params.namespace }),
+          path: 'durable-objects/:namespace',
+          element: <NamespaceDetail />
         },
         {
           id: 'watt/scheduled-jobs-detail',

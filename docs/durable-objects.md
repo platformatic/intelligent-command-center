@@ -249,3 +249,80 @@ Limits of this version:
 - A pod whose Watt-extra or Lavoratore predates these commands never
   acknowledges a promotion and never answers a drain: its version stays in its
   state, and the audit shows the retries. Upgrade the image.
+
+## The Durable Objects page
+
+A Watt running a Lavoratore application has a **Durable Objects** entry in its
+sidebar. The page has two tabs:
+
+- **Namespaces**: the classes, each with the application exporting it, since
+  two applications of a Watt can export a class with the same name, and with
+  its active and hibernated objects,
+  the storage of the active ones, the calls per second, the share of failing
+  calls and the p95 duration. A class opens its page: its objects, and its
+  charts over 15 minutes, 1, 6 or 24 hours: calls and errors, duration
+  percentiles, objects, storage, activations and evictions, event CPU time and
+  replication time.
+- **Deployments**: the versions running Durable Objects, with the generation
+  of their approval, the pods which acknowledged it, and the drain of a
+  retiring version: objects moved, left, blocked with their namespaces, failed,
+  and whether it is overdue, and with the objects placed on its pods and
+  those in memory. A version opens the list of its pods, each with its state
+  (promoted, not promoted, draining, drained) and its numbers; the active
+  version is open by default, and a pod leads to its page.
+
+The two sources of the page fail apart. Without the metrics the deployments
+are still shown, the numbers are missing rather than zero, and a notice says
+so; when a refresh fails after one succeeded, the last numbers stay with their
+age. Without skew protection ICC does not order the deployments and promotes
+no pod: the pods then show the status they report, not a promotion.
+
+The versions and their pods come from control-plane
+(`GET /applications/:id/durable-objects`), so the Deployments tab works
+without Prometheus, with no numbers for the pods. The numbers come from the `lavoratore_do_*` metrics of the pods,
+read by the metrics service (`GET /apps/:appId/durable-objects` and
+`.../durable-objects/charts?namespace=&window=`). The class of the objects is
+the `namespace` label of those metrics, which Prometheus stores as
+`exported_namespace` when the scrape keeps the namespace of the target: both
+are read. The application is their `serviceId` label. The numbers are per class, not per object.
+
+The objects themselves are listed a page at a time, and no page asks every
+pod: one pod is asked, whatever the number of the pods and of the objects.
+
+- The Namespaces tab lists every class of the Lavoratore applications, with
+  the objects it has in all, read through any pod with the
+  `durable-objects-classes` command
+  (`GET /applications/:id/durable-objects/classes`). The metrics have a class
+  only once a pod activated one of its objects, and count what is in memory:
+  alone, they miss the classes which are idle. The other columns of a class
+  are those of the metrics, zero for a class they do not have. With a
+  Lavoratore which predates the `plt:lavoratore:classes` message the tab
+  lists the classes of the metrics, without their total.
+- The page of a namespace lists the objects of the class, all of them or those
+  in memory, with the pod each is placed on. It reads the index Lavoratore
+  keeps in Valkey, through any pod, with the `durable-objects-index` command
+  (`GET /applications/:id/durable-objects/namespaces/:namespace/objects`): the
+  objects which are on no pod, i.e. the idle ones, are listed too. It needs
+  Lavoratore 0.13 or later with the coordinator placement, and says so
+  otherwise.
+- The Deployments tab shows the objects placed on each pod and on each
+  version, from the members Lavoratore keeps in Valkey, read through any pod
+  with the `durable-objects-members` command
+  (`GET /applications/:id/durable-objects/members`). A pod of the active
+  version which moves its objects away, i.e. which a scale down removes, is
+  shown as draining. The expired versions are listed too, closed.
+- The page of a pod lists the objects it holds, the active and the hibernated
+  ones, by name, asked to that pod alone with the `durable-objects-list`
+  command (`GET /applications/:id/durable-objects/pods/:podId/objects`), and
+  how much room the pod has left in memory.
+
+A pod which has no connection, or which fails, is passed over for the next
+one, three at most, best first: the promoted pods of the active version, its
+others, then those of the other versions. Control-plane stores nothing. Each
+object has its name when it is known, its ID, its state (active, hibernated,
+or idle), the size of its database and its open WebSockets. The lists are
+searched by the start of a name, or by a whole ID, and are in the order of
+the names: there is no other search and no other order. When an object was
+last used is known only to the pod which holds it, and is not shown: showing
+it for the objects of a class would mean asking the pod of every object of
+the page. The storage of an object cannot be browsed.

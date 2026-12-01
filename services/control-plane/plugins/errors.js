@@ -174,6 +174,16 @@ module.exports = {
     'Version "%s" is not draining (current status: %s)',
     400
   ),
+  DurableObjectsUnavailable: createError(
+    `${ERROR_PREFIX}_DURABLE_OBJECTS_UNAVAILABLE`,
+    'Cannot read the Durable Objects: %s',
+    503
+  ),
+  DurableObjectsPodNotFound: createError(
+    `${ERROR_PREFIX}_DURABLE_OBJECTS_POD_NOT_FOUND`,
+    'The pod "%s" runs no Durable Objects of this application',
+    404
+  ),
   VersionNotExpirable: createError(
     `${ERROR_PREFIX}_VERSION_NOT_EXPIRABLE`,
     'Version "%s" cannot be expired from its current status: %s',

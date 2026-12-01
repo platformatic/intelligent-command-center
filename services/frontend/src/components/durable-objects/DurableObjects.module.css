@@ -1,0 +1,251 @@
+.container {
+  @apply p-4 w-full text-white flex flex-col gap-y-4;
+}
+
+.header {
+  @apply flex flex-row justify-between items-center gap-x-4;
+}
+
+.subtitle {
+  @apply text-sm text-white/70;
+}
+
+.backLink {
+  @apply text-sm text-white/70 hover:text-white cursor-pointer w-fit;
+}
+
+.summary {
+  @apply flex justify-between items-stretch gap-x-4 w-full;
+}
+
+.summaryBox {
+  @apply bg-black-russian p-4 min-w-[160px] flex flex-col gap-y-2 rounded-lg grow;
+}
+
+.summaryTitle {
+  @apply text-sm text-white/70;
+}
+
+.summaryValue {
+  @apply text-[24px] font-semibold;
+}
+
+.summaryHint {
+  @apply text-xs text-white/50;
+}
+
+.tabContainer {
+  @apply bg-rich-black flex flex-col gap-y-2 w-full;
+}
+
+.tabContent {
+  @apply flex flex-col gap-y-0;
+}
+
+.customTab {
+  @apply min-w-[unset] mx-5;
+}
+
+.content {
+  @apply max-h-[calc(100vh-330px)] overflow-y-auto;
+}
+
+.table {
+  @apply w-full;
+}
+
+.table table {
+  @apply w-full border-collapse;
+}
+
+.table th {
+  @apply !py-3 !px-4 text-left text-white/70;
+}
+
+.table td {
+  @apply !py-3 !px-4 text-left text-[14px] align-top;
+}
+
+.table tbody tr {
+  @apply border-t border-white/10;
+}
+
+.clickableRow {
+  @apply hover:bg-white/5 cursor-pointer;
+}
+
+.chevron {
+  @apply inline-block w-2 h-2 mr-3 border-0 border-solid border-r-2 border-b-2 border-white/60 -rotate-45 transition-transform relative -top-[1px];
+}
+
+.chevronOpen {
+  @apply rotate-45;
+}
+
+.chevronHidden {
+  @apply invisible;
+}
+
+.table tbody tr.nestedRow {
+  @apply border-t-0;
+}
+
+.table tr.nestedRow > td {
+  @apply !pt-0 !pb-4 !pl-9;
+}
+
+.nested {
+  @apply bg-black-russian rounded-lg;
+}
+
+.objectId {
+  @apply ml-2 text-xs;
+}
+
+.objectsEmpty {
+  @apply bg-black-russian rounded-lg px-4 py-3;
+}
+
+.objectsEmpty .detailLine {
+  @apply mt-0;
+}
+
+.section {
+  @apply flex flex-col gap-y-2;
+}
+
+.sectionTitle {
+  @apply text-sm text-white/70;
+}
+
+.mono {
+  @apply font-[monospace] text-white/70;
+}
+
+.name {
+  @apply font-semibold whitespace-nowrap;
+}
+
+.podLink {
+  @apply inline-block max-w-[15rem] truncate align-bottom;
+}
+
+.number {
+  @apply tabular-nums;
+}
+
+.tag {
+  @apply ml-2 text-[10px] uppercase tracking-wider text-white/50 border border-white/20 rounded px-1 py-[1px] font-normal;
+}
+
+.muted {
+  @apply text-white/50;
+}
+
+.warning {
+  @apply text-warning-yellow;
+}
+
+.error {
+  @apply text-error-red;
+}
+
+.detailLine {
+  @apply text-xs text-white/60 mt-1;
+}
+
+.pods {
+  @apply flex flex-col gap-y-1;
+}
+
+.pod {
+  @apply flex flex-row items-center gap-x-2 text-xs;
+}
+
+.dot {
+  @apply inline-block w-2 h-2 rounded-full bg-white/30;
+}
+
+.dotGreen {
+  @apply bg-main-green;
+}
+
+.dotYellow {
+  @apply bg-warning-yellow;
+}
+
+.note {
+  @apply text-sm text-white/60 bg-black-russian rounded-lg p-4;
+}
+
+.notice {
+  @apply border border-warning-yellow/40 text-warning-yellow flex flex-col gap-y-1;
+}
+
+.loadingText {
+  @apply text-sm text-white/50 py-8 text-center;
+}
+
+.windows {
+  @apply flex flex-row gap-x-1;
+}
+
+.window {
+  @apply text-xs px-3 py-1 rounded-full border border-white/30 text-white/70 cursor-pointer hover:bg-white/5;
+}
+
+.windowSelected {
+  @apply bg-white text-rich-black border-white hover:bg-white;
+}
+
+.charts {
+  @apply grid grid-cols-1 xl:grid-cols-2 gap-4;
+}
+
+.chartBox {
+  @apply bg-black-russian rounded-lg p-4 pb-8 flex flex-col;
+}
+
+.link {
+  @apply hover:text-white hover:underline cursor-pointer;
+}
+
+.browser {
+  @apply flex flex-col gap-y-2 bg-black-russian rounded-lg p-4 min-w-0;
+}
+
+.browserBar {
+  @apply flex flex-row justify-between items-center gap-x-4;
+}
+
+.search {
+  @apply w-full max-w-[320px];
+}
+
+.stale {
+  @apply opacity-60;
+}
+
+.pager {
+  @apply flex justify-center pt-2;
+}
+
+.detail {
+  @apply grid grid-cols-1 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 items-start;
+}
+
+.chartsColumn {
+  @apply flex flex-col gap-y-4 min-w-0;
+}
+
+.viewDetails {
+  @apply text-xs text-white/70 hover:text-white whitespace-nowrap;
+}
+
+.objectCell {
+  @apply whitespace-nowrap;
+}
+
+.titleRow {
+  @apply flex items-center gap-x-2;
+}

@@ -219,7 +219,7 @@ test('an awaited command resolves with the answer of the pod', async (t) => {
   assert.deepStrictEqual(sent.at(-1).params, { name: 'plt:lavoratore:objects', application: 'objects', payload: { offset: 20 }, silent: true })
   assert.strictEqual(listedOne.result.total, 1)
 
-  for (const [command, name] of [['durable-objects-members', 'plt:lavoratore:members'], ['durable-objects-diagnose', 'plt:lavoratore:diagnose']]) {
+  for (const [command, name] of [['durable-objects-members', 'plt:lavoratore:members'], ['durable-objects-classes', 'plt:lavoratore:classes'], ['durable-objects-diagnose', 'plt:lavoratore:diagnose']]) {
     const answered = await send(command, undefined, answers({ objects: { status: 'ok' } }, ['other', 'front']))
     assert.deepStrictEqual(sent.at(-1).params, { name, payload: {}, silent: true })
     assert.deepStrictEqual(answered.result, { applications: { objects: { status: 'ok' } }, skipped: ['other'] })
@@ -255,7 +255,7 @@ test('a pod whose watt-extra predates the application command receives the comma
   assert.deepStrictEqual((await send('durable-objects-resume', undefined, { resumed: false, applications: {}, skipped: ['objects'] })).result.resumed, false)
 
   // It has none of the commands added since
-  for (const command of ['durable-objects-index', 'durable-objects-members', 'durable-objects-diagnose']) {
+  for (const command of ['durable-objects-index', 'durable-objects-members', 'durable-objects-classes', 'durable-objects-diagnose']) {
     await assert.rejects(server.executeMachineCommand(podId, command), new RegExp(`does not support the ${command} command`))
   }
 

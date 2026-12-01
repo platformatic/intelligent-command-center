@@ -131,7 +131,8 @@ function buildApp (opts = {}) {
 
   function entity (rows, prefix) {
     return {
-      find: async ({ where = {} }) => filterRows(rows, where),
+      // In pages, as the mapper
+      find: async ({ where = {}, limit, offset = 0 }) => filterRows(rows, where).slice(offset, limit ? offset + limit : undefined),
       save: async ({ input }) => {
         if (input.id) {
           const idx = rows.findIndex(r => r.id === input.id)
@@ -591,4 +592,236 @@ test('in advise mode an undrained version past max-alive is reported as overdue,
   assert.ok(store[0].overdueAt)
   assert.equal(notifications.length, 1)
   assert.equal(audits.filter(a => a.event === 'recommendation').length, 0)
+})
+
+test('the Durable Objects of an application are described for the UI: versions, generations, pods and drain', async (t) => {
+  const main = await startMockMain(t)
+  const { app } = buildApp({
+    mainUrl: main.url,
+    pods: { 'my-app-v1': ['pod-a'], 'my-app-v2': ['pod-b', 'pod-c'] }
+  })
+  await app.ready()
+  t.after(() => app.close())
+
+  main.answers['pod-a'] = promoted(1)
+  await app.registerVersion(baseOpts, mockCtx)
+
+  // pod-c does not acknowledge the promotion of the new version
+  main.answers['pod-a'] = command => command.command === 'durable-objects-drain' ? drain('blocked', { moved: 2, blocked: 1, remaining: 1, namespaces: ['Room'] }) : promoted(1)
+  main.answers['pod-b'] = promoted(2)
+  main.answers['pod-c'] = refused(2, 'unadopted')
+  await app.registerVersion({ ...baseOpts, versionLabel: 'v2', deploymentId: 'dep-2', controllerName: 'my-app-v2', serviceName: 'my-app-v2-svc' }, mockCtx)
+
+  const { orchestrated, versions } = await app.describeDurableObjects('app-1', mockCtx)
+  assert.equal(orchestrated, true)
+  assert.deepEqual(versions.map(version => version.versionLabel).sort(), ['v1', 'v2'])
+
+  const v1 = versions.find(version => version.versionLabel === 'v1')
+  assert.equal(v1.status, 'draining')
+  assert.equal(v1.approvalGeneration, 1)
+  assert.equal(v1.drainStatus.status, 'blocked')
+  assert.deepEqual(v1.drainStatus.pods['pod-a'].applications.objects.namespaces, ['Room'])
+  assert.deepEqual(v1.pods, [{ id: 'pod-a', status: 'running', promotedGeneration: 1, promoted: true }])
+
+  const v2 = versions.find(version => version.versionLabel === 'v2')
+  assert.equal(v2.status, 'active')
+  assert.equal(v2.approvalGeneration, 2)
+  assert.equal(v2.drainStatus, null)
+  assert.deepEqual(v2.pods, [
+    { id: 'pod-b', status: 'running', promotedGeneration: 2, promoted: true },
+    { id: 'pod-c', status: 'running', promotedGeneration: null, promoted: false }
+  ])
+})
+
+test('the versions which run no Durable Objects are left out of the description', async (t) => {
+  const main = await startMockMain(t)
+  const { app } = buildApp({ mainUrl: main.url, pods: { 'my-app-v1': ['pod-a'] }, deployments: { 'dep-1': plainState } })
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.registerVersion(baseOpts, mockCtx)
+
+  assert.deepEqual(await app.describeDurableObjects('app-1', mockCtx), { orchestrated: true, versions: [] })
+})
+
+test('the objects of a class are read from the index through one pod, whatever the number of the pods', async (t) => {
+  const main = await startMockMain(t)
+  const { app } = buildApp({ mainUrl: main.url, pods: { 'my-app-v1': ['pod-a', 'pod-b', 'pod-c'] } })
+  await app.ready()
+  t.after(() => app.close())
+
+  const id = 'a'.repeat(64)
+  const cart = { id, name: 'cart-42', memberId: 'pod-b', state: 'active', storageBytes: 12288, webSockets: 0, activatedAt: 1794999600000, evictedAt: null }
+  const idle = { id: 'b'.repeat(64), name: null, memberId: null, state: 'idle', storageBytes: 4096, webSockets: 0, activatedAt: 1794999000000, evictedAt: 1794999500000 }
+  const page = { status: 'ok', className: 'Counter', total: 12400, inMemory: 126, truncated: false, nextOffset: 20, complete: true, objects: [cart, idle] }
+  const index = (applications, skipped) => command => command.command === 'durable-objects-index' ? { success: true, result: { applications, ...(skipped ? { skipped } : {}) } } : promoted(1)
+
+  main.answers['pod-a'] = index({ objects: page, queues: { status: 'unknown_class' } })
+  main.answers['pod-b'] = promoted(1)
+  main.answers['pod-c'] = promoted(1)
+  await app.registerVersion(baseOpts, mockCtx)
+
+  const before = main.commands.length
+  const answer = await app.listDurableObjectsOfClass('app-1', { namespace: 'Counter', search: 'cart-', inMemory: true, offset: 20, limit: 50 }, mockCtx)
+
+  // One pod is asked, and the page is the one of the application which has the class
+  assert.deepEqual(main.commands.slice(before), [{ podId: 'pod-a', command: 'durable-objects-index', params: { className: 'Counter', offset: 20, limit: 50, inMemory: true, prefix: 'cart-' } }])
+  assert.deepEqual(answer, {
+    status: 'ok',
+    askedPod: 'pod-a',
+    application: 'objects',
+    total: 12400,
+    inMemory: 126,
+    truncated: false,
+    complete: true,
+    nextOffset: 20,
+    objects: [
+      { id, name: 'cart-42', state: 'active', podId: 'pod-b', versionLabel: 'v1', storageBytes: 12288, webSockets: 0, activatedAt: 1794999600000, evictedAt: null },
+      { id: idle.id, name: null, state: 'idle', podId: null, versionLabel: null, storageBytes: 4096, webSockets: 0, activatedAt: 1794999000000, evictedAt: 1794999500000 }
+    ]
+  })
+
+  // A whole ID is looked up as such, and the application exporting the class is the one asked
+  await app.listDurableObjectsOfClass('app-1', { namespace: 'Counter', service: 'objects', search: id }, mockCtx)
+  assert.deepEqual(main.commands.at(-1).params, { className: 'Counter', offset: 0, limit: 20, application: 'objects', id })
+
+  // No application of the pod has the class
+  main.answers['pod-a'] = index({ objects: { status: 'unknown_class' } })
+  assert.equal((await app.listDurableObjectsOfClass('app-1', { namespace: 'Missing' }, mockCtx)).status, 'unknown_class')
+
+  // A Lavoratore which keeps no index, or which predates it and was skipped
+  main.answers['pod-a'] = index({ objects: { status: 'unsupported' } })
+  assert.equal((await app.listDurableObjectsOfClass('app-1', { namespace: 'Counter' }, mockCtx)).status, 'unsupported')
+  main.answers['pod-a'] = index({}, ['objects'])
+  assert.equal((await app.listDurableObjectsOfClass('app-1', { namespace: 'Counter' }, mockCtx)).status, 'unsupported')
+})
+
+test('a pod which does not answer for the Durable Objects is passed over, a few times at most', async (t) => {
+  const main = await startMockMain(t)
+  const { app } = buildApp({ mainUrl: main.url, pods: { 'my-app-v1': ['pod-a', 'pod-b', 'pod-c', 'pod-d'] } })
+  await app.ready()
+  t.after(() => app.close())
+
+  const members = [
+    { memberId: 'pod-a', address: 'ws://10.0.0.1:3043', placed: 4120, inMemory: 310, promoted: true, draining: false, utilization: 0.12, room: 690, giving: 0, saturation: 0.31 },
+    { memberId: 'pod-b', address: 'ws://10.0.0.2:3043', placed: 12, inMemory: 12, promoted: true, draining: true, utilization: 0.02, room: null, giving: 0, saturation: null }
+  ]
+  const answer = (list) => command => command.command === 'durable-objects-members' ? list : promoted(1)
+
+  // pod-a has no connection, pod-b fails, pod-c answers
+  main.answers['pod-a'] = command => command.command === 'durable-objects-members' ? 'offline' : promoted(1)
+  main.answers['pod-b'] = answer({ success: false, error: { message: 'Runtime not started' } })
+  main.answers['pod-c'] = answer({ success: true, result: { applications: { objects: { status: 'ok', memberId: 'pod-c', members }, plain: { status: 'unsupported' } } } })
+  main.answers['pod-d'] = promoted(1)
+  await app.registerVersion(baseOpts, mockCtx)
+
+  const before = main.commands.length
+  const listed = await app.listDurableObjectsMembers('app-1', mockCtx)
+
+  assert.deepEqual(main.commands.slice(before).map(command => command.podId), ['pod-a', 'pod-b', 'pod-c'])
+  assert.equal(listed.askedPod, 'pod-c')
+  assert.deepEqual(listed.members, [
+    { podId: 'pod-a', versionLabel: 'v1', application: 'objects', placed: 4120, inMemory: 310, promoted: true, draining: false, room: 690, saturation: 0.31, utilization: 0.12 },
+    { podId: 'pod-b', versionLabel: 'v1', application: 'objects', placed: 12, inMemory: 12, promoted: true, draining: true, room: null, saturation: null, utilization: 0.02 }
+  ])
+
+  // Three pods are asked, and no more: the page does not wait for every pod
+  main.answers['pod-c'] = answer({ success: false, error: { message: 'Runtime not started' } })
+  const failing = main.commands.length
+  await assert.rejects(() => app.listDurableObjectsMembers('app-1', mockCtx), { code: 'PLT_CONTROL_PLANE_DURABLE_OBJECTS_UNAVAILABLE', statusCode: 503, message: /Runtime not started/ })
+  assert.equal(main.commands.length - failing, 3)
+})
+
+test('the classes are read through one pod, with the objects of each, and an older Lavoratore lists none', async (t) => {
+  const main = await startMockMain(t)
+  const { app } = buildApp({ mainUrl: main.url, pods: { 'my-app-v1': ['pod-a', 'pod-b'] } })
+  await app.ready()
+  t.after(() => app.close())
+
+  const classes = [
+    { className: 'Counter', internal: false, total: 12400, inMemory: 126 },
+    { className: 'Room', internal: false, total: 0, inMemory: 0 },
+    { className: 'lavoratore:queue', internal: true, total: null, inMemory: null }
+  ]
+  const answer = (result) => command => command.command === 'durable-objects-classes' ? { success: true, result } : promoted(1)
+
+  main.answers['pod-a'] = answer({ applications: { objects: { status: 'ok', complete: true, classes }, plain: { status: 'unsupported' } } })
+  main.answers['pod-b'] = promoted(1)
+  await app.registerVersion(baseOpts, mockCtx)
+
+  const before = main.commands.length
+  const listed = await app.listDurableObjectsClasses('app-1', mockCtx)
+
+  assert.deepEqual(main.commands.slice(before), [{ podId: 'pod-a', command: 'durable-objects-classes', params: {} }])
+  assert.deepEqual(listed, {
+    askedPod: 'pod-a',
+    supported: true,
+    complete: true,
+    classes: [
+      { application: 'objects', className: 'Counter', internal: false, total: 12400, inMemory: 126 },
+      { application: 'objects', className: 'Room', internal: false, total: 0, inMemory: 0 },
+      { application: 'objects', className: 'lavoratore:queue', internal: true, total: null, inMemory: null }
+    ]
+  })
+
+  // A Lavoratore which predates the command has no handler for it: its application is skipped
+  main.answers['pod-a'] = answer({ applications: {}, skipped: ['objects'] })
+  assert.deepEqual(await app.listDurableObjectsClasses('app-1', mockCtx), { askedPod: 'pod-a', supported: false, complete: false, classes: [] })
+})
+
+test('the objects a pod holds are asked to that pod alone, by name and in pages', async (t) => {
+  const main = await startMockMain(t)
+  const { app } = buildApp({ mainUrl: main.url, pods: { 'my-app-v1': ['pod-a', 'pod-b'] } })
+  await app.ready()
+  t.after(() => app.close())
+
+  const counter = { application: 'objects', className: 'Counter', internal: false, id: 'a1', name: 'a', state: 'active', storageBytes: 4096, webSockets: 0, inflight: 1, lastUsed: 1700000000000, load: 0.1 }
+  const room = { application: 'objects', className: 'Room', id: 'b2', name: null, state: 'hibernated', storageBytes: null, webSockets: 2 }
+  const answer = (list) => command => command.command === 'durable-objects-list' ? list : promoted(1)
+
+  main.answers['pod-a'] = promoted(1)
+  main.answers['pod-b'] = answer({ success: true, result: { total: 230, truncated: false, applications: ['objects'], objects: [counter, room], skipped: ['legacy'] } })
+  await app.registerVersion(baseOpts, mockCtx)
+
+  const before = main.commands.length
+  const listed = await app.listDurableObjectsOfPod('app-1', 'pod-b', { namespace: 'Counter', service: 'objects', search: 'a', offset: 40, limit: 20 }, mockCtx)
+
+  assert.deepEqual(main.commands.slice(before), [{ podId: 'pod-b', command: 'durable-objects-list', params: { order: 'name', offset: 40, limit: 20, className: 'Counter', application: 'objects', prefix: 'a' } }])
+  // When an object was last used is not shown: it is left out
+  assert.deepEqual(listed, {
+    versionLabel: 'v1',
+    total: 230,
+    truncated: false,
+    skipped: ['legacy'],
+    objects: [
+      { application: 'objects', className: 'Counter', internal: false, id: 'a1', name: 'a', state: 'active', storageBytes: 4096, webSockets: 0, inflight: 1 },
+      { application: 'objects', className: 'Room', internal: false, id: 'b2', name: null, state: 'hibernated', storageBytes: null, webSockets: 2, inflight: 0 }
+    ]
+  })
+
+  // A pod which is not one of the application is not asked
+  const unknown = main.commands.length
+  await assert.rejects(() => app.listDurableObjectsOfPod('app-1', 'pod-of-another-application', {}, mockCtx), { code: 'PLT_CONTROL_PLANE_DURABLE_OBJECTS_POD_NOT_FOUND', statusCode: 404 })
+  assert.equal(main.commands.length, unknown)
+
+  // The pod does not list: no other pod is asked for it
+  main.answers['pod-b'] = answer({ success: false, error: { message: 'Machine pod-b did not report the result of the command within 5000ms' } })
+  await assert.rejects(() => app.listDurableObjectsOfPod('app-1', 'pod-b', {}, mockCtx), { code: 'PLT_CONTROL_PLANE_DURABLE_OBJECTS_UNAVAILABLE', message: /did not report the result/ })
+  assert.equal(main.commands.at(-1).podId, 'pod-b')
+})
+
+test('the description of the Durable Objects reads every pod of a version, past the page of the mapper', async (t) => {
+  const main = await startMockMain(t)
+  const names = []
+  for (let i = 0; i < 130; i++) names.push(`pod-${String(i).padStart(3, '0')}`)
+  const instances = names.map(name => ({ id: `i-${name}`, machineId: name, deploymentId: 'dep-1', namespace: 'platformatic', status: 'running' }))
+  const { app } = buildApp({ mainUrl: main.url, pods: { 'my-app-v1': [] }, instances })
+  await app.ready()
+  t.after(() => app.close())
+
+  await app.registerVersion(baseOpts, mockCtx)
+
+  const { versions } = await app.describeDurableObjects('app-1', mockCtx)
+  assert.equal(versions[0].pods.length, 130)
+  assert.equal(versions[0].pods[129].id, 'pod-129')
 })

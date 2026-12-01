@@ -3,5 +3,8 @@ export const APPLICATION_DETAILS_ALL_SERVICES_DETAIL = '/watts/:applicationId/ap
 export const APPLICATION_DETAILS_ALL_ACTIVITIES = '/watts/:applicationId/activities'
 export const APPLICATION_DETAILS_SCHEDULED_JOBS = '/watts/:applicationId/scheduled-jobs'
 export const APPLICATION_DETAILS_SCHEDULED_JOB_DETAIL = '/watts/:applicationId/scheduled-jobs/:id'
+export const DURABLE_OBJECTS_PATH = '/watts/:applicationId/durable-objects'
+export const DURABLE_OBJECTS_NAMESPACE_PATH = '/watts/:applicationId/durable-objects/:namespace'
+export const DURABLE_OBJECTS_POD_PATH = '/watts/:applicationId/durable-objects/pods/:podId'
 
 export const AUTOSCALER_POD_DETAIL_PATH = '/watts/:applicationId/autoscaler/:podId'

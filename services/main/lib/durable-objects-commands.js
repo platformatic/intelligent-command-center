@@ -28,6 +28,7 @@ const MESSAGES = {
   'durable-objects-list': 'plt:lavoratore:objects',
   'durable-objects-index': 'plt:lavoratore:objects:index',
   'durable-objects-members': 'plt:lavoratore:members',
+  'durable-objects-classes': 'plt:lavoratore:classes',
   'durable-objects-diagnose': 'plt:lavoratore:diagnose'
 }
 
@@ -36,7 +37,7 @@ const LEGACY = new Set(['durable-objects-promote', 'durable-objects-drain', 'dur
 
 // The commands which only read: a pod is asked again and again while somebody looks at a page, which is not worth a
 // line of its log, and one application of the pod can be asked, with the "application" parameter
-const READ = new Set(['durable-objects-list', 'durable-objects-index', 'durable-objects-members', 'durable-objects-diagnose'])
+const READ = new Set(['durable-objects-list', 'durable-objects-index', 'durable-objects-members', 'durable-objects-classes', 'durable-objects-diagnose'])
 
 // The commands which undo each other: watt-extra runs those of a queue one at a time, in the order they arrived, so
 // that a resume sent after a drain is never passed by it, and a drain repeated after a resume runs again

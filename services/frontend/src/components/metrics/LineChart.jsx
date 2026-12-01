@@ -20,7 +20,10 @@ const LineChart = ({
   paused = false,
   setPaused = () => {},
   lowerMaxY = 10, // y max is dynamic, but we migth want to have a max lower bound. Set to 0 for completely dynamic y max
-  yMin = 0
+  yMin = 0,
+  windowMinutes = windowInMinutes, // the span of the data: longer windows get fewer, coarser labels on the x axis
+  yTickFormat = null, // formats the labels of the y axis, for values which do not read well as integers
+  discrete = false // the values are counts: whole-number ticks, and steps instead of a smoothed curve, which would draw fractions of a unit
 }) => {
   const svgRef = useRef(null)
   const tooltipRef = useRef(null)
@@ -65,14 +68,18 @@ const LineChart = ({
       y.domain([yMin, yMax])
 
       // We always show 10 labels on the x axis
-      const labelSecondsInterval = windowInMinutes * 60 / 10
-      const yAxisTickValues = [...getTicks(yMin, maxy, 2, false)]
+      const labelSecondsInterval = windowMinutes * 60 / 10
+      const longWindow = windowMinutes > windowInMinutes
+      const yAxisTickValues = [...getTicks(yMin, maxy, 2, false)].filter(tick => !discrete || Number.isInteger(tick))
+
+      // A long window gets as many labels as fit in the width: a narrow chart would otherwise crowd them
+      const longWindowTicks = Math.max(2, Math.floor((w - (xMargin * 2)) / 90))
 
       const xAxis = d3
         .axisBottom()
         .scale(x)
-        .tickFormat(d3.utcFormat('%H:%M:%S'))
-        .ticks(d3.timeSecond.every(labelSecondsInterval))
+        .tickFormat(d3.utcFormat(longWindow ? '%H:%M' : '%H:%M:%S'))
+        .ticks(longWindow ? longWindowTicks : d3.timeSecond.every(labelSecondsInterval))
 
       d3
         .axisLeft()
@@ -96,6 +103,9 @@ const LineChart = ({
           .tickValues(yAxisTickValues)
           .tickSize(-(w - (xMargin * 2)))
           .tickFormat((d) => {
+            if (yTickFormat) {
+              return yTickFormat(d)
+            }
             if (d > 1024 && unit === 'MB') {
               return d3.format('.0f')(d / 1024) + ' GB'
             }
@@ -129,7 +139,7 @@ const LineChart = ({
               return x(p.time)
             })
             .y((p) => y(p.values[i]))
-            .curve(d3.curveBasis)
+            .curve(discrete ? d3.curveStepAfter : d3.curveBasis)
           )
           .node())
 
