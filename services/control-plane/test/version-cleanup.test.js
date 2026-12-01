@@ -237,6 +237,7 @@ test('expireAndCleanup should expire version, rebuild HTTPRoute, and scale to 0'
   const result = await app.expireAndCleanup(version, mockCtx)
 
   assert.strictEqual(result.expired, true)
+  assert.strictEqual(result.pendingExpire, false)
   assert.strictEqual(store[0].status, 'expired')
 
   // HTTPRoute was rebuilt without the expired version
@@ -805,6 +806,7 @@ test('rejectAndCleanup drops the staged preview rule and scales the deployment t
 
   const result = await app.rejectAndCleanup('my-app', 'v2', mockCtx)
   assert.strictEqual(result.rejected, true)
+  assert.strictEqual(result.pendingExpire, false)
   assert.strictEqual(store[1].status, 'expired')
   assert.strictEqual(store[0].status, 'active') // v1 untouched
 

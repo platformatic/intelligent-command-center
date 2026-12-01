@@ -442,7 +442,10 @@ module.exports = fp(async function (app) {
     // The route no longer references it, so it is safe to expire and tear down.
     const expired = await app.expireVersion(version.appLabel, version.versionLabel, ctx)
     if (!expired.expired) return expired
-    Object.assign(result, expired)
+    // The result was built from the first phase, which says the version is
+    // pending: it is expired now, and a client must not take it for an intent
+    // still waiting to be applied, as in advise mode.
+    Object.assign(result, expired, { pendingExpire: false })
 
     // The version is expired and unrouted; its workload goes unless a live
     // version still runs on it. Read after expiring, so the version itself no
@@ -745,7 +748,8 @@ module.exports = fp(async function (app) {
     // The preview rule is gone, so the version can be rejected and torn down.
     const rejected = await app.rejectVersion(appLabel, versionLabel, rejectCtx)
     if (!rejected.rejected) return rejected
-    Object.assign(result, rejected)
+    // As in the expire path: the version is rejected, not pending any more.
+    Object.assign(result, rejected, { pendingExpire: false })
 
     const sharing = await workloadSharing(version)
     const policy = await app.resolveSkewPolicy(version.applicationId)
