@@ -4,12 +4,15 @@ const { randomUUID } = require('node:crypto')
 const fp = require('fastify-plugin')
 const { NoActiveApplicationConnectionError } = require('../errors')
 const { validate } = require('../watt-websocket-schemas')
+const { APPLICATION_COMMAND_CAPABILITY, isDurableObjectsCommand, isLegacyCommand, toApplicationCommand, fromApplicationAnswer, fromLegacyAnswer } = require('../durable-objects-commands')
 
 /** @param {import('fastify').FastifyInstance} fastify */
 module.exports = fp(async function (fastify) {
   const machineConnections = new Map()
   const applicationMachines = new Map()
   const machineApplications = new Map()
+  // What the watt-extra of each connected pod told it can do, when it connected: a Set, see registerClientHandler()
+  const machineCapabilities = new Map()
   const supportedCommands = new Set([
     'trigger-flamegraph',
     'trigger-heapprofile',
@@ -19,17 +22,20 @@ module.exports = fp(async function (fastify) {
     'durable-objects-promote',
     'durable-objects-drain',
     'durable-objects-list',
-    'durable-objects-resume'
+    'durable-objects-resume',
+    'durable-objects-index',
+    'durable-objects-members',
+    'durable-objects-diagnose'
   ])
   // Commands whose frame carries a requestId, because the pod answers with the
   // result of the execution once it is done. Sending a requestId for anything
   // else would register a correlation which is never settled.
-  const resultCommands = new Set(['run-scheduled-job', 'durable-objects-promote', 'durable-objects-drain', 'durable-objects-list', 'durable-objects-resume'])
+  const resultCommands = new Set(['run-scheduled-job', 'durable-objects-promote', 'durable-objects-drain', 'durable-objects-list', 'durable-objects-resume', 'durable-objects-index', 'durable-objects-members', 'durable-objects-diagnose'])
   // Commands whose caller waits for the pod's answer: the dispatch resolves with
   // it, within the command timeout, instead of reporting it out of band as the
   // scheduler does. The pod answers these quickly: a drain is started and its
   // progress reported, not awaited.
-  const awaitedCommands = new Set(['durable-objects-promote', 'durable-objects-drain', 'durable-objects-list', 'durable-objects-resume'])
+  const awaitedCommands = new Set(['durable-objects-promote', 'durable-objects-drain', 'durable-objects-list', 'durable-objects-resume', 'durable-objects-index', 'durable-objects-members', 'durable-objects-diagnose'])
   const resultTimeout = fastify.config.PLT_APPLICATION_COMMAND_RESULT_TIMEOUT
   const awaitedResultTimeout = fastify.config.PLT_APPLICATION_COMMAND_TIMEOUT
   // requestId -> the dispatch awaiting the pod's execution result
@@ -115,6 +121,7 @@ module.exports = fp(async function (fastify) {
     }
 
     machineConnections.delete(machineId)
+    machineCapabilities.delete(machineId)
 
     const applicationId = machineApplications.get(machineId)
     machineApplications.delete(machineId)
@@ -140,10 +147,20 @@ module.exports = fp(async function (fastify) {
       throw new Error(`No active connection for machine ${machineId}`)
     }
 
+    // The Durable Objects commands reach the pod as the command of watt-extra for its applications, when its
+    // watt-extra told that it has it, see durable-objects-commands.js. An older watt-extra has the commands itself,
+    // those of its time: they are sent to it as they are, and it makes their answer.
+    const translated = isDurableObjectsCommand(command) && machineCapabilities.get(machineId)?.has(APPLICATION_COMMAND_CAPABILITY) === true
+
+    if (isDurableObjectsCommand(command) && !translated && !isLegacyCommand(command)) {
+      throw new Error(`The watt-extra of the machine ${machineId} does not support the ${command} command`)
+    }
+
     const requestId = resultCommands.has(command) ? randomUUID() : null
 
     async function sendCommand (command) {
-      const payload = requestId ? { requestId, command, params } : { command, params }
+      const frame = translated ? toApplicationCommand(command, params) : { command, params }
+      const payload = requestId ? { requestId, ...frame } : frame
       const message = JSON.stringify(payload)
       await new Promise((resolve, reject) => {
         let settled = false
@@ -202,8 +219,10 @@ module.exports = fp(async function (fastify) {
     }
 
     if (answer) {
-      // { success, result } or { success: false, error }, as the pod answered
-      const { success, result, error } = await answer
+      // { success, result } or { success: false, error }, as the pod answered: for the Durable Objects commands, one
+      // answer is made of those of the applications of the pod
+      const answered = await answer
+      const { success, result, error } = translated ? fromApplicationAnswer(command, answered) : isDurableObjectsCommand(command) ? fromLegacyAnswer(command, answered) : answered
       return { triggered: true, requestId, success, ...(result === undefined ? {} : { result }), ...(error === undefined ? {} : { error }) }
     }
 
@@ -339,7 +358,8 @@ module.exports = fp(async function (fastify) {
     return fastify.executeDistributedApplicationCommand(applicationId, command, params, metadata)
   })
 
-  fastify.decorate('registerClientHandler', (connection, machineId, applicationId) => {
+  // capabilities are what the watt-extra of the pod told it can do, in the query of the URL it connected to
+  fastify.decorate('registerClientHandler', (connection, machineId, applicationId, { capabilities = [] } = {}) => {
     connection.on('close', () => {
       failPendingResults(
         connection,
@@ -359,6 +379,7 @@ module.exports = fp(async function (fastify) {
     if (machineId) {
       removeMachineConnection(machineId)
       machineConnections.set(machineId, connection)
+      machineCapabilities.set(machineId, new Set(capabilities))
 
       if (applicationId) {
         machineApplications.set(machineId, applicationId)

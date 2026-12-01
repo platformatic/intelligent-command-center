@@ -32,21 +32,43 @@ orders its deployments itself.
 ## Staging and promotion
 
 A version registered under a policy with `requiresApproval` starts `staged`.
-The registration response of its pods carries `durableObjects: { staged: true }`,
-and Watt-extra starts the Lavoratore applications of the pod with
-`placement.promoted: false`: the pod receives no objects and its workers
+The registration response of its pods carries the context of the deployment,
+`context: { version: { staged: true } }`, which Watt-extra gives to the
+applications of the pod as it is, in the `PLT_DEPLOYMENT_CONTEXT` variable
+(and `durableObjects: { staged: true }`, for a Watt-extra which predates the
+context, and stages the Lavoratore applications itself),
+and the Lavoratore applications of the pod, which read it, start staged: the pod receives no objects and its workers
 forward the calls to the owners. A pod of an active version gets
 `staged: false`. The first promotion with a generation which reaches the
 catalog of the application adopts it: from then on the approvals of ICC order
 its deployments, and the `durable-objects:apply` command needs `--approval`. The flag is returned for every version
 under skew protection, since registration happens before ICC knows the types
-of the applications; Watt-extra applies it to Lavoratore applications only,
+of the applications; every application of the pod receives it, Lavoratore reads it,
 and an older Watt-extra ignores it.
+
+The order of the upgrades matters, for a pod of a staged version to start
+staged:
+
+1. ICC first. It speaks to both generations of Watt-extra: it sends both forms
+   of the staging, and the commands each understands. An older ICC knows only
+   the former ones, which a newer Watt-extra ignores.
+2. Then the images, with Watt-extra and Lavoratore together: a Watt-extra which
+   gives the context needs a Lavoratore which reads it
+   (`PLT_DEPLOYMENT_CONTEXT`). With an older Lavoratore, which waits for its
+   configuration to be patched, nobody stages the pod.
+
+In either wrong combination the pod of a staged version starts as an active
+one, and receives objects before its approval. Control-plane tells the second
+case when a pod reports its state: a Watt-extra which gives the context, told by
+its capabilities, next to a Lavoratore before `PLT_SKEW_MIN_LAVORATORE_VERSION`
+(`0.12.1`) is logged as an error, with the applications. It is a warning, not a
+refusal: by then the pod runs. The first case cannot be seen from the newer
+side. Build the images with both packages at a version which has the context.
 
 A pod whose registration is refused, for example because its version label is
 already bound to another image, is part of no accepted version. The refusal
-(a 4xx answer) carries `durableObjects: { staged: true }` next to the usual
-error, and Watt-extra starts the Lavoratore applications of the pod staged, so
+(a 4xx answer) carries `context: { version: { staged: true } }` next to the usual
+error, and the Lavoratore applications of the pod start staged, so
 it receives no objects. Watt-extra keeps retrying the registration: once ICC
 accepts the pod, it promotes it as any other pod of an active version. A
 failure of ICC itself, or an ICC which cannot be reached, tells the pod

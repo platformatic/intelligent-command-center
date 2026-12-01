@@ -333,8 +333,8 @@ test('a version takes an approval generation when it becomes active, and the pod
   assert.equal(await app.reconcileDurableObjectsPod(instances.find(instance => instance.id === 'i-x'), mockCtx), null)
 
   // The registration tells the pods of the version they are not staged; a deployment without a version says nothing
-  assert.deepEqual(await app.durableObjectsRegistration({ id: 'dep-1' }), { staged: false })
-  assert.equal(await app.durableObjectsRegistration({ id: 'dep-x' }), null)
+  assert.deepEqual(await app.deploymentContext({ id: 'dep-1' }), { version: { staged: false } })
+  assert.equal(await app.deploymentContext({ id: 'dep-x' }), null)
   assert.equal(audits.filter(a => a.event === 'durable-objects-drain').length, 0)
 })
 
@@ -350,7 +350,7 @@ test('a version whose pods run no Durable Objects takes a generation but receive
   assert.equal(store[0].approvalGeneration, 1)
   assert.equal(await app.deploymentHasDurableObjects('dep-1'), false)
   assert.equal(await app.deploymentHasDurableObjects('dep-2'), false)
-  assert.deepEqual(await app.durableObjectsRegistration({ id: 'dep-1' }), { staged: false })
+  assert.deepEqual(await app.deploymentContext({ id: 'dep-1' }), { version: { staged: false } })
   assert.deepEqual(await app.reconcileDurableObjectsPromotions(), { [store[0].id]: { delivered: false, pods: {} } })
   assert.equal(await app.reconcileDurableObjectsPod(instances[0], mockCtx), null)
 
@@ -382,19 +382,19 @@ test('a staged version is registered so, and its approval delivers the next gene
   await app.registerVersion(baseOpts, mockCtx)
   assert.equal(store[0].status, 'staged')
   assert.equal(store[0].approvalGeneration, undefined)
-  assert.deepEqual(await app.durableObjectsRegistration({ id: 'dep-1' }), { staged: true })
+  assert.deepEqual(await app.deploymentContext({ id: 'dep-1' }), { version: { staged: true } })
   assert.equal(main.commands.length, 0)
 
   // Approved: the first version takes the generation 1
   await app.approveVersion('my-app', 'v1', mockCtx)
   assert.equal(store[0].status, 'active')
   assert.equal(store[0].approvalGeneration, 1)
-  assert.deepEqual(await app.durableObjectsRegistration({ id: 'dep-1' }), { staged: false })
+  assert.deepEqual(await app.deploymentContext({ id: 'dep-1' }), { version: { staged: false } })
 
   // A second version is staged, then approved: generation 2, and v1 drains
   await app.registerVersion({ ...baseOpts, versionLabel: 'v2', deploymentId: 'dep-2', controllerName: 'my-app-v2', serviceName: 'my-app-v2-svc' }, mockCtx)
   assert.equal(store[1].status, 'staged')
-  assert.deepEqual(await app.durableObjectsRegistration({ id: 'dep-2' }), { staged: true })
+  assert.deepEqual(await app.deploymentContext({ id: 'dep-2' }), { version: { staged: true } })
   await app.approveVersion('my-app', 'v2', mockCtx)
   assert.equal(store[1].approvalGeneration, 2)
   assert.equal(store[0].status, 'draining')

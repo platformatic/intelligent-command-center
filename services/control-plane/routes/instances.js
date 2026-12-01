@@ -136,10 +136,26 @@ module.exports = fp(async function (app) {
               required: ['mode'],
               additionalProperties: false
             },
-            // For the pods of a version under skew protection: a staged pod
-            // receives no Durable Objects until ICC promotes it, see
-            // plugins/durable-objects.js (watt-extra applies it to the
-            // Lavoratore applications only)
+            // What ICC knows of the deployment when the pod starts, for its
+            // applications: watt-extra gives it to them as it is, and each
+            // reads what it needs. For the pods of a version under skew
+            // protection: a staged pod receives no Durable Objects until ICC
+            // promotes it, see plugins/durable-objects.js
+            context: {
+              type: 'object',
+              properties: {
+                version: {
+                  type: 'object',
+                  properties: {
+                    staged: { type: 'boolean' }
+                  },
+                  required: ['staged'],
+                  additionalProperties: true
+                }
+              },
+              additionalProperties: true
+            },
+            // The same for a watt-extra which predates the context
             durableObjects: {
               type: 'object',
               properties: {
@@ -180,18 +196,21 @@ module.exports = fp(async function (app) {
         )
       } catch (err) {
         // A pod which is refused is part of no accepted version: when ICC
-        // orchestrates Durable Objects, the refusal tells Watt-extra to start
-        // its Lavoratore applications staged, so that it receives no objects
-        // (see docs/durable-objects.md). Failures of ICC itself say nothing.
-        const durableObjects = app.durableObjectsRefusal?.(err)
-        if (!durableObjects) throw err
+        // orchestrates Durable Objects, the refusal carries the context of a
+        // staged version, which Watt-extra gives to the applications of the
+        // pod, so that it receives no objects (see docs/durable-objects.md).
+        // Failures of ICC itself say nothing.
+        const context = app.refusalContext?.(err)
+        if (!context) throw err
 
         return reply.code(err.statusCode).send({
           statusCode: err.statusCode,
           code: err.code,
           error: STATUS_CODES[err.statusCode],
           message: err.message,
-          durableObjects
+          context,
+          // For a watt-extra which predates the context
+          ...(app.legacyDurableObjects?.(context) ? { durableObjects: app.legacyDurableObjects(context) } : {})
         })
       }
 

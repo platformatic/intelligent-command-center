@@ -53,6 +53,9 @@ const schema = {
     PLT_FEATURE_CACHE: { type: 'boolean', default: false },
     PLT_FEATURE_CACHE_RECOMMENDATIONS: { type: 'boolean', default: false },
     PLT_FEATURE_SKEW_PROTECTION: { type: 'boolean', default: false },
+    // The first version of Lavoratore which reads the context of the deployment, see lib/deployment-context-support.js.
+    // An empty value disables the check.
+    PLT_SKEW_MIN_LAVORATORE_VERSION: { type: 'string', default: '0.12.1' },
     PLT_SCALER_ALGORITHM_VERSION: { type: 'string', default: 'v1', enum: ['v1', 'v2'] },
     PLT_SKEW_HTTP_GRACE_PERIOD_MS: { type: 'number', default: 1800000 },
     PLT_SKEW_HTTP_MAX_ALIVE_MS: { type: 'number', default: 86400000 },

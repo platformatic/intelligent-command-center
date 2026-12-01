@@ -69,6 +69,9 @@ module.exports = fp(async function (fastify, opts) {
       wsHandler: async (connection, req) => {
         const applicationId = req.params.id
         const runtimeId = req.query.runtimeId
+        // What the watt-extra of the pod can do, i.e. which commands ICC sends it, see watt-requests.js: an older
+        // one tells nothing
+        const capabilities = typeof req.query.capabilities === 'string' ? req.query.capabilities.split(',').filter(Boolean) : []
 
         const machineCtx = req.context
         const machineId = machineCtx.machineId
@@ -93,7 +96,7 @@ module.exports = fp(async function (fastify, opts) {
           namespace: `applications/${applicationId}`
         })
         // Register the same WebSocket connection for requests TO watt too(e.g., flamegraph generation)
-        fastify.registerClientHandler(connection, machineId, applicationId)
+        fastify.registerClientHandler(connection, machineId, applicationId, { capabilities })
 
         await saveApplicationInstanceStatus(machineId, machineCtx, 'running')
         if (runtimeId) {

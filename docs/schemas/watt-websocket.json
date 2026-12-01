@@ -141,6 +141,52 @@
       ],
       "additionalProperties": false
     },
+    "applicationCommand": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "command": {
+          "const": "application-command"
+        },
+        "params": {
+          "type": "object",
+          "properties": {
+            "application": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^plt:"
+            },
+            "payload": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "queue": {
+              "type": "string",
+              "minLength": 1
+            },
+            "silent": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "requestId",
+        "command",
+        "params"
+      ],
+      "additionalProperties": false
+    },
     "outgoingCommand": {
       "oneOf": [
         {
@@ -157,6 +203,9 @@
         },
         {
           "$ref": "#/definitions/durableObjectsDrainCommand"
+        },
+        {
+          "$ref": "#/definitions/applicationCommand"
         }
       ]
     },

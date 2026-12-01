@@ -26,7 +26,10 @@ module.exports = async function (fastify, opts) {
               'durable-objects-promote',
               'durable-objects-drain',
               'durable-objects-list',
-              'durable-objects-resume'
+              'durable-objects-resume',
+              'durable-objects-index',
+              'durable-objects-members',
+              'durable-objects-diagnose'
             ]
           },
           params: {

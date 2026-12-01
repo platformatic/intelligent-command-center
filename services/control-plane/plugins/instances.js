@@ -9,6 +9,7 @@ const errors = require('./errors')
 const { getK8sTokenAsync, k8sAuthHeadersAsync } = require('../lib/k8s-auth')
 const { resolveActuation } = require('../lib/actuation')
 const { deriveVersion, combineImageRef, isRoutableVersionLabel } = require('../lib/version')
+const { unsupportedApplications } = require('../lib/deployment-context-support')
 
 // Mint the deployment version for a machine from its combined `tag@digest` ref
 // (see lib/version.js: changes iff the tag or the content digest changes). Every
@@ -757,11 +758,12 @@ module.exports = fp(async function (app) {
       version: scalerVersion
     }
 
-    // The pods of a version learn whether it is staged before starting, for their
-    // Durable Objects, see durable-objects.js
-    const durableObjects = app.durableObjectsRegistration
-      ? await app.durableObjectsRegistration(deployment).catch(err => {
-        ctx.logger.error({ err }, 'cannot resolve the Durable Objects state of the version')
+    // The pods of a version learn whether it is staged before starting: the
+    // context of the deployment, which watt-extra gives to their applications
+    // as it is, see durable-objects.js
+    const context = app.deploymentContext
+      ? await app.deploymentContext(deployment).catch(err => {
+        ctx.logger.error({ err }, 'cannot resolve the context of the deployment of the version')
         return null
       })
       : null
@@ -776,7 +778,9 @@ module.exports = fp(async function (app) {
       enableOpenTelemetry,
       enableSlicerInterceptor,
       enableTrafficInterceptor,
-      ...(durableObjects ? { durableObjects } : {})
+      ...(context ? { context } : {}),
+      // For a watt-extra which predates the context
+      ...(app.legacyDurableObjects?.(context) ? { durableObjects: app.legacyDurableObjects(context) } : {})
     }
     if (machinePorts) {
       applicationInstance.ports = machinePorts
@@ -950,6 +954,16 @@ module.exports = fp(async function (app) {
 
   app.decorate('saveApplicationInstanceState', async (instance, state, ctx) => {
     ctx.logger.debug({ state }, 'Saving app instance state')
+
+    // The image of the pod cannot start a staged version staged: it is told here, for every pod which reports, since
+    // by now the pod runs, and receives Durable Objects whatever its version is
+    if (app.env.PLT_FEATURE_SKEW_PROTECTION) {
+      const unsupported = unsupportedApplications(state, app.env.PLT_SKEW_MIN_LAVORATORE_VERSION)
+
+      if (unsupported.length > 0) {
+        ctx.logger.error({ instanceId: instance.id, deploymentId: instance.deploymentId, applications: unsupported, minimum: app.env.PLT_SKEW_MIN_LAVORATORE_VERSION }, 'The Lavoratore applications of this pod do not read the context of the deployment its Watt-extra gives them: a staged version of this image starts as an active one, and receives Durable Objects before its approval. Upgrade Lavoratore in the image.')
+      }
+    }
 
     const deployment = await app.getDeploymentById(instance.deploymentId)
     if (deployment === null) {

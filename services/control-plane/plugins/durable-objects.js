@@ -13,7 +13,7 @@ const LAVORATORE_TYPES = new Set(['@platformatic/lavoratore', 'lavoratore'])
  * orders their deployments through its approvals:
  *
  * - a pod of a version which is not active starts staged, told so by the
- *   registration response (`durableObjects.staged`), and receives no objects;
+ *   registration response (`context.version.staged`), and receives no objects;
  * - a version becoming active gets the next approval generation of the
  *   application (version-registry), and every pod of it receives the
  *   `durable-objects-promote` command with that generation, until it
@@ -156,20 +156,27 @@ module.exports = fp(async function (app) {
   // What the registration tells a pod about its version: whether it is staged,
   // i.e. whether its Durable Objects must wait for a promotion. Nothing when the
   // pod belongs to no version (skew protection off).
-  app.decorate('durableObjectsRegistration', async (deployment) => {
+  app.decorate('deploymentContext', async (deployment) => {
     if (!enabled) return null
     const version = await versionOfDeployment(deployment?.id)
     if (!version) return null
-    return { staged: version.status !== 'active' }
+    return { version: { staged: version.status !== 'active' } }
+  })
+
+  // The same for a watt-extra which predates the context, and reads whether the
+  // version is staged from "durableObjects": the registration carries both, for
+  // as long as such pods run
+  app.decorate('legacyDurableObjects', (context) => {
+    return typeof context?.version?.staged === 'boolean' ? { staged: context.version.staged } : null
   })
 
   // What a refused registration tells the pod about Durable Objects, or null:
   // a pod ICC does not accept starts staged, as a pod of a staged version does.
   // Only a refusal, i.e. a client error: when ICC itself fails, the pod is told
   // nothing and starts as it does when ICC cannot be reached.
-  app.decorate('durableObjectsRefusal', (err) => {
+  app.decorate('refusalContext', (err) => {
     if (!enabled || !(err?.statusCode >= 400 && err.statusCode < 500)) return null
-    return { staged: true }
+    return { version: { staged: true } }
   })
 
   // Promotes one pod of an active version, unless it acknowledged the generation

@@ -192,6 +192,66 @@ The immediate `200` response is a dispatch acknowledgement:
 It does not mean the scheduled job succeeded. Main reconciles the later
 WebSocket reply with the cron run identified by `x-plt-cron-message-id`.
 
+### `application-command`
+
+Sends a message to the applications of a pod, through the ITC of its runtime,
+and answers with what each said. Watt-extra knows nothing of the message: ICC
+names it, and reads the answers. It is how ICC reaches a capability, such as
+the Durable Objects of Lavoratore below.
+
+**ICC to Watt-extra**
+
+```json
+{
+  "requestId": "...",
+  "command": "application-command",
+  "params": { "application": "objects", "name": "plt:lavoratore:promote", "payload": { "generation": 3 } }
+}
+```
+
+`name` is the message, which must start with `plt:`, and `payload` what it
+carries. Without `application` every application of the runtime is asked, at
+the same time. `silent: true` tells Watt-extra not to log the command, for the
+ones ICC repeats while somebody looks at a page.
+
+`queue` names a queue: Watt-extra runs the commands of a queue one at a time,
+in the order they arrived, so that commands which undo each other, as a drain
+and a resume, reach the applications in the order ICC sent them, and a drain
+repeated after a resume runs again. Within a queue, a command which repeats the
+last one, while that one still runs, joins it. Without a queue every command
+runs at once.
+
+A Watt-extra which has the command tells so when it connects, with
+`capabilities=application-command` in the query of the WebSocket URL. To a pod
+which does not, ICC sends the commands of its time, below.
+
+**Watt-extra to ICC**
+
+```json
+{
+  "requestId": "...",
+  "success": true,
+  "result": {
+    "applications": { "objects": { "promoted": true, "status": "applied", "generation": 3, "admission": 2 } },
+    "skipped": ["front"],
+    "errors": {},
+    "types": { "objects": "lavoratore", "front": "next" }
+  }
+}
+```
+
+`applications` has the answer of each application, as it gave it, whatever
+its value. `skipped` lists the applications which have no handler for the
+message, for which the runtime answers `{}`, and `errors` those which failed,
+with the message of their error. `types` has the type of each application
+which was asked, as its capability tells it: ICC tells from it an application
+which was meant to answer from one which could not. `success: false` means
+that Watt-extra refused the command: an unknown application, or a name which
+does not start with `plt:`. A repeated command joins the one still running.
+
+An older Watt-extra ignores the command, and main reports the missing reply as
+a timeout.
+
 ### `durable-objects-promote` / `durable-objects-drain`
 
 These commands orchestrate the Durable Objects of Lavoratore applications
@@ -201,26 +261,44 @@ protection. Control-plane sends them to one pod at a time through
 answer: unlike the scheduler command, the caller waits for the reply, within
 `PLT_APPLICATION_COMMAND_TIMEOUT`.
 
-**ICC to Watt-extra**
+They are commands of ICC: main sends each to the pod as an
+`application-command` with the message of Lavoratore, `plt:lavoratore:promote`,
+`plt:lavoratore:drain`, `plt:lavoratore:resume` or `plt:lavoratore:objects`,
+and its parameters as the payload, and makes one answer of those of the
+applications (`services/main/lib/durable-objects-commands.js`). The drain and
+the resume share a queue. The answers below are the ones main gives to the
+services of ICC.
+
+A pod whose Watt-extra did not tell that it has `application-command` is an
+older one, which has these four commands itself: main sends them to it as they
+are, with the frames below, and the pod makes the answer. Such a pod has none of
+the commands added since.
 
 ```json
-{ "requestId": "...", "command": "durable-objects-promote", "params": { "generation": 3 } }
-{ "requestId": "...", "command": "durable-objects-drain", "params": { "wait": false, "generation": 3 } }
+{ "command": "durable-objects-promote", "params": { "generation": 3 } }
+{ "command": "durable-objects-drain", "params": { "wait": false, "generation": 3 } }
 ```
 
 `generation` is the approval generation of the application: an integer which
 grows with every approval, persisted by control-plane and shared by every pod
-and retry of that approval. Watt-extra forwards each command to every
-Lavoratore application of the runtime, as the runtime messages
-`plt:lavoratore:promote` and `plt:lavoratore:drain`, and aggregates their
-answers.
+and retry of that approval.
 
-**Watt-extra to ICC**
+**The answer**
 
 Both commands answer `success: true` once they ran; what they did is in the
-`result`. `success: false` with an `error` means the command itself failed, in
-watt-extra or in an application. A promotion reports whether every application
-was promoted:
+`result`. `success: false` with an `error` means the command itself failed: in
+watt-extra, in an application, or because no application of the pod handles
+it. Every application of the pod is asked, and only the Lavoratore ones answer:
+main tells them by their types. A Lavoratore application which has no handler
+for the command, i.e. a version which predates it, is listed under `skipped`,
+and so is one whose type the pod could not tell, which may be a Lavoratore; the
+other applications are of no concern. While an application is listed there the
+command is not done, whatever the others answered: the pod is not `promoted`,
+not `drained` (it is `partial` at best) and not `resumed`, and ICC sends the
+command again. An application which answers `unsupported` answered: it has
+nothing to do. A pod with no application which answered or was meant to
+promoted, drained or resumed nothing, and the command fails. A promotion
+reports whether every application was promoted:
 
 ```json
 {
@@ -261,9 +339,9 @@ applied: before, it answers `waiting`, which the aggregate reports as
 
 `status` is `draining` while the pod moves its objects away, then `drained`,
 `blocked` (some objects have no eligible target, with their count and
-namespaces) or `partial` (some moves failed, with the counts). Applications
-without Durable Objects placed across pods have no handler for the commands:
-watt-extra lists them under `skipped` and does not wait for them. With
+namespaces) or `partial` (some moves failed, with the counts). A Lavoratore
+application without Durable Objects placed across pods answers `unsupported`,
+which counts as done. With
 `wait: false`, which control-plane always sends, the application answers at
 once: it starts the drain, or reports the result of the last one, so
 control-plane repeats the command on every check until every pod of the
@@ -273,15 +351,14 @@ which can take longer than the command timeout.
 `durable-objects-resume` ends the drain of a pod, which then receives objects
 again. It takes no parameter, and answers
 `{ "resumed": true, "applications": { ... } }`, with `skipped` for the
-applications which have no handler for it: `resumed` is then false, since such
-an application can still be draining. The scaler sends it around a scale down,
+applications which were meant to answer and did not: `resumed` is then false,
+since such an application can still be draining. The scaler sends it around a scale down,
 see [Durable Objects](durable-objects.md#scale-down): once per deployment to a
 pod it is about to drain, which tells that the pods can be resumed, and to the
 drained pods which were not removed. Watt-extra runs the drains and the resumes of a pod one at a
-time, in the order they arrived.
+time, in the order they arrived, see the queue above.
 
-An older Watt-extra ignores both commands, and main reports the missing reply
-as a timeout. Main accepts these commands from the services of ICC only, the
+Main accepts these commands from the services of ICC only, the
 control plane and the scaler, not from a user.
 
 ### `durable-objects-list`
@@ -292,11 +369,20 @@ the pod. The scaler sends it to choose the pods to remove on a scale down, the
 ones which hold the fewest objects.
 
 ```json
-{ "requestId": "...", "command": "durable-objects-list", "params": {} }
+{ "command": "durable-objects-list", "params": {} }
 ```
 
-Watt-extra forwards it to every Lavoratore application of the runtime, as the
-runtime message `plt:lavoratore:objects`, and answers with their objects:
+With `application` in its parameters, only that application of the pod is
+asked: main names it in the frame, not in the message. So do the three commands
+which read from the index of Lavoratore, `durable-objects-index`
+(`plt:lavoratore:objects:index`, a page of the objects of a class),
+`durable-objects-members` (`plt:lavoratore:members`) and
+`durable-objects-diagnose` (`plt:lavoratore:diagnose`): they answer
+`{ "applications": { ... } }`, with what each application said.
+
+Main sends it as an `application-command` with the message
+`plt:lavoratore:objects`, marked `silent`, and answers with the objects of the
+applications which listed theirs:
 
 ```json
 {
