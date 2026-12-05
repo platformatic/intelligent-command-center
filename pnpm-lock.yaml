@@ -19,7 +19,7 @@ importers:
         version: 5.1.0
       lru-cache:
         specifier: ^11.5.2
-        version: 11.5.3
+        version: 11.5.4
       massimo:
         specifier: ^1.2.0
         version: 1.6.0
@@ -471,7 +471,7 @@ importers:
         version: 0.4.0(supports-color@7.2.0)
       lru-cache:
         specifier: ^11.5.2
-        version: 11.5.3
+        version: 11.5.4
       massimo:
         specifier: ^1.2.0
         version: 1.6.0
@@ -808,7 +808,7 @@ importers:
         version: 5.1.0
       lru-cache:
         specifier: ^11.5.2
-        version: 11.5.3
+        version: 11.5.4
       resend:
         specifier: ^6.18.0
         version: 6.38.1
@@ -4753,8 +4753,8 @@ packages:
   lru-cache@10.4.3:
     resolution: {integrity: sha512-JNAzZcXrCt42VGLuYz0zfAzDfAvJWW6AfYlDBQyDV5DClI2m5sAmK+OIO7s59XfsRsWHp02jAJrRadPRGTt6SQ==}
 
-  lru-cache@11.5.3:
-    resolution: {integrity: sha512-U4N8FgzmWxc8k1VH8Kr6lQg18U7Fjvby6wXHVRX/ZZ7IwWbRMgrRbP0Wrb5q5NVinryp4SQampHKdvtecItxUg==}
+  lru-cache@11.5.4:
+    resolution: {integrity: sha512-B8nJCTi8JuSaDBg0tBdnImV6j5O2CXaqKfdj24ZTCFbyivN8KZ2Z+RL3aHjwJAfLutD9cNnObG4SIgW4gMufiw==}
     engines: {node: 20 || >=22}
 
   lru-cache@5.1.1:
@@ -10788,7 +10788,7 @@ snapshots:
   get-jwks@11.0.3:
     dependencies:
       jwk-to-pem: 2.0.7
-      lru-cache: 11.5.3
+      lru-cache: 11.5.4
 
   get-proto@1.0.1:
     dependencies:
@@ -11447,7 +11447,7 @@ snapshots:
 
   lru-cache@10.4.3: {}
 
-  lru-cache@11.5.3: {}
+  lru-cache@11.5.4: {}
 
   lru-cache@5.1.1:
     dependencies:
@@ -11585,7 +11585,7 @@ snapshots:
       hyperid: 3.3.0
       inherits: 2.0.4
       ioredis: 5.11.1(supports-color@7.2.0)
-      lru-cache: 11.5.3
+      lru-cache: 11.5.4
       mqemitter: 7.1.0
       msgpack-lite: 0.1.27
     transitivePeerDependencies:
@@ -11596,7 +11596,7 @@ snapshots:
       hyperid: 4.0.0
       inherits: 2.0.4
       ioredis: 6.0.0(supports-color@7.2.0)
-      lru-cache: 11.5.3
+      lru-cache: 11.5.4
       mqemitter: 7.1.0
       msgpack-lite: 0.2.4
     transitivePeerDependencies:
@@ -11924,12 +11924,12 @@ snapshots:
 
   path-scurry@2.0.2:
     dependencies:
-      lru-cache: 11.5.3
+      lru-cache: 11.5.4
       minipass: 7.1.3
 
   path-scurry@3.0.0:
     dependencies:
-      lru-cache: 11.5.3
+      lru-cache: 11.5.4
       minipass: 7.1.3
 
   path-to-regexp@8.4.2: {}
