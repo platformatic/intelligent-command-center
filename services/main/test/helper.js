@@ -10,8 +10,14 @@ const platformaticGateway = require('@platformatic/gateway')
 
 async function buildServer (t, config) {
   const capability = await platformaticGateway.create(join(__dirname, '..'), config)
-  await capability.init()
-  await capability.start()
+  try {
+    await capability.init()
+    await capability.start()
+  } catch (err) {
+    // A failed startup would otherwise keep its connections open
+    await capability.stop().catch(() => {})
+    throw err
+  }
   const app = capability.getApplication()
   app.url = capability.getUrl()
   t.after(() => capability.stop())

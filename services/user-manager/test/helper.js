@@ -42,7 +42,7 @@ async function getServer (t, users = []) {
   await capability.init()
   const server = capability.getApplication()
   const { db, sql } = server.platformatic
-  if (process.env.PLT_USER_MANAGER_SUPER_ADMIN_EMAIL) {
+  if (process.env.PLT_USER_MANAGER_SUPER_ADMIN_EMAIL || process.env.PLT_SSO_SUPER_ADMIN_EMAILS) {
     // do not delete the databases, the test will fail
   } else {
     await clearUserDb(db, sql)
@@ -52,6 +52,7 @@ async function getServer (t, users = []) {
     await capability.stop()
     delete process.env.PLT_USER_MANAGER_SESSION_SECRET_KEY
     delete process.env.PLT_USER_MANAGER_SUPER_ADMIN_EMAIL
+    delete process.env.PLT_SSO_SUPER_ADMIN_EMAILS
   })
 
   if (users.length > 0) {

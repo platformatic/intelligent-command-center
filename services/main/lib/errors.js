@@ -24,6 +24,11 @@ const errors = {
   UnknownUserLoginError: createError(
     `${ERROR_PREFIX}_UNKNOWN_USER`, '%s', 403
   ),
+  // user-manager refused an OIDC login. The error has a `reason`, the
+  // `error` query parameter of the login page.
+  SsoLoginRefusedError: createError(
+    `${ERROR_PREFIX}_SSO_LOGIN_REFUSED`, '%s', 403
+  ),
   LoginError: createError(
     `${ERROR_PREFIX}_LOGIN_ERROR`, 'Login error: %s'
   ),

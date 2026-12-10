@@ -54,6 +54,18 @@ const errors = {
   ),
   InvalidEmailError: createError(
     `${ERROR_PREFIX}_INVALID_EMAIL`, 'Invalid email %s', 400
+  ),
+  SsoEmailMissingError: createError(
+    `${ERROR_PREFIX}_SSO_EMAIL_MISSING`, 'The identity provider sent no email', 403
+  ),
+  SsoEmailUnverifiedError: createError(
+    `${ERROR_PREFIX}_SSO_EMAIL_UNVERIFIED`, 'The email %s is not verified by the identity provider', 403
+  ),
+  SsoIdentityConflictError: createError(
+    `${ERROR_PREFIX}_SSO_IDENTITY_CONFLICT`, 'The account of %s is bound to another identity', 409
+  ),
+  SsoAccountBoundError: createError(
+    `${ERROR_PREFIX}_SSO_ACCOUNT_BOUND`, 'The account of %s logs in with SSO', 403
   )
 }
 

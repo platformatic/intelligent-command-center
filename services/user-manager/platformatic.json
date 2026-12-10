@@ -8,7 +8,8 @@
         "team": true,
         "teamMember": true,
         "teamApplication": true,
-        "invitationDelivery": true
+        "invitationDelivery": true,
+        "userIdentity": true
       },
       "ignoreRoutes": [
         {

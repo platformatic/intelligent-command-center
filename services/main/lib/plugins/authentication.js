@@ -15,7 +15,12 @@ async function plugin (app) {
         email: user.email,
         username: user.username,
         externalId: user.externalId,
-        role: user.role || 'user'
+        role: user.role || 'user',
+        // OIDC only: the account is bound to the identity, see
+        // docs/oidc-login-design.md
+        emailVerified: user.emailVerified,
+        requireVerifiedEmail: user.requireVerifiedEmail,
+        identity: user.identity
       })
     } catch (err) {
       // Not invited: back to the login page with a reason instead of an
@@ -23,6 +28,11 @@ async function plugin (app) {
       if (err.code === 'PLT_MAIN_UNKNOWN_USER' && res) {
         req?.log.info({ email: user.email }, 'login refused: no ICC account for this email')
         const query = new URLSearchParams({ error: 'unknown_user', email: user.email ?? '' })
+        return res.redirect(`${app.config.PLT_MAIN_URL}/?${query}`)
+      }
+      if (err.code === 'PLT_MAIN_SSO_LOGIN_REFUSED' && res) {
+        req?.log.info({ email: user.email, reason: err.reason }, 'login refused by user-manager')
+        const query = new URLSearchParams({ error: err.reason, email: user.email ?? '' })
         return res.redirect(`${app.config.PLT_MAIN_URL}/?${query}`)
       }
       throw err

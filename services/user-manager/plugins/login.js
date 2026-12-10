@@ -1,7 +1,10 @@
 /// <reference path="../global.d.ts" />
 'use strict'
 
-const { UnknownUserError } = require('../lib/errors')
+const {
+  UnknownUserError,
+  SsoAccountBoundError
+} = require('../lib/errors')
 const { normalizeEmail } = require('../lib/normalize-email')
 
 // The session keeps only the identity. Role and grants are reloaded on every
@@ -12,38 +15,54 @@ function sessionUserOf (user) {
 
 /** @param {import('fastify').FastifyInstance} fastify */
 module.exports = async function (fastify, opts) {
-  fastify.post('/login', async (req, res) => {
-    const { username, externalId } = req.body
-    const email = normalizeEmail(req.body.email)
-    const found = await fastify.platformatic.entities.user.find({
-      where: {
-        email: {
-          eq: email
+  const { db, sql, entities } = fastify.platformatic
+
+  // GitHub and Google: the account is found by email. An account bound to an
+  // OIDC identity is not: its email may have been reassigned since.
+  async function loginWithEmail ({ username, externalId, email }) {
+    const found = await entities.user.find({ where: { email: { eq: email } } })
+    if (found.length === 0) throw new UnknownUserError(email)
+
+    const user = found[0]
+    const [bound] = await db.query(sql`SELECT 1 FROM user_identities WHERE user_id = ${user.id} LIMIT 1`)
+    if (bound) throw new SsoAccountBoundError(email)
+    if (user.joined !== false) return user
+    return entities.user.save({
+      fields: ['id', 'username', 'email', 'externalId', 'role', 'joined'],
+      input: { id: user.id, username, externalId, joined: true }
+    })
+  }
+
+  fastify.post('/login', {
+    schema: {
+      body: {
+        type: 'object',
+        properties: {
+          email: { type: ['string', 'null'] },
+          emailVerified: { type: 'boolean' },
+          requireVerifiedEmail: { type: 'boolean' },
+          username: { type: ['string', 'null'] },
+          externalId: { type: ['string', 'null'] },
+          role: { type: ['string', 'null'] },
+          identity: {
+            type: 'object',
+            properties: {
+              connectionId: { type: 'string', minLength: 1, maxLength: 64 },
+              issuer: { type: 'string', minLength: 1 },
+              subject: { type: 'string', minLength: 1, maxLength: 255 },
+              loginId: { type: 'string' }
+            },
+            required: ['connectionId', 'issuer', 'subject']
+          }
         }
       }
-    })
-
-    if (found.length > 0) {
-      const loggedInUser = found[0]
-      if (loggedInUser.joined === false) {
-        // update the user with the data
-        const updatedUser = await fastify.platformatic.entities.user.save({
-          fields: ['id', 'username', 'email', 'externalId', 'role', 'joined'],
-          input: {
-            id: loggedInUser.id,
-            username,
-            externalId,
-            joined: true
-          }
-        })
-        req.session.set('user', sessionUserOf(updatedUser))
-        return updatedUser
-      } else {
-        // the user already joined, we can return it
-        req.session.set('user', sessionUserOf(loggedInUser))
-        return loggedInUser
-      }
     }
-    throw new UnknownUserError(email)
+  }, async (req) => {
+    const body = { ...req.body, email: normalizeEmail(req.body.email) || undefined }
+    if (body.identity) throw new Error('The OIDC login is not available in the OSS version of ICC')
+    const user = await loginWithEmail(body)
+
+    req.session.set('user', sessionUserOf(user))
+    return user
   })
 }

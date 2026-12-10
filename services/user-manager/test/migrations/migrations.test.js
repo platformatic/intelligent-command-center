@@ -128,3 +128,27 @@ test('migration 004 normalizes emails and refuses duplicates', async (t) => {
   assert.deepEqual(rows.map((r) => r.email), ['dup@icc.dev', 'mixed@icc.dev'])
   await assert.rejects(db.query(sql`INSERT INTO users (email) VALUES ('Mixed@icc.dev')`), /users_email_normalized_unique/)
 })
+
+test('migration 005 binds one subject per account, and undoes', async (t) => {
+  const platformatic = await openScratchDb(t)
+  const { db, sql } = platformatic
+  for (const file of ['001.do.sql', '002.do.sql', '003.do.sql', '004.do.sql', '005.do.sql']) {
+    await run(platformatic, file)
+  }
+  const [a] = await db.query(sql`INSERT INTO users (email) VALUES ('a@icc.dev') RETURNING id`)
+  const [b] = await db.query(sql`INSERT INTO users (email) VALUES ('b@icc.dev') RETURNING id`)
+  const bind = (userId, issuer, subject) => db.query(sql`
+    INSERT INTO user_identities (user_id, connection_id, issuer, subject)
+    VALUES (${userId}, 'c', ${issuer}, ${subject})
+  `)
+
+  await bind(a.id, 'https://idp', 's'.repeat(255))
+  await assert.rejects(bind(b.id, 'https://idp', 's'.repeat(255)), /duplicate key/)
+  await assert.rejects(bind(a.id, 'https://idp', 'other'), /duplicate key/)
+  await assert.rejects(bind(a.id, 'https://other-idp', 'other'), /duplicate key/)
+  await bind(b.id, 'https://other-idp', 's'.repeat(255))
+
+  await run(platformatic, '005.undo.sql')
+  const [{ exists }] = await db.query(sql`SELECT to_regclass('user_identities') IS NOT NULL AS exists`)
+  assert.equal(exists, false)
+})

@@ -7,12 +7,14 @@ import { type Team } from './team.ts'
 import { type TeamApplication } from './teamApplication.ts'
 import { type TeamMember } from './teamMember.ts'
 import { type User } from './user.ts'
+import { type UserIdentity } from './userIdentity.ts'
 
 export { type InvitationDelivery } from './invitationDelivery.ts'
 export { type Team } from './team.ts'
 export { type TeamApplication } from './teamApplication.ts'
 export { type TeamMember } from './teamMember.ts'
 export { type User } from './user.ts'
+export { type UserIdentity } from './userIdentity.ts'
 
 export interface Entities extends DatabaseEntities {
   invitationDelivery: Entity<InvitationDelivery>
@@ -20,6 +22,7 @@ export interface Entities extends DatabaseEntities {
   teamApplication: Entity<TeamApplication>
   teamMember: Entity<TeamMember>
   user: Entity<User>
+  userIdentity: Entity<UserIdentity>
 }
 
 export interface EntityTypes {
@@ -28,6 +31,7 @@ export interface EntityTypes {
   teamApplication: TeamApplication
   teamMember: TeamMember
   user: User
+  userIdentity: UserIdentity
 }
 
 export interface EntitiesHooks {
@@ -36,6 +40,7 @@ export interface EntitiesHooks {
   addEntityHooks(entityName: 'teamApplication', hooks: EntityHooks<TeamApplication>): any
   addEntityHooks(entityName: 'teamMember', hooks: EntityHooks<TeamMember>): any
   addEntityHooks(entityName: 'user', hooks: EntityHooks<User>): any
+  addEntityHooks(entityName: 'userIdentity', hooks: EntityHooks<UserIdentity>): any
 }
 
 export interface SchemaGetters {
@@ -81,6 +86,15 @@ getSchema(schemaId: 'user'): {
     description: string,
     type: string,
     properties: { [x in keyof User]: { type: string, nullable?: boolean } },
+    required: string[]
+  }
+
+getSchema(schemaId: 'userIdentity'): {
+    '$id': string,
+    title: string,
+    description: string,
+    type: string,
+    properties: { [x in keyof UserIdentity]: { type: string, nullable?: boolean } },
     required: string[]
   }
 }

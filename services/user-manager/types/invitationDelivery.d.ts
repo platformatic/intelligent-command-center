@@ -4,12 +4,12 @@
  */
 export interface InvitationDelivery {
   id?: string;
-  attempts: number;
+  attempts?: number;
   createdAt?: string | null;
   email: string;
   inviterName?: string | null;
   lastError?: string | null;
-  status: string;
+  status?: string;
   updatedAt?: string | null;
   userId: string;
 }

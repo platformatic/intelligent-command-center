@@ -4,7 +4,7 @@
  */
 export interface Team {
   id?: string;
-  allApplications: boolean;
+  allApplications?: boolean;
   createdAt?: string | null;
   description?: string | null;
   name: string;

@@ -26,3 +26,6 @@
 .loginError {
   @apply flex flex-col gap-y-1 max-w-[36rem] rounded border border-solid border-error-red/60 bg-error-red/10 px-4 py-3;
 }
+.devLogin {
+  @apply border-t border-solid border-white/15 pt-4 max-w-[36rem];
+}

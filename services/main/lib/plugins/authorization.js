@@ -37,6 +37,9 @@ async function getWhitelistedPaths () {
     ['/api/login/google', '*'],
     ['/api/login/github', '*'],
     ['/api/login/demo', '*'],
+    // Exact matches: a later route sharing the prefix stays protected.
+    [/^\/api\/login\/sso$/, ['GET']],
+    [/^\/api\/login\/oidc\/callback$/, ['GET']],
     // Refuses every request unless PLT_DEV_LOGIN_AS=true (see dev-login.js).
     ['/api/login/dev', ['GET']],
     ['/api/logout', ['GET']],

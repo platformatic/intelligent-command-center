@@ -36,7 +36,22 @@ const schema = {
     PLT_FEATURE_INVITE_USERS: { type: 'boolean', default: false },
     PLT_SCALER_ALGORITHM_VERSION: { type: 'string', default: 'v1' },
     PLT_WORKFLOW_URL: { type: 'string', default: '' },
-    PLT_APPS_DOMAIN: { type: 'string', default: '' }
+    PLT_APPS_DOMAIN: { type: 'string', default: '' },
+    // OIDC login, docs/oidc-login-design.md
+    PLT_SSO_ENABLED: { type: 'boolean', default: false },
+    PLT_SSO_PROTOCOL: { type: 'string', default: 'oidc' },
+    PLT_SSO_CONNECTION_ID: { type: 'string' },
+    PLT_SSO_ISSUER: { type: 'string' },
+    PLT_SSO_OIDC_CLIENT_ID: { type: 'string' },
+    PLT_SSO_OIDC_CLIENT_SECRET: { type: 'string' },
+    PLT_SSO_OIDC_SCOPES: { type: 'string' },
+    PLT_SSO_OIDC_TOKEN_AUTH_METHOD: { type: 'string' },
+    PLT_SSO_OIDC_DISCOVERY_URL: { type: 'string' },
+    PLT_SSO_USERNAME_CLAIM: { type: 'string' },
+    PLT_SSO_EMAIL_CLAIM: { type: 'string' },
+    PLT_SSO_REQUIRE_VERIFIED_EMAIL: { type: 'boolean', default: true },
+    PLT_SSO_SUPER_ADMIN_EMAILS: { type: 'string' },
+    PLT_SSO_CORRELATION_LOGIN_CLAIM: { type: 'string' }
   }
 }
 
