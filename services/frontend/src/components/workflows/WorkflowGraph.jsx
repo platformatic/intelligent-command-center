@@ -292,6 +292,7 @@ export default function WorkflowGraph ({ steps, events, run }) {
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         fitView
+        forceColorMode='dark'
         minZoom={0.3}
         maxZoom={2}
         defaultViewport={{ x: 0, y: 0, zoom: 1 }}
