@@ -397,17 +397,29 @@ function parseCacheFunctionArgs (nextKey) {
 
   let args
   try {
-    const parts = JSON.parse(nextKey)
+    const parts = JSON.parse(getLeadingList(nextKey))
     const index = parts.indexOf(functionId)
 
     if (index !== -1 && Array.isArray(parts[index + 1])) {
       args = JSON.stringify(parts[index + 1])
     }
   } catch {
-    // Keys with root params or non-JSON arguments are not plain JSON
+    // Keys with non-JSON arguments do not start with a JSON list
   }
 
   return args
+}
+
+// Next.js can append the hash of the environment variables and the root params to the list
+function getLeadingList (nextKey) {
+  let depth = 0
+  // The strings are matched whole to skip the brackets inside of them
+  for (const { 0: token, index } of nextKey.matchAll(/"(?:\\.|[^"\\])*"|[[\]]/g)) {
+    if (token === '[') depth++
+    if (token === ']' && --depth === 0) return nextKey.slice(0, index + 1)
+  }
+
+  return nextKey
 }
 
 module.exports = { NextCacheManager }

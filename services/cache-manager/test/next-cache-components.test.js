@@ -5,6 +5,7 @@ const { test } = require('node:test')
 const { randomUUID } = require('node:crypto')
 const { setTimeout: sleep } = require('node:timers/promises')
 const { Redis } = require('iovalkey')
+const { pack } = require('msgpackr')
 const { request } = require('undici')
 const { startCacheManager, startNextCacheApp } = require('./helper')
 
@@ -62,6 +63,48 @@ test('should get the nextjs "use cache" entries', async (t) => {
   })
   assert.strictEqual(statusCode, 200, body)
   assert.match(body, /"category":"shoes"/)
+})
+
+test('should get the "use cache" arguments whatever Next.js appends to the key', async (t) => {
+  const applicationId = randomUUID()
+  const cacheManager = await startCacheManager(t)
+
+  const redis = new Redis('redis://127.0.0.1:6342')
+  t.after(() => redis.quit())
+
+  const functionId = 'c0'.repeat(21)
+  // Brackets and quotes inside of the arguments must not be taken for the end of the list
+  const args = [']] "shoes" [', { sizes: [42] }]
+  const key = JSON.stringify([functionId, args, ['build-id']])
+  const suffixes = {
+    none: '',
+    // Next.js >= 16.5 appends the hash of the environment variables the function reads
+    envHash: '7b'.repeat(32),
+    rootParams: '[["lang","en"]]',
+    both: '7b'.repeat(32) + '[["lang","en"]]'
+  }
+
+  const value = pack({ tags: [], timestamp: Date.now(), revalidate: 120, expire: 300 })
+  for (const [name, suffix] of Object.entries(suffixes)) {
+    const encodedKey = Buffer.from(key + suffix).toString('base64url')
+    await redis.set(
+      `${applicationId}::cache:next:${name}:components:values:${encodedKey}`,
+      value.toString('base64url')
+    )
+  }
+
+  const entries = await getComponentEntries(cacheManager, applicationId)
+  const argsByName = Object.fromEntries(
+    entries.map(({ id, args }) => [describeEntry(id).split(':')[0], args])
+  )
+
+  const expectedArgs = JSON.stringify(args)
+  assert.deepStrictEqual(argsByName, {
+    none: expectedArgs,
+    envHash: expectedArgs,
+    rootParams: expectedArgs,
+    both: expectedArgs
+  })
 })
 
 test('should invalidate the nextjs "use cache" entries', async (t) => {
