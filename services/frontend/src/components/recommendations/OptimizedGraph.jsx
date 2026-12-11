@@ -9,6 +9,7 @@ export default function OptimizedGraph ({
       startOnLoad: false,
       theme: 'base',
       securityLevel: 'loose',
+      layout: 'dagre',
       look: 'classic',
       flowchart: {
         padding: 1,

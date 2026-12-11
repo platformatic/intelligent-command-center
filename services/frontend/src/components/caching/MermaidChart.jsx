@@ -10,6 +10,8 @@ function MermaidChart ({
       startOnLoad: false,
       maxTextSize: 1000000,
       theme: 'base',
+      layout: 'dagre',
+      look: 'classic',
       themeVariables: {
         primaryColor: 'transparent',
         primaryTextColor: '#fff',
