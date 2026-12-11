@@ -1,7 +1,7 @@
 {
   "name": "icc",
   "private": true,
-  "version": "3.21.7",
+  "version": "3.22.0",
   "scripts": {
     "lint": "standard . | snazzy",
     "dev": "vite",
