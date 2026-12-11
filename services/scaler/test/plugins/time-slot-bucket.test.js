@@ -19,11 +19,11 @@ async function buildApp (t, timeSlotMinutes = TIME_SLOT_MINUTES) {
       timeSlotBucket = {
         slotStart,
         isFirstTimeSlot,
-        targets: initialPodCounts ? [initialPodCounts] : []
+        targets: initialPodCounts ? [{ metrics: {}, ...initialPodCounts }] : []
       }
     },
-    async appendTimeSlotBucket ({ timestamp, unclamped, actual }) {
-      timeSlotBucket.targets.push({ timestamp, unclamped, actual })
+    async appendTimeSlotBucket ({ timestamp, unclamped, actual, rps = null, metrics = {} }) {
+      timeSlotBucket.targets.push({ timestamp, unclamped, actual, rps, metrics })
     }
   }
 
@@ -48,7 +48,7 @@ async function updateTimeSlotBucket (app, applicationId, podCounts, timestamp) {
     closedTimeSlotBucket = await app.getTimeSlotBucket(applicationId)
   }
 
-  await app.updateTimeSlotBucket(applicationId, podCounts, timestamp)
+  await app.updateTimeSlotBucket({ applicationId, podCounts, timestamp })
   return closedTimeSlotBucket
 }
 
@@ -71,7 +71,7 @@ test('rejects invalid pod counts before updating the bucket', async (t) => {
 
   for (const podCounts of invalidPodCounts) {
     await assert.rejects(
-      app.updateTimeSlotBucket('application-1', podCounts, Date.now()),
+      app.updateTimeSlotBucket({ applicationId: 'application-1', podCounts, timestamp: Date.now() }),
       (error) => error.code === 'PLT_SCALER_INVALID_POD_COUNTS'
     )
   }
@@ -122,14 +122,57 @@ test('updates the bucket and returns only a complete time slot', async (t) => {
   assert.equal(closedTimeSlot.slotStart, timeSlotStart + TIME_SLOT_DURATION_MS)
   assert.equal(closedTimeSlot.isFirstTimeSlot, false)
   assert.deepEqual(closedTimeSlot.targets, [
-    { timestamp: timeSlotStart + TIME_SLOT_DURATION_MS, unclamped: 3, actual: 2 },
-    { timestamp: timeSlotStart + TIME_SLOT_DURATION_MS, unclamped: 4, actual: 3 }
+    { timestamp: timeSlotStart + TIME_SLOT_DURATION_MS, unclamped: 3, actual: 2, rps: null, metrics: {} },
+    { timestamp: timeSlotStart + TIME_SLOT_DURATION_MS, unclamped: 4, actual: 3, rps: null, metrics: {} }
   ])
 
-  await app.updateTimeSlotBucket(
-    'application-1',
-    { unclamped: 5, actual: 4 },
-    timeSlotStart + 2 * TIME_SLOT_DURATION_MS
-  )
+  await app.updateTimeSlotBucket({
+    applicationId: 'application-1',
+    podCounts: { unclamped: 5, actual: 4 },
+    timestamp: timeSlotStart + 2 * TIME_SLOT_DURATION_MS
+  })
   assert.equal(getTimeSlotBucket().slotStart, timeSlotStart + 2 * TIME_SLOT_DURATION_MS)
+})
+
+test('the entry starting the next slot carries the last metrics of the live services and the requests per second', async (t) => {
+  const { app, getTimeSlotBucket } = await buildApp(t)
+  const timeSlotStart = Date.UTC(2026, 0, 1, 10, 0, 0)
+  const nextTimeSlotStart = timeSlotStart + TIME_SLOT_DURATION_MS
+
+  await app.updateTimeSlotBucket({
+    applicationId: 'application-1',
+    podCounts: { unclamped: 2, actual: 1 },
+    metrics: { a: { elu: 0.9, heap: 10 }, b: { elu: 0.2 } },
+    timestamp: timeSlotStart + 1000
+  })
+  await app.updateTimeSlotBucket({
+    applicationId: 'application-1',
+    podCounts: { unclamped: 2, actual: 1 },
+    metrics: { a: { heap: 20 }, c: {} },
+    rps: { application: 12.5, services: { a: 10 } },
+    timestamp: timeSlotStart + 2000
+  })
+  await app.updateTimeSlotBucket({
+    applicationId: 'application-1',
+    podCounts: { unclamped: 3, actual: 2 },
+    metrics: { a: { elu: 0.4 }, c: { elu: 0.1 } },
+    timestamp: nextTimeSlotStart + 1000
+  })
+
+  assert.deepEqual(getTimeSlotBucket().targets, [
+    {
+      timestamp: nextTimeSlotStart,
+      unclamped: 2,
+      actual: 1,
+      rps: 12.5,
+      metrics: { a: { elu: 0.9, heap: 20, rps: 10 }, c: {} }
+    },
+    {
+      timestamp: nextTimeSlotStart + 1000,
+      unclamped: 3,
+      actual: 2,
+      rps: null,
+      metrics: { a: { elu: 0.4 }, c: { elu: 0.1 } }
+    }
+  ])
 })

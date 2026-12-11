@@ -3,6 +3,14 @@
 const fp = require('fastify-plugin')
 const fastifyEnv = require('@fastify/env')
 
+// The percentile of the max across services a time window keeps of a metric
+// (time_window_metric_stats)
+const METRIC_PERCENTILE = {
+  type: 'string',
+  default: 'p90',
+  enum: ['min', 'max', 'p50', 'p75', 'p90', 'p95', 'p99']
+}
+
 const schema = {
   type: 'object',
   required: [
@@ -42,6 +50,9 @@ const schema = {
     PLT_SCALER_TIME_SLOT_TIMEZONE: { type: 'string', default: 'UTC' },
     PLT_SCALER_TIME_WINDOW_MINUTES: { type: 'number', default: 60 },
     PLT_SCALER_PATTERN_PERCENTILE: { type: 'string', default: 'p50', enum: ['min', 'max', 'p50', 'p75', 'p90', 'p95', 'p99'] },
+    PLT_SCALER_ELU_PERCENTILE: METRIC_PERCENTILE,
+    PLT_SCALER_HEAP_PERCENTILE: METRIC_PERCENTILE,
+    PLT_SCALER_RPS_PERCENTILE: METRIC_PERCENTILE,
     PLT_SCALER_PATTERN_PREDICTION_DAYS: { type: 'number', default: 60 },
     // How many PAST occurrences a suggestion surfaces (its distribution, and the calendar highlight).
     // The future side needs no limit — it is already bounded by the forecast horizon above.
@@ -124,6 +135,10 @@ const schema = {
     PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_ALPHA_DOWN: { type: 'number', default: 0.1 },
     PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_BETA_UP: { type: 'number', default: 0.12 },
     PLT_SIGNALS_SCALER_LAVORATORE_SATURATION_BETA_DOWN: { type: 'number', default: 0.1 },
+
+    // LoadPredictor - Requests per second config (charts and planner only, not scaling)
+    PLT_SIGNALS_SCALER_RPS_WINDOW_MS: { type: 'number', default: 90000 },
+    PLT_SIGNALS_SCALER_RPS_SAMPLE_INTERVAL: { type: 'number', default: 1000 },
 
     // LoadPredictor - Valkey key prefix
     PLT_SIGNALS_SCALER_VALKEY_KEY_PREFIX: { type: 'string', default: 'scaler:' }

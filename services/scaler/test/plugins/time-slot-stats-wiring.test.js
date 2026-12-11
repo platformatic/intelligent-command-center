@@ -86,4 +86,8 @@ test('Scaler v2 processing run records both the unclamped and actual pod counts 
   assert.ok(bucket.targets.length >= 1, 'should have recorded at least one target')
   assert.ok(bucket.targets.every((s) => s.unclamped > 0), 'recorded unclamped targets should be positive')
   assert.ok(bucket.targets.every((s) => Number.isFinite(s.actual)), 'recorded actual pod counts should be finite numbers')
+
+  const { elu, heap } = bucket.targets.at(-1).metrics['test-service']
+  assert.ok(elu > 0 && elu <= 1, 'the service ELU should be recorded')
+  assert.ok(heap > 0, 'the service heap should be recorded')
 })

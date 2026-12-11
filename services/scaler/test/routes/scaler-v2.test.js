@@ -453,6 +453,144 @@ test('GET /api/v2/application/:appId/services/elu returns elu history per servic
   }
 })
 
+test('the RPS routes return the requests per second of the application and its services', async (t) => {
+  const applicationId = randomUUID()
+  const deploymentId = randomUUID()
+  const controllerId = 'controller-id'
+  const namespace = 'platformatic'
+  const podId = 'pod-id'
+
+  const server = await buildServer(t, { PLT_SCALER_ALGORITHM_VERSION: 'v2' })
+  t.after(async () => {
+    await server.close()
+  })
+
+  await startMachinist(t, {
+    getPodController: () => ({
+      name: controllerId,
+      kind: 'Controller',
+      apiVersion: 'v1',
+      replicas: 1
+    }),
+    setPodController: () => {}
+  })
+
+  {
+    const { statusCode } = await server.inject({
+      method: 'POST',
+      url: '/controllers',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ applicationId, deploymentId, namespace, machineId: podId })
+    })
+    assert.strictEqual(statusCode, 200)
+  }
+
+  const { predictor, requestsPerSecond } = server.signalScalerExecutor
+  const now = Date.now()
+
+  await predictor.registerInstance(
+    applicationId, controllerId, deploymentId, podId, 'inst-1',
+    now - 60000, now - 60000
+  )
+
+  await requestsPerSecond.saveRequestCounts({
+    applicationId,
+    controllerId,
+    instanceId: 'inst-1',
+    entrypoints: ['svc-a'],
+    from: now - 30000,
+    to: now,
+    requests: { 'svc-a': 300, 'svc-b': 60 }
+  })
+  await predictor.saveInstanceMetrics({
+    applicationId,
+    controllerId,
+    podId,
+    instanceId: 'inst-1',
+    imageId: deploymentId,
+    services: {
+      'svc-b': makeServiceSamples(0.4),
+      'svc-a': makeServiceSamples(0.6)
+    },
+    batchStartedAt: now
+  })
+  await predictor.checkForPendingBatches(applicationId, controllerId, 1, () => {})
+  const { instances } = await predictor.getActiveClusterState(applicationId, controllerId)
+  await requestsPerSecond.processRequestCounts(applicationId, controllerId, instances)
+
+  {
+    const res = await server.inject({ url: `/api/v2/application/${applicationId}/rps` })
+    assert.strictEqual(res.statusCode, 200, res.body)
+    const { now: processedAt, entrypoints, history } = res.json()
+    assert.strictEqual(typeof processedAt, 'number')
+    assert.deepStrictEqual(entrypoints, ['svc-a'])
+    assert.strictEqual(history.at(-1).rps, 10)
+  }
+
+  {
+    const res = await server.inject({ url: `/api/v2/application/${applicationId}/services/rps` })
+    assert.strictEqual(res.statusCode, 200, res.body)
+    const { services } = res.json()
+    const serviceA = services.find(({ id }) => id === 'svc-a')
+    const serviceB = services.find(({ id }) => id === 'svc-b')
+    assert.strictEqual(services.length, 2)
+    assert.strictEqual(serviceA.history.at(-1).rps, 10)
+    assert.strictEqual(serviceB.history.at(-1).rps, 2)
+  }
+
+  {
+    const res = await server.inject({ url: `/api/v2/application/${applicationId}/service/svc-b/rps` })
+    assert.strictEqual(res.statusCode, 200, res.body)
+    const { history } = res.json()
+    assert.strictEqual(history.at(-1).rps, 2)
+  }
+
+  {
+    const res = await server.inject({ url: `/api/v2/application/${applicationId}/service/unknown/rps` })
+    assert.strictEqual(res.statusCode, 404)
+  }
+
+  {
+    const res = await server.inject({
+      method: 'GET',
+      url: `/api/v2/application/${applicationId}/services`
+    })
+    assert.strictEqual(res.statusCode, 200)
+    const [serviceA] = res.json()
+    assert.deepStrictEqual(serviceA.rps, { current: 10 })
+  }
+
+  {
+    const res = await server.inject({
+      method: 'GET',
+      url: `/api/v2/application/${applicationId}/service/svc-a/metrics`
+    })
+    assert.strictEqual(res.statusCode, 200)
+    assert.deepStrictEqual(Object.keys(res.json()).sort(), ['elu', 'heap'])
+  }
+})
+
+test('the RPS routes return 404 when no data', async (t) => {
+  const applicationId = randomUUID()
+  const server = await buildServer(t, { PLT_SCALER_ALGORITHM_VERSION: 'v2' })
+  t.after(() => server.close())
+  await startMachinist(t, {
+    getPodController: () => ({ name: 'controller-id', kind: 'Controller', apiVersion: 'v1', replicas: 1 }),
+    setPodController: () => {}
+  })
+  await server.inject({
+    method: 'POST',
+    url: '/controllers',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ applicationId, deploymentId: randomUUID(), namespace: 'platformatic', machineId: 'pod-id' })
+  })
+
+  for (const path of ['rps', 'services/rps', 'service/svc-a/rps']) {
+    const res = await server.inject({ url: `/api/v2/application/${applicationId}/${path}` })
+    assert.strictEqual(res.statusCode, 404, path)
+  }
+})
+
 test('GET /api/v2/application/:appId/services/elu returns 404 when no data', async (t) => {
   const applicationId = randomUUID()
   const deploymentId = randomUUID()
@@ -600,7 +738,7 @@ test('GET /api/v2/application/:appId/service/:serviceId/instances/metrics return
   assert.strictEqual(res.statusCode, 404)
 })
 
-test('GET /api/v2/application/:appId/pods/health counts unhealthy services per pod', async (t) => {
+test('GET /api/v2/application/:appId/pods/health tells the health of each service of each pod', async (t) => {
   const applicationId = randomUUID()
   const deploymentId = randomUUID()
   const controllerId = 'controller-id'
@@ -666,7 +804,11 @@ test('GET /api/v2/application/:appId/pods/health counts unhealthy services per p
   assert.strictEqual(body.servicesCount, 3)
   assert.deepStrictEqual(body.pods[podId], {
     startedAt,
-    unhealthyServicesCount: 2
+    healthyByServiceId: {
+      'svc-cool': true,
+      'svc-hot-elu': false,
+      'svc-hot-heap': false
+    }
   })
 })
 

@@ -1,6 +1,11 @@
 'use strict'
 
 const fp = require('fastify-plugin')
+const { INSTANCE_NOT_FOUND, APPLICATION_CONTROLLER_NOT_FOUND } = require('../lib/errors')
+
+// The requests per second are kept this much longer than their window, for the charts: their right edge is their latest
+// sample, a few seconds before now, so their left edge is a few seconds before the window
+const RPS_DISPLAY_MARGIN_MS = 15000
 
 class SignalScalerExecutor {
   #appStates = new Map()
@@ -108,8 +113,10 @@ class SignalScalerExecutor {
     }
 
     let LoadPredictor
+    let RequestsPerSecond
     try {
       LoadPredictor = require('../lib/load-predictor').LoadPredictor
+      RequestsPerSecond = require('../lib/requests-per-second').RequestsPerSecond
     } catch {
       throw new Error(
         'The predictive scaling algorithm is not available in the OSS version of ICC. ' +
@@ -118,6 +125,10 @@ class SignalScalerExecutor {
     }
 
     this.predictor = new LoadPredictor(globalConfig, defaultAppConfig, api, valkeyConfig)
+    this.requestsPerSecond = new RequestsPerSecond(valkeyConfig, {
+      windowMs: app.env.PLT_SIGNALS_SCALER_RPS_WINDOW_MS + RPS_DISPLAY_MARGIN_MS,
+      sampleInterval: app.env.PLT_SIGNALS_SCALER_RPS_SAMPLE_INTERVAL
+    })
 
     app.log.info({
       algorithm: 'Signal Scaler',
@@ -133,7 +144,10 @@ class SignalScalerExecutor {
       if (state.timer) clearTimeout(state.timer)
     }
     this.#appStates.clear()
-    await this.predictor.close()
+    await Promise.all([
+      this.predictor.close(),
+      this.requestsPerSecond.close()
+    ])
   }
 
   async initialize () {
@@ -191,6 +205,45 @@ class SignalScalerExecutor {
       alerts = await this.#saveAlertsIfNeeded(applicationId, podId, signals)
     }
     return { alerts }
+  }
+
+  // Saves the requests of each service of the pod: the next processing run (triggered by the signals)
+  // computes the requests per second. `workerRequests` = [{ serviceId, workerId, requests }].
+  async processRequestCounts ({
+    applicationId,
+    podId,
+    namespace,
+    runtimeId,
+    entrypoints,
+    from,
+    to,
+    workerRequests
+  }) {
+    const instance = await this.app.getInstanceByMachineId(podId, namespace)
+    if (!instance) {
+      throw new INSTANCE_NOT_FOUND(podId)
+    }
+
+    const controller = await this.app.getControllerByDeploymentId(applicationId, instance.deploymentId)
+    if (!controller) {
+      throw new APPLICATION_CONTROLLER_NOT_FOUND(applicationId)
+    }
+
+    const requests = {}
+    for (const { serviceId, requests: serviceWorkerRequests } of workerRequests) {
+      const serviceRequests = requests[serviceId] ?? 0
+      requests[serviceId] = serviceRequests + serviceWorkerRequests
+    }
+
+    await this.requestsPerSecond.saveRequestCounts({
+      applicationId,
+      controllerId: controller.controllerId,
+      instanceId: runtimeId,
+      entrypoints,
+      from,
+      to,
+      requests
+    })
   }
 
   async executeScaling (applicationId, targetReplicas, controller, options = {}) {
@@ -275,6 +328,30 @@ class SignalScalerExecutor {
     }
   }
 
+  async #saveRpsSnapshots (scaleEvent, controllerId, serviceIds) {
+    const now = Date.now()
+    const rpsByServiceId = await this.requestsPerSecond.getServicesRps(
+      scaleEvent.applicationId,
+      controllerId,
+      serviceIds
+    )
+
+    const inputs = []
+    for (const [serviceId, serviceRps] of Object.entries(rpsByServiceId)) {
+      if (serviceRps.length === 0) continue
+      inputs.push({
+        scaleEventId: scaleEvent.id,
+        applicationId: scaleEvent.applicationId,
+        serviceId,
+        metricName: 'rps',
+        data: { history: serviceRps, now }
+      })
+    }
+    if (inputs.length > 0) {
+      await this.app.platformatic.entities.metricSnapshot.insert({ inputs })
+    }
+  }
+
   async #saveCountSnapshot (scaleEvent, countSnapshot) {
     await this.app.platformatic.entities.countSnapshot.insert({
       inputs: [{
@@ -342,7 +419,9 @@ class SignalScalerExecutor {
       if (!result?.scaleEvent) return true
       const writes = []
       if (options.snapshots) {
+        const serviceIds = Object.keys(options.snapshots)
         writes.push(this.#saveMetricSnapshots(result.scaleEvent, options.snapshots))
+        writes.push(this.#saveRpsSnapshots(result.scaleEvent, controllerId, serviceIds))
       }
       if (options.countSnapshot) {
         writes.push(this.#saveCountSnapshot(result.scaleEvent, options.countSnapshot))
@@ -351,17 +430,46 @@ class SignalScalerExecutor {
       return true
     }
 
-    const onTarget = (target, now) =>
-      Promise.resolve(this.app.recordTimeSlotPodCounts
-        ? this.app.recordTimeSlotPodCounts(appId, target, now)
-        : null)
-        .catch(err => this.app.log.error({ err, appId }, '[time-slot-stats] record failed'))
+    let rps = { application: null, services: {} }
+    try {
+      const { instances } = await this.predictor.getActiveClusterState(appId, controllerId)
+      rps = await this.requestsPerSecond.processRequestCounts(appId, controllerId, instances)
+    } catch (err) {
+      this.app.log.error({ err, appId, controllerId }, '[Signal Scaler] Failed to process the request counts')
+    }
+
+    const onTarget = async (target, now) => {
+      const { unclamped, actual, metrics } = target
+      const podCounts = { unclamped, actual }
+      await this.app.recordTimeSlotStats({
+        applicationId: appId,
+        podCounts,
+        metrics,
+        rps,
+        timestamp: now
+      })
+    }
 
     const processed = await this.predictor.checkForPendingBatches(appId, controllerId, targetPodsCount, scale, onTarget)
     if (processed) {
+      this.#notifyProcessingRun(appId, controllerId)
       const appConfig = await this.predictor.getApplicationConfig(appId)
       this.#scheduleProcessing(appId, controllerId, appConfig.processingCooldownMs)
     }
+  }
+
+  // Tells the open live pages of the application that a run saved new data, for them to fetch it now rather than at
+  // their next poll. Never fails the run.
+  #notifyProcessingRun (appId, controllerId) {
+    if (!this.app.emitUpdate) return
+    this.app.emitUpdate('icc', {
+      topic: 'ui-updates/autoscaler',
+      type: 'processing-run',
+      applicationId: appId,
+      data: { applicationId: appId, controllerId, timestamp: Date.now() }
+    }).catch((err) => {
+      this.app.log.error({ err, appId, controllerId }, '[Signal Scaler] Failed to notify the ui of a processing run')
+    })
   }
 
   #parseValkeyConnectionString (connectionString, keyPrefix) {

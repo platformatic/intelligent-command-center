@@ -27,7 +27,9 @@ export default function DeploymentsDropdown ({
   placeholder = 'Select deployment',
   disabled = false,
   /** When true, value is versionLabel and onChange(label) receives versionLabel */
-  valueByVersionLabel = false
+  valueByVersionLabel = false,
+  /** Shown before the selected value, as "Version: • v1.2.3"; none when empty */
+  label = ''
 }) {
   const [isOpen, setIsOpen] = useState(false)
   const containerRef = useRef(/** @type {HTMLDivElement | null} */ (null))
@@ -73,6 +75,7 @@ export default function DeploymentsDropdown ({
         {selectedDeployment
           ? (
             <span className={styles.triggerContent}>
+              {label && <span className={styles.label}>{label}:</span>}
               <span
                 className={styles.dot}
                 style={{ backgroundColor: getDotColor(selectedDeployment.status) }}

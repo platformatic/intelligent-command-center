@@ -11,6 +11,37 @@ const {
   BUCKET_PREFIX
 } = require('./store-constants')
 
+// A time slot bucket entry: `timestamp:unclamped:actual:rps:metrics`, rps (the application's requests per second) empty
+// without a value, the metrics as JSON (those of each live service, { [serviceId]: { elu, heap, rps } }).
+function serializeTimeSlotEntry ({ timestamp, unclamped, actual, rps = null, metrics = {} }) {
+  return `${timestamp}:${unclamped}:${actual}:${rps ?? ''}:${JSON.stringify(metrics)}`
+}
+
+// An entry written before the requests per second and the metrics were added has neither: its rps is null and its
+// metrics are {}.
+function parseTimeSlotEntry (entry) {
+  const [timestamp, unclamped, actual, rpsValue = ''] = entry.split(':', 4)
+  const metricsStart = timestamp.length + unclamped.length + actual.length + rpsValue.length + 4
+
+  let rps = null
+  if (rpsValue !== '') {
+    rps = Number(rpsValue)
+  }
+
+  let metrics = {}
+  if (metricsStart < entry.length) {
+    metrics = JSON.parse(entry.slice(metricsStart))
+  }
+
+  return {
+    timestamp: Number(timestamp),
+    unclamped: Number(unclamped),
+    actual: Number(actual),
+    rps,
+    metrics
+  }
+}
+
 class Store {
   constructor (redisUrl, log, options = {}) {
     this.valkey = new Redis(redisUrl, {
@@ -251,14 +282,7 @@ class Store {
 
     const { slotStart, isFirst: isFirstTimeSlot } = JSON.parse(pointerStr)
     const raw = await this.valkey.lrange(targets, 0, -1)
-    const parsed = raw.map((serializedPodCounts) => {
-      const [timestamp, unclamped, actual] = serializedPodCounts.split(':')
-      return {
-        timestamp: Number(timestamp),
-        unclamped: Number(unclamped),
-        actual: Number(actual)
-      }
-    })
+    const parsed = raw.map(parseTimeSlotEntry)
     return { slotStart, isFirstTimeSlot, targets: parsed }
   }
 
@@ -274,19 +298,24 @@ class Store {
     transaction.set(pointer, JSON.stringify({ slotStart, isFirst: isFirstTimeSlot }), 'EX', ttlSeconds)
     transaction.del(targets)
     if (initialPodCounts) {
-      transaction.rpush(
-        targets,
-        `${initialPodCounts.timestamp}:${initialPodCounts.unclamped}:${initialPodCounts.actual}`
-      )
+      transaction.rpush(targets, serializeTimeSlotEntry(initialPodCounts))
       transaction.expire(targets, ttlSeconds)
     }
     await this.#executeValkeyTransaction(transaction)
   }
 
-  async appendTimeSlotBucket ({ applicationId, timestamp, unclamped, actual, ttlSeconds }) {
+  async appendTimeSlotBucket ({
+    applicationId,
+    timestamp,
+    unclamped,
+    actual,
+    rps,
+    metrics,
+    ttlSeconds
+  }) {
     const { pointer, targets } = this.#bucketKeys(applicationId)
     const transaction = this.valkey.multi()
-    transaction.rpush(targets, `${timestamp}:${unclamped}:${actual}`)
+    transaction.rpush(targets, serializeTimeSlotEntry({ timestamp, unclamped, actual, rps, metrics }))
     transaction.expire(targets, ttlSeconds)
     transaction.expire(pointer, ttlSeconds)
     await this.#executeValkeyTransaction(transaction)

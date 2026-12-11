@@ -35,7 +35,8 @@ function uuidv5 (name) {
 
 // slot  → time_slot_stats           stats → time_window_stats
 // pred  → time_window_predictions   sched → scheduled_slots
-const SLOT_TABLES = new Set(['slot', 'stats', 'pred', 'sched'])
+// mslot → time_slot_metric_stats    mstats → time_window_metric_stats
+const SLOT_TABLES = new Set(['slot', 'stats', 'pred', 'sched', 'mslot', 'mstats'])
 
 function getSlotId (table, applicationId, slotStart) {
   if (!SLOT_TABLES.has(table)) throw new Error(`unknown slot table: ${table}`)

@@ -2,6 +2,7 @@
 
 const fp = require('fastify-plugin')
 const errors = require('../../lib/errors')
+const { getLatestServicesMetrics } = require('../../lib/time-slot-metrics')
 
 function validateSlotMinutes (timeSlotMinutes) {
   const isValid = Number.isInteger(timeSlotMinutes) &&
@@ -51,7 +52,7 @@ module.exports = fp(async function (app) {
     timeSlotBucket,
     timeSlotStart,
     timeSlotTransition,
-    podCounts
+    timeSlotEntry
   }) {
     if (timeSlotTransition === 'append') return
 
@@ -68,7 +69,10 @@ module.exports = fp(async function (app) {
 
     const latestPodCounts = timeSlotBucket.targets.length
       ? timeSlotBucket.targets[timeSlotBucket.targets.length - 1]
-      : podCounts
+      : timeSlotEntry
+    const latestMetrics = timeSlotBucket.targets.length
+      ? getLatestServicesMetrics(timeSlotBucket.targets)
+      : timeSlotEntry.metrics
 
     await app.store.createTimeSlotBucket({
       applicationId,
@@ -77,7 +81,9 @@ module.exports = fp(async function (app) {
       initialPodCounts: {
         timestamp: timeSlotStart,
         unclamped: latestPodCounts.unclamped,
-        actual: latestPodCounts.actual
+        actual: latestPodCounts.actual,
+        rps: latestPodCounts.rps,
+        metrics: latestMetrics
       },
       ttlSeconds: timeSlotBucketTtlSeconds
     })
@@ -101,10 +107,27 @@ module.exports = fp(async function (app) {
     return timeSlotTransition === 'rollover'
   })
 
-  app.decorate('updateTimeSlotBucket', async (applicationId, podCounts, timestamp) => {
+  app.decorate('updateTimeSlotBucket', async ({
+    applicationId,
+    podCounts,
+    metrics = {},
+    rps = { application: null, services: {} },
+    timestamp
+  }) => {
     validatePodCounts(podCounts)
 
+    // A service's requests per second go with its other metrics
+    const servicesMetrics = {}
+    for (const [serviceId, serviceMetrics] of Object.entries(metrics)) {
+      servicesMetrics[serviceId] = { ...serviceMetrics }
+      const serviceRps = rps.services[serviceId]
+      if (Number.isFinite(serviceRps)) {
+        servicesMetrics[serviceId].rps = serviceRps
+      }
+    }
+
     const { unclamped, actual } = podCounts
+    const timeSlotEntry = { unclamped, actual, rps: rps.application, metrics: servicesMetrics }
 
     const timeSlotBucket = await app.getTimeSlotBucket(applicationId)
     const openTimeSlotStart = timeSlotBucket?.slotStart ?? null
@@ -123,14 +146,13 @@ module.exports = fp(async function (app) {
       timeSlotBucket,
       timeSlotStart,
       timeSlotTransition,
-      podCounts
+      timeSlotEntry
     })
 
     await app.store.appendTimeSlotBucket({
       applicationId,
       timestamp,
-      unclamped,
-      actual,
+      ...timeSlotEntry,
       ttlSeconds: timeSlotBucketTtlSeconds
     })
   })

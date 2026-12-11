@@ -274,6 +274,35 @@ export async function getAppCount (appId, versionLabel = null) {
   }
 }
 
+// The requests per second coming into the application, through its entrypoints: { now, entrypoints, history },
+// null without data
+export async function getAppRps (appId, versionLabel = null) {
+  try {
+    return await callApi('scaler', `/api/v2/application/${appId}/rps${versionQuery(versionLabel)}`)
+  } catch {
+    return null
+  }
+}
+
+// The requests per second of each application of the deployment: { now, services: [{ id, history }] }, null
+// without data
+export async function getServicesRps (appId, versionLabel = null) {
+  try {
+    return await callApi('scaler', `/api/v2/application/${appId}/services/rps${versionQuery(versionLabel)}`)
+  } catch {
+    return null
+  }
+}
+
+// The requests per second of one application of the deployment: { now, history }, null without data
+export async function getServiceRps (appId, serviceId, versionLabel = null) {
+  try {
+    return await callApi('scaler', `/api/v2/application/${appId}/service/${serviceId}/rps${versionQuery(versionLabel)}`)
+  } catch {
+    return null
+  }
+}
+
 export async function getAppServices (appId, versionLabel = null) {
   try {
     const result = await callApi('scaler', `/api/v2/application/${appId}/services${versionQuery(versionLabel)}`)
@@ -337,6 +366,7 @@ export async function getScalingEvents (appId) {
         id: e.id,
         direction: e.direction,
         serviceName: e.triggerService ?? null,
+        metricName: e.triggerMetric ?? null,
         allServices: e.triggerService === null,
         description: e.reason ?? '',
         metrics: {

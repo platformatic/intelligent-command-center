@@ -88,11 +88,11 @@ test('keeps the closed bucket when its stats cannot be persisted', async (t) => 
   app.register(timeSlotStatsPlugin)
   await app.ready()
 
-  await app.recordTimeSlotPodCounts(
-    '00000000-0000-0000-0000-000000000001',
-    { unclamped: 3, actual: 2 },
-    timeSlotStart + 5 * 60 * 1000
-  )
+  await app.recordTimeSlotStats({
+    applicationId: '00000000-0000-0000-0000-000000000001',
+    podCounts: { unclamped: 3, actual: 2 },
+    timestamp: timeSlotStart + 5 * 60 * 1000
+  })
 
   assert.deepEqual(events, ['check bucket', 'get bucket', 'save stats'])
 })

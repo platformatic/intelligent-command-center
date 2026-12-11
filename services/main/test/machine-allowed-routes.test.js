@@ -31,7 +31,8 @@ test('isUrlAllowed handles exact path matches correctly', async (t) => {
     createMockRequest('/risk-service/dump', 'DELETE'),
     createMockRequest('/risk-manager/db-schema', 'POST'),
     createMockRequest('/compliance/metadata', 'POST'),
-    createMockRequest('/compliance/compliance', 'POST')
+    createMockRequest('/compliance/compliance', 'POST'),
+    createMockRequest('/scaler/request-counts', 'POST')
   ]
 
   for (const req of validRequests) {

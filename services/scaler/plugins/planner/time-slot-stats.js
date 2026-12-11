@@ -4,9 +4,12 @@ const fp = require('fastify-plugin')
 const { IANAZone } = require('luxon')
 const { getLocalTimeSlotOfDay, getLocalSlotDate } = require('./utils')
 const { getSlotId } = require('../../lib/ids')
+const { getMaxMetricSamples } = require('../../lib/time-slot-metrics')
 const errors = require('../../lib/errors')
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000
+const METRIC_NAMES = ['elu', 'heap', 'rps']
+const PERCENTILE_NAMES = ['min', 'max', 'p50', 'p75', 'p90', 'p95', 'p99']
 
 function validateWindowMinutes (timeWindowMinutes, timeSlotMinutes) {
   const isValid = Number.isInteger(timeWindowMinutes) &&
@@ -25,6 +28,10 @@ function validateTimezone (clusterTimezone) {
   }
 }
 
+function capitalize (text) {
+  return text[0].toUpperCase() + text.slice(1)
+}
+
 function getTimeSlotOfDay (timeSlotStart, timeSlotDurationMs) {
   const timeIntoDay = ((timeSlotStart % MS_PER_DAY) + MS_PER_DAY) % MS_PER_DAY
   return Math.floor(timeIntoDay / timeSlotDurationMs) + 1
@@ -34,8 +41,7 @@ module.exports = fp(async function (app) {
   // The percentile math ships only in the commercial build (lib/pattern-predictor/ is deleted
   // by the OSS filter). Unlike the sibling planner plugins this one is not gated on the
   // algorithm version — its tests run under v1 — so on OSS it skips instead of throwing:
-  // nothing feeds it there anyway (only the v2 signal scaler calls recordTimeSlotPodCounts,
-  // and it null-checks the decorator).
+  // nothing feeds it there anyway (only the v2 signal scaler calls recordTimeSlotStats).
   let calculateTimeWeightedPercentiles
   try {
     ;({ calculateTimeWeightedPercentiles } = require('../../lib/pattern-predictor/time-weighted-percentiles'))
@@ -52,6 +58,11 @@ module.exports = fp(async function (app) {
   validateWindowMinutes(timeWindowMinutes, timeSlotMinutes)
 
   const patternPercentile = app.env.PLT_SCALER_PATTERN_PERCENTILE
+  const metricPercentiles = {
+    elu: app.env.PLT_SCALER_ELU_PERCENTILE,
+    heap: app.env.PLT_SCALER_HEAP_PERCENTILE,
+    rps: app.env.PLT_SCALER_RPS_PERCENTILE
+  }
 
   const timeSlotDurationMs = timeSlotMinutes * 60 * 1000
   const timeWindowDurationMs = timeWindowMinutes * 60 * 1000
@@ -113,8 +124,101 @@ module.exports = fp(async function (app) {
       }
     })
 
+    try {
+      await saveTimeSlotMetricStats(applicationId, timeSlotBucket, slotOfDay, localSlotOfDay)
+    } catch (err) {
+      app.log.error({ err, applicationId }, '[time-slot-stats] failed to save the metric stats')
+    }
+
     return timeSlotBucket
   })
+
+  // The max ELU and heap across the application's services, and its requests per second: every percentile
+  // over the slot, as columns `elu_p90`, `heap_max`, `rps_p50`, … NULL for a metric without values;
+  // no row without any.
+  async function saveTimeSlotMetricStats (
+    applicationId,
+    timeSlotBucket,
+    slotOfDay,
+    localSlotOfDay
+  ) {
+    const timeSlotStart = timeSlotBucket.slotStart
+    const timeSlotEnd = timeSlotStart + timeSlotDurationMs
+
+    const columns = {}
+    let hasValues = false
+    for (const metricName of METRIC_NAMES) {
+      // The requests per second are the application's, on each entry; the ELU and the heap the max across its services
+      let samples
+      if (metricName === 'rps') {
+        samples = timeSlotBucket.targets.map(
+          ({ timestamp, rps }) => ({ timestamp, value: rps })
+        )
+      } else {
+        samples = getMaxMetricSamples(timeSlotBucket.targets, metricName)
+      }
+      const stats = calculateTimeWeightedPercentiles(samples, timeSlotStart, timeSlotEnd)
+      if (stats) hasValues = true
+      for (const percentile of PERCENTILE_NAMES) {
+        columns[metricName + capitalize(percentile)] = stats?.[percentile] ?? null
+      }
+    }
+    if (!hasValues) return
+
+    await app.platformatic.entities.timeSlotMetricStat.save({
+      input: {
+        id: getSlotId('mslot', applicationId, timeSlotStart),
+        applicationId,
+        slotStart: new Date(timeSlotStart),
+        slotEnd: new Date(timeSlotEnd),
+        slotOfDay,
+        localSlotOfDay,
+        ...columns
+      }
+    })
+  }
+
+  // The window's value of each metric: its configured percentile averaged over the window's slots
+  // that have it. No row when no slot has a value.
+  async function saveTimeWindowMetricStats (applicationId, timeWindowStart) {
+    const timeWindowEnd = timeWindowStart + timeWindowDurationMs
+    const timeSlotsStats = await app.platformatic.entities.timeSlotMetricStat.find({
+      where: {
+        applicationId: { eq: applicationId },
+        slotStart: { gte: new Date(timeWindowStart), lt: new Date(timeWindowEnd) }
+      }
+    })
+
+    const values = {}
+    for (const metricName of METRIC_NAMES) {
+      const field = metricName + capitalize(metricPercentiles[metricName])
+      const slotValues = timeSlotsStats
+        .map((timeSlotStats) => timeSlotStats[field])
+        .filter((value) => value !== null && value !== undefined)
+      values[metricName] = slotValues.length
+        ? slotValues.reduce((sum, value) => sum + value, 0) / slotValues.length
+        : null
+    }
+    if (METRIC_NAMES.every((metricName) => values[metricName] === null)) return
+
+    await app.platformatic.entities.timeWindowMetricStat.save({
+      input: {
+        id: getSlotId('mstats', applicationId, timeWindowStart),
+        applicationId,
+        slotStart: new Date(timeWindowStart),
+        slotEnd: new Date(timeWindowEnd),
+        slotOfDay: getTimeSlotOfDay(timeWindowStart, timeWindowDurationMs),
+        localSlotOfDay: getLocalTimeSlotOfDay(
+          timeWindowStart,
+          timeWindowDurationMs,
+          clusterTimezone
+        ),
+        localSlotStart: getLocalSlotDate(timeWindowStart, clusterTimezone),
+        localSlotEnd: getLocalSlotDate(timeWindowEnd, clusterTimezone),
+        ...values
+      }
+    })
+  }
 
   async function saveTimeWindowStats (applicationId, timeWindowStart) {
     const timeWindowEnd = timeWindowStart + timeWindowDurationMs
@@ -178,7 +282,7 @@ module.exports = fp(async function (app) {
     return timeWindowStats
   }
 
-  async function recordTimeSlotPodCounts (applicationId, podCounts, timestamp) {
+  async function recordTimeSlotStats ({ applicationId, podCounts, metrics, rps, timestamp }) {
     const isTimeSlotBucketClosed = await app.isTimeSlotBucketClosed(
       applicationId,
       timestamp
@@ -189,7 +293,13 @@ module.exports = fp(async function (app) {
       closedTimeSlotBucket = await app.saveTimeSlotStats(applicationId)
     }
 
-    await app.updateTimeSlotBucket(applicationId, podCounts, timestamp)
+    await app.updateTimeSlotBucket({
+      applicationId,
+      podCounts,
+      metrics,
+      rps,
+      timestamp
+    })
 
     if (!closedTimeSlotBucket) return
 
@@ -198,6 +308,15 @@ module.exports = fp(async function (app) {
     if (!isTimeWindowClosed) return
 
     const timeWindowStart = closedTimeSlotEnd - timeWindowDurationMs
+    try {
+      await saveTimeWindowMetricStats(applicationId, timeWindowStart)
+    } catch (err) {
+      app.log.error(
+        { err, applicationId },
+        '[time-slot-stats] failed to save the window metric stats'
+      )
+    }
+
     const timeWindowStats = await saveTimeWindowStats(applicationId, timeWindowStart)
     if (!timeWindowStats) return
 
@@ -211,13 +330,14 @@ module.exports = fp(async function (app) {
   // Serialize per application so concurrent controllers can't race the read-close-reset.
   const promisesByAppId = new Map()
 
-  app.decorate('recordTimeSlotPodCounts', (applicationId, podCounts, timestamp) => {
+  app.decorate('recordTimeSlotStats', (timeSlotStats) => {
+    const { applicationId } = timeSlotStats
     const previousRecordingPromise = promisesByAppId.get(applicationId) ?? Promise.resolve()
     const recordingPromise = previousRecordingPromise
-      .then(() => recordTimeSlotPodCounts(applicationId, podCounts, timestamp))
+      .then(() => recordTimeSlotStats(timeSlotStats))
       .catch((err) => app.log.error(
         { err, applicationId },
-        '[time-slot-stats] recordTimeSlotPodCounts failed'
+        '[time-slot-stats] recordTimeSlotStats failed'
       ))
 
     promisesByAppId.set(applicationId, recordingPromise)

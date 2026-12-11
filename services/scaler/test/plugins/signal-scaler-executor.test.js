@@ -2,8 +2,9 @@
 
 const { test } = require('node:test')
 const { strict: assert } = require('node:assert')
-const { buildServer, startMachinist } = require('../helper')
+const { buildServer, startMachinist, cleanValkeyData } = require('../helper')
 const { randomUUID } = require('crypto')
+const { setTimeout: sleep } = require('node:timers/promises')
 
 function createTestController (applicationId, replicas = 2) {
   const deploymentId = randomUUID()
@@ -513,4 +514,206 @@ test('a scale event triggered by the saturation keeps the snapshot of the satura
   assert.strictEqual(saturation.serviceId, 'objects')
   assert.strictEqual(saturation.data.threshold, 0.9)
   assert.ok(saturation.data.history.length > 0)
+})
+
+test('the processing run computes the requests per second of the active instances', async (t) => {
+  const app = await buildServer(t, {
+    PLT_SCALER_ALGORITHM_VERSION: 'v2',
+    PLT_SIGNALS_SCALER_PROCESSING_INIT_TIMEOUT_MS: 10
+  })
+  app.isScalerLeader = () => true
+
+  const applicationId = randomUUID()
+  const deploymentId = randomUUID()
+  const podId = 'test-pod-1'
+  const runtimeId = randomUUID()
+  const controllerData = createTestController(applicationId, 2)
+  controllerData.deploymentId = deploymentId
+  await app.platformatic.entities.controller.save({ input: controllerData })
+  const { controllerId } = controllerData
+
+  await app.signalScalerExecutor.initialize()
+  await app.signalScalerExecutor.onReady(applicationId, controllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+
+  // 10 requests per second on service-1 and 2 on service-2, both entrypoints, and 5 on service-3, over the last 30s
+  const { requestsPerSecond } = app.signalScalerExecutor
+  const { store } = requestsPerSecond
+  const now = Date.now()
+  await requestsPerSecond.saveRequestCounts({
+    applicationId,
+    controllerId,
+    instanceId: runtimeId,
+    entrypoints: ['service-1', 'service-2'],
+    from: now - 30000,
+    to: now,
+    requests: { 'service-1': 300, 'service-2': 60, 'service-3': 150 }
+  })
+
+  await app.signalScalerExecutor.processSignals({
+    applicationId,
+    controllerId,
+    podId,
+    runtimeId,
+    deploymentId,
+    signals: { 'service-1': createMetricsSamples(5, 0.2, 100) },
+    batchStartedAt: Date.now()
+  })
+
+  let applicationRps = []
+  for (let i = 0; i < 50 && applicationRps.length === 0; i++) {
+    await sleep(100)
+    applicationRps = await store.getApplicationRps(applicationId, controllerId)
+  }
+
+  // The application receives the requests of its entrypoints
+  assert.strictEqual(applicationRps.at(-1).rps, 12)
+  const serviceRps = await store.getServiceRps(applicationId, controllerId, 'service-3')
+  assert.strictEqual(serviceRps.at(-1).rps, 5)
+})
+
+test('a scale saves the requests per second of each service with its snapshots', async (t) => {
+  await cleanValkeyData()
+
+  const applicationId = randomUUID()
+  const deploymentId = randomUUID()
+  const podId = 'test-pod-1'
+  const runtimeId = randomUUID()
+  const namespace = 'platformatic'
+  const controllerId = 'test-controller'
+
+  await startMachinist(t, {
+    getPodController: () => ({ name: controllerId, namespace, kind: 'Deployment', apiVersion: 'apps/v1', replicas: 2 })
+  })
+
+  const app = await buildServer(t, {
+    PLT_SCALER_ALGORITHM_VERSION: 'v2',
+    PLT_SCALER_LOCK: Math.floor(Math.random() * 1000000).toString(),
+    PLT_SCALER_LEADER_POLL: '50',
+    PLT_SIGNALS_SCALER_PROCESSING_INIT_TIMEOUT_MS: 10
+  })
+  t.after(() => cleanValkeyData())
+
+  await app.inject({
+    method: 'POST',
+    url: '/controllers',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ applicationId, deploymentId, namespace, machineId: podId })
+  })
+  await app.platformatic.entities.applicationScaleConfig.save({
+    input: { applicationId, minPods: 1, maxPods: 10 }
+  })
+
+  await app.signalScalerExecutor.initialize()
+  await app.signalScalerExecutor.onReady(applicationId, controllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+
+  // Become leader so the signals schedule a local processing run
+  await sleep(300)
+  assert.strictEqual(app.isScalerLeader(), true)
+
+  const now = Date.now()
+  await app.signalScalerExecutor.requestsPerSecond.saveRequestCounts({
+    applicationId,
+    controllerId,
+    instanceId: runtimeId,
+    entrypoints: ['service-1'],
+    from: now - 30000,
+    to: now,
+    requests: { 'service-1': 300 }
+  })
+
+  const { predictor } = app.signalScalerExecutor
+  app.signalScalerExecutor.executeScaling = async (appId, targetReplicas) => {
+    const scaleEvent = await app.platformatic.entities.scaleEvent.save({
+      input: { applicationId: appId, direction: 'up', replicas: targetReplicas, replicasDiff: 1, reason: 'test' }
+    })
+    return { scaleEvent }
+  }
+  predictor.checkForPendingBatches = async (appId, ctrlId, targetPodsCount, scale) => {
+    await scale(3, { reason: 'test', snapshots: { 'service-1': { elu: null, heap: null } } })
+    return false
+  }
+  await app.signalScalerExecutor.checkScalingOnSignals({ applicationId, controllerId })
+
+  let rpsSnapshots = []
+  for (let i = 0; i < 50 && rpsSnapshots.length === 0; i++) {
+    await sleep(100)
+    rpsSnapshots = await app.platformatic.entities.metricSnapshot.find({
+      where: { applicationId: { eq: applicationId }, metricName: { eq: 'rps' } }
+    })
+  }
+
+  assert.strictEqual(rpsSnapshots.length, 1)
+  assert.strictEqual(rpsSnapshots[0].serviceId, 'service-1')
+  const { history, now: snapshotNow } = rpsSnapshots[0].data
+  assert.strictEqual(history.at(-1).rps, 10)
+  assert.strictEqual(typeof snapshotNow, 'number')
+})
+
+test('the planner gets the requests per second of the application and of each service with the pod counts', async (t) => {
+  await cleanValkeyData()
+
+  const applicationId = randomUUID()
+  const deploymentId = randomUUID()
+  const podId = 'test-pod-1'
+  const runtimeId = randomUUID()
+  const namespace = 'platformatic'
+  const controllerId = 'test-controller'
+
+  await startMachinist(t, {
+    getPodController: () => ({ name: controllerId, namespace, kind: 'Deployment', apiVersion: 'apps/v1', replicas: 2 })
+  })
+
+  const app = await buildServer(t, {
+    PLT_SCALER_ALGORITHM_VERSION: 'v2',
+    PLT_SCALER_LOCK: Math.floor(Math.random() * 1000000).toString(),
+    PLT_SCALER_LEADER_POLL: '50',
+    PLT_SIGNALS_SCALER_PROCESSING_INIT_TIMEOUT_MS: 10
+  })
+  t.after(() => cleanValkeyData())
+
+  await app.inject({
+    method: 'POST',
+    url: '/controllers',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ applicationId, deploymentId, namespace, machineId: podId })
+  })
+
+  await app.signalScalerExecutor.initialize()
+  await app.signalScalerExecutor.onReady(applicationId, controllerId, deploymentId, podId, runtimeId, Date.now() - 60000)
+
+  // Become leader so the check schedules a local processing run
+  await sleep(300)
+  assert.strictEqual(app.isScalerLeader(), true)
+
+  // 10 requests per second on service-1 and 2 on service-2, both entrypoints, and 5 on service-3
+  const now = Date.now()
+  await app.signalScalerExecutor.requestsPerSecond.saveRequestCounts({
+    applicationId,
+    controllerId,
+    instanceId: runtimeId,
+    entrypoints: ['service-1', 'service-2'],
+    from: now - 30000,
+    to: now,
+    requests: { 'service-1': 300, 'service-2': 60, 'service-3': 150 }
+  })
+
+  const recordedTimeSlotStats = []
+  app.recordTimeSlotStats = async (timeSlotStats) => {
+    recordedTimeSlotStats.push(timeSlotStats)
+  }
+  app.signalScalerExecutor.predictor.checkForPendingBatches = async (appId, ctrlId, targetPodsCount, scale, onTarget) => {
+    await onTarget({ unclamped: 2, actual: 2, metrics: { 'service-1': { elu: 0.5 }, 'service-3': {} } }, Date.now())
+    return false
+  }
+  await app.signalScalerExecutor.checkScalingOnSignals({ applicationId, controllerId })
+
+  for (let i = 0; i < 50 && recordedTimeSlotStats.length === 0; i++) {
+    await sleep(100)
+  }
+
+  assert.strictEqual(recordedTimeSlotStats.length, 1)
+  const { podCounts, metrics, rps } = recordedTimeSlotStats[0]
+  assert.deepStrictEqual(podCounts, { unclamped: 2, actual: 2 })
+  assert.deepStrictEqual(metrics, { 'service-1': { elu: 0.5 }, 'service-3': {} })
+  assert.deepStrictEqual(rps, { application: 12, services: { 'service-1': 10, 'service-2': 2, 'service-3': 5 } })
 })

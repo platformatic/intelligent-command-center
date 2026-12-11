@@ -51,6 +51,19 @@ const metricSnapshotSchema = {
   additionalProperties: false
 }
 
+const rpsHistorySchema = {
+  type: 'array',
+  items: {
+    type: 'object',
+    properties: {
+      timestamp: { type: 'integer' },
+      rps: { type: 'number' }
+    },
+    required: ['timestamp', 'rps'],
+    additionalProperties: false
+  }
+}
+
 module.exports = async function (app) {
   const algorithmVersion = app.env.PLT_SCALER_ALGORITHM_VERSION
   if (algorithmVersion !== 'v2') return
@@ -152,6 +165,14 @@ module.exports = async function (app) {
                 },
                 required: ['current', 'predicted', 'threshold', 'overloaded'],
                 additionalProperties: false
+              },
+              rps: {
+                type: 'object',
+                properties: {
+                  current: { type: 'number' }
+                },
+                required: ['current'],
+                additionalProperties: false
               }
             },
             required: ['id'],
@@ -165,11 +186,27 @@ module.exports = async function (app) {
       const { versionLabel } = req.query
 
       const controller = await app.getDashboardController(appId, versionLabel)
-      const summary = await app.signalScalerExecutor.predictor.getAppServicesSummary(
+      const { predictor, requestsPerSecond } = app.signalScalerExecutor
+      const summary = await predictor.getAppServicesSummary(appId, controller.controllerId)
+      if (!summary) return []
+
+      const serviceIds = summary.map(({ id }) => id)
+      const currentRpsByServiceId = await requestsPerSecond.getServicesCurrentRps(
         appId,
-        controller.controllerId
+        controller.controllerId,
+        serviceIds
       )
-      return summary ?? []
+
+      const servicesSummary = []
+      for (const serviceSummary of summary) {
+        const currentRps = currentRpsByServiceId[serviceSummary.id]
+        if (currentRps === null) {
+          servicesSummary.push(serviceSummary)
+          continue
+        }
+        servicesSummary.push({ ...serviceSummary, rps: { current: currentRps } })
+      }
+      return servicesSummary
     }
   })
 
@@ -235,6 +272,167 @@ module.exports = async function (app) {
         return { error: 'not found' }
       }
       return result
+    }
+  })
+
+  // The requests per second coming into the application, through its entrypoints
+  app.get('/api/v2/application/:appId/rps', {
+    schema: {
+      params: {
+        type: 'object',
+        properties: {
+          appId: { type: 'string', format: 'uuid' }
+        },
+        required: ['appId']
+      },
+      querystring: {
+        type: 'object',
+        properties: { versionLabel: { type: 'string', minLength: 1 } },
+        additionalProperties: false
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            now: { type: 'integer' },
+            entrypoints: { type: 'array', items: { type: 'string' } },
+            history: rpsHistorySchema
+          },
+          required: ['now', 'entrypoints', 'history'],
+          additionalProperties: false
+        }
+      }
+    },
+    handler: async (req, reply) => {
+      const { appId } = req.params
+      const { versionLabel } = req.query
+
+      const controller = await app.getDashboardController(appId, versionLabel)
+      const { requestsPerSecond } = app.signalScalerExecutor
+      const [entrypoints, applicationRps, computedAt] = await Promise.all([
+        requestsPerSecond.getEntrypoints(appId),
+        requestsPerSecond.getApplicationRps(appId, controller.controllerId),
+        requestsPerSecond.getComputedAt(appId, controller.controllerId)
+      ])
+      if (applicationRps.length === 0) {
+        reply.code(404)
+        return { error: 'not found' }
+      }
+      return { now: computedAt, entrypoints, history: applicationRps }
+    }
+  })
+
+  app.get('/api/v2/application/:appId/services/rps', {
+    schema: {
+      params: {
+        type: 'object',
+        properties: {
+          appId: { type: 'string', format: 'uuid' }
+        },
+        required: ['appId']
+      },
+      querystring: {
+        type: 'object',
+        properties: { versionLabel: { type: 'string', minLength: 1 } },
+        additionalProperties: false
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            now: { type: 'integer' },
+            services: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string' },
+                  history: rpsHistorySchema
+                },
+                required: ['id', 'history'],
+                additionalProperties: false
+              }
+            }
+          },
+          required: ['now', 'services'],
+          additionalProperties: false
+        }
+      }
+    },
+    handler: async (req, reply) => {
+      const { appId } = req.params
+      const { versionLabel } = req.query
+
+      const controller = await app.getDashboardController(appId, versionLabel)
+      const { predictor, requestsPerSecond } = app.signalScalerExecutor
+      const serviceIds = await predictor.getServices(appId, controller.controllerId)
+      const [rpsByServiceId, computedAt] = await Promise.all([
+        requestsPerSecond.getServicesRps(appId, controller.controllerId, serviceIds),
+        requestsPerSecond.getComputedAt(appId, controller.controllerId)
+      ])
+
+      const services = []
+      for (const [serviceId, serviceRps] of Object.entries(rpsByServiceId)) {
+        if (serviceRps.length === 0) continue
+        services.push({ id: serviceId, history: serviceRps })
+      }
+      if (services.length === 0) {
+        reply.code(404)
+        return { error: 'not found' }
+      }
+      return { now: computedAt, services }
+    }
+  })
+
+  app.get('/api/v2/application/:appId/service/:serviceId/rps', {
+    schema: {
+      params: {
+        type: 'object',
+        properties: {
+          appId: { type: 'string', format: 'uuid' },
+          serviceId: { type: 'string', minLength: 1 }
+        },
+        required: ['appId', 'serviceId']
+      },
+      querystring: {
+        type: 'object',
+        properties: { versionLabel: { type: 'string', minLength: 1 } },
+        additionalProperties: false
+      },
+      response: {
+        200: {
+          type: 'object',
+          properties: {
+            now: { type: 'integer' },
+            history: rpsHistorySchema
+          },
+          required: ['now', 'history'],
+          additionalProperties: false
+        }
+      }
+    },
+    handler: async (req, reply) => {
+      const { appId, serviceId } = req.params
+      const { versionLabel } = req.query
+
+      const controller = await app.getDashboardController(appId, versionLabel)
+      const { predictor, requestsPerSecond } = app.signalScalerExecutor
+      const serviceIds = await predictor.getServices(appId, controller.controllerId)
+      if (!serviceIds.includes(serviceId)) {
+        reply.code(404)
+        return { error: 'not found' }
+      }
+
+      const [rpsByServiceId, computedAt] = await Promise.all([
+        requestsPerSecond.getServicesRps(appId, controller.controllerId, [serviceId]),
+        requestsPerSecond.getComputedAt(appId, controller.controllerId)
+      ])
+      const serviceRps = rpsByServiceId[serviceId]
+      if (serviceRps.length === 0) {
+        reply.code(404)
+        return { error: 'not found' }
+      }
+      return { now: computedAt, history: serviceRps }
     }
   })
 
@@ -408,9 +606,14 @@ module.exports = async function (app) {
                 type: 'object',
                 properties: {
                   startedAt: { type: 'integer' },
-                  unhealthyServicesCount: { type: 'integer', minimum: 0 }
+                  // Each application of the pod by its id: healthy while its ELU and heap are under their thresholds,
+                  // null without metrics yet
+                  healthyByServiceId: {
+                    type: 'object',
+                    additionalProperties: { type: ['boolean', 'null'] }
+                  }
                 },
-                required: ['startedAt', 'unhealthyServicesCount'],
+                required: ['startedAt', 'healthyByServiceId'],
                 additionalProperties: false
               }
             }

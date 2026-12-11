@@ -38,6 +38,18 @@ module.exports = {
   FAILED_TO_GET_CONTROLLERS: createError(
     `${ERROR_PREFIX}_FAILED_TO_GET_CONTROLLERS`, 'Failed to get controllers: %s'
   ),
+  INVALID_REQUEST_COUNTS_RANGE: createError(
+    `${ERROR_PREFIX}_INVALID_REQUEST_COUNTS_RANGE`, 'Invalid request counts range: "to" (%s) must be after "from" (%s)', 400
+  ),
+  MISSING_MACHINE_CONTEXT: createError(
+    `${ERROR_PREFIX}_MISSING_MACHINE_CONTEXT`, 'Missing machine context'
+  ),
+  MISSING_MACHINE_ID: createError(
+    `${ERROR_PREFIX}_MISSING_MACHINE_ID`, 'Missing machine ID from machine context'
+  ),
+  SIGNAL_SCALER_EXECUTOR_NOT_INITIALIZED: createError(
+    `${ERROR_PREFIX}_SIGNAL_SCALER_EXECUTOR_NOT_INITIALIZED`, 'Signal Scaler executor not initialized'
+  ),
   INSTANCE_NOT_FOUND: createError(
     `${ERROR_PREFIX}_INSTANCE_NOT_FOUND`, 'Instance not found for pod "%s"'
   ),
