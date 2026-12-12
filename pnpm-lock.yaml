@@ -323,7 +323,7 @@ importers:
         version: 5.9.4
       fflate:
         specifier: ^0.8.2
-        version: 0.8.3
+        version: 0.8.4
       fgh:
         specifier: ^2.4.0
         version: 2.4.1
@@ -4237,8 +4237,8 @@ packages:
       picomatch:
         optional: true
 
-  fflate@0.8.3:
-    resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   fgh@2.4.1:
     resolution: {integrity: sha512-zcyEhHJECMXq6bkpq1y/bqrj+3ObyyrgFTwWoH8UWCKLThj6s/T9PIPFt/VrBSZZAZLVjXHinjbNCshpqi2PMg==}
@@ -11023,7 +11023,7 @@ snapshots:
     optionalDependencies:
       picomatch: 4.0.7
 
-  fflate@0.8.3: {}
+  fflate@0.8.4: {}
 
   fgh@2.4.1:
     dependencies:
