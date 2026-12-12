@@ -450,7 +450,7 @@ importers:
         version: 10.2.9
       '@fastify/oauth2':
         specifier: ^8.1.0
-        version: 8.3.2(supports-color@7.2.0)
+        version: 8.3.3(supports-color@7.2.0)
       '@fastify/websocket':
         specifier: ^11.0.2
         version: 11.3.8
@@ -1417,8 +1417,8 @@ packages:
   '@fastify/merge-json-schemas@0.2.2':
     resolution: {integrity: sha512-d/gx9sRbUCVgGRGzma46wLcwiY8noTqO2Nmjg/vbTARxHRE5bdh5PIL8s97Lt1X7ScRWRW52eVYxwIoPwIdVUA==}
 
-  '@fastify/oauth2@8.3.2':
-    resolution: {integrity: sha512-GJOd8HMJJ6/aa78PL+7MdRMIU6cAzQC0W97/lM9qDaYRXtt7xwNGgYbDV1SS4j7lLv6Gx/q09t24dp+RV9KO9w==}
+  '@fastify/oauth2@8.3.3':
+    resolution: {integrity: sha512-+bXJTkcaXwufK48e1brXHQy6IImH/dQxC8Qo7D05uwSoomOivSvhPKBsYXXJETvC7ZDp+GWZ3JQULIjLvT7wgw==}
 
   '@fastify/proxy-addr@5.1.2':
     resolution: {integrity: sha512-uqB4QsgVoro0XDC+DIftIMGXHdBPn+lK6Ek3xXAIxPMCJfqxnbtyEoMCm2KPUVOuIosd7Cyw9HawEqMFM/UA+g==}
@@ -7429,7 +7429,7 @@ snapshots:
     dependencies:
       dequal: 2.0.3
 
-  '@fastify/oauth2@8.3.2(supports-color@7.2.0)':
+  '@fastify/oauth2@8.3.3(supports-color@7.2.0)':
     dependencies:
       '@fastify/cookie': 11.1.5
       fastify-plugin: 6.0.1
