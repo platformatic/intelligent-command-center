@@ -142,7 +142,7 @@ importers:
         version: 4.3.0
       '@platformatic/db':
         specifier: ^3.80.2
-        version: 3.80.2(@types/node@24.19.4)(supports-color@7.2.0)(typescript@5.9.3)
+        version: 3.80.2(@types/node@24.19.5)(supports-color@7.2.0)(typescript@5.9.3)
       fastify-plugin:
         specifier: ^5.0.1
         version: 5.1.0
@@ -164,7 +164,7 @@ importers:
         version: 10.0.1(eslint@10.16.0(jiti@1.21.7)(supports-color@7.2.0))
       '@types/node':
         specifier: ^24.3.0
-        version: 24.19.4
+        version: 24.19.5
       '@typescript-eslint/eslint-plugin':
         specifier: ^8.40.0
         version: 8.74.0(@typescript-eslint/parser@8.74.0(eslint@10.16.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(eslint@10.16.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
@@ -2837,8 +2837,8 @@ packages:
   '@types/node@22.20.5':
     resolution: {integrity: sha512-U2+DNr+wSjpsTS/wZGYHq7GcwfuSmKiKvoPvK22zwTlRhU91yOniN4qRR5KhIjvif7ysw/dz/hKmfDH0Ris4aA==}
 
-  '@types/node@24.19.4':
-    resolution: {integrity: sha512-s04odlR3ksJrLu7QLi+pddkWLD0RmSbcP9KuWn2/ozQKAp/YgwBC/6x9kJj8yAzZnGPfxePm7zm7nysVPCRagw==}
+  '@types/node@24.19.5':
+    resolution: {integrity: sha512-ec/rFZqAUZi/EC7ULlCz+5PA1LhVyJRuKosNWxIwxqmTBl2s3HrNfHePxJboPKzzjPl4POoSp1b0bSyrjz2sRQ==}
 
   '@types/node@26.6.6':
     resolution: {integrity: sha512-MzQj+8Kx3XI40OmUAE6Qoh58ZMNstNNMwn2nfd3qWsfe7nDNSqJNzes4njhz6AHwrSHOffSLwXU6yb474Q4aog==}
@@ -7080,7 +7080,7 @@ snapshots:
     transitivePeerDependencies:
       - typescript
 
-  '@databases/mysql@7.1.0(@types/node@24.19.4)(typescript@5.9.3)':
+  '@databases/mysql@7.1.0(@types/node@24.19.5)(typescript@5.9.3)':
     dependencies:
       '@babel/code-frame': 7.29.7
       '@databases/escape-identifier': 1.0.3
@@ -7088,7 +7088,7 @@ snapshots:
       '@databases/push-to-async-iterable': 3.0.0
       '@databases/shared': 3.2.0
       '@databases/sql': 3.3.0
-      mysql2: 3.24.6(@types/node@24.19.4)
+      mysql2: 3.24.6(@types/node@24.19.5)
     transitivePeerDependencies:
       - '@types/node'
       - typescript
@@ -8286,11 +8286,11 @@ snapshots:
       leven: 3.1.0
       undici: 7.30.5
 
-  '@platformatic/db-core@3.80.2(@types/node@24.19.4)(supports-color@7.2.0)(typescript@5.9.3)':
+  '@platformatic/db-core@3.80.2(@types/node@24.19.5)(supports-color@7.2.0)(typescript@5.9.3)':
     dependencies:
       '@platformatic/sql-events': 3.80.2(supports-color@7.2.0)
       '@platformatic/sql-graphql': 3.80.2(supports-color@7.2.0)
-      '@platformatic/sql-mapper': 3.80.2(@types/node@24.19.4)(supports-color@7.2.0)(typescript@5.9.3)
+      '@platformatic/sql-mapper': 3.80.2(@types/node@24.19.5)(supports-color@7.2.0)(typescript@5.9.3)
       '@platformatic/sql-openapi': 3.80.2(supports-color@7.2.0)
       fastify-plugin: 6.0.1
     transitivePeerDependencies:
@@ -8316,7 +8316,7 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@platformatic/db@3.80.2(@types/node@24.19.4)(supports-color@7.2.0)(typescript@5.9.3)':
+  '@platformatic/db@3.80.2(@types/node@24.19.5)(supports-color@7.2.0)(typescript@5.9.3)':
     dependencies:
       '@fastify/accepts': 5.0.7
       '@fastify/basic-auth': 6.3.1
@@ -8327,13 +8327,13 @@ snapshots:
       '@fastify/swagger': 9.9.2(supports-color@7.2.0)
       '@platformatic/basic': 3.80.2(supports-color@7.2.0)
       '@platformatic/db-authorization': 3.80.2
-      '@platformatic/db-core': 3.80.2(@types/node@24.19.4)(supports-color@7.2.0)(typescript@5.9.3)
+      '@platformatic/db-core': 3.80.2(@types/node@24.19.5)(supports-color@7.2.0)(typescript@5.9.3)
       '@platformatic/foundation': 3.80.2(supports-color@7.2.0)
       '@platformatic/service': 3.80.2(supports-color@7.2.0)
       '@platformatic/sql-events': 3.80.2(supports-color@7.2.0)
       '@platformatic/sql-graphql': 3.80.2(supports-color@7.2.0)
       '@platformatic/sql-json-schema-mapper': 3.80.2
-      '@platformatic/sql-mapper': 3.80.2(@types/node@24.19.4)(supports-color@7.2.0)(typescript@5.9.3)
+      '@platformatic/sql-mapper': 3.80.2(@types/node@24.19.5)(supports-color@7.2.0)(typescript@5.9.3)
       '@platformatic/sql-openapi': 3.80.2(supports-color@7.2.0)
       '@platformatic/telemetry': 3.80.2(supports-color@7.2.0)
       camelcase: 6.3.0
@@ -8744,9 +8744,9 @@ snapshots:
       code-block-writer: 13.0.3
       safe-identifier: 0.4.2
 
-  '@platformatic/sql-mapper@3.80.2(@types/node@24.19.4)(supports-color@7.2.0)(typescript@5.9.3)':
+  '@platformatic/sql-mapper@3.80.2(@types/node@24.19.5)(supports-color@7.2.0)(typescript@5.9.3)':
     dependencies:
-      '@databases/mysql': 7.1.0(@types/node@24.19.4)(typescript@5.9.3)
+      '@databases/mysql': 7.1.0(@types/node@24.19.5)(typescript@5.9.3)
       '@databases/pg': 6.1.0(typescript@5.9.3)
       '@databases/sql': 3.3.0
       '@fastify/error': 4.3.0
@@ -9089,7 +9089,7 @@ snapshots:
 
   '@types/better-sqlite3@7.6.13':
     dependencies:
-      '@types/node': 24.19.4
+      '@types/node': 24.19.5
 
   '@types/chai@5.2.3':
     dependencies:
@@ -9237,7 +9237,7 @@ snapshots:
     dependencies:
       undici-types: 6.21.0
 
-  '@types/node@24.19.4':
+  '@types/node@24.19.5':
     dependencies:
       undici-types: 7.24.6
 
@@ -9264,7 +9264,7 @@ snapshots:
 
   '@types/ws@8.18.2':
     dependencies:
-      '@types/node': 24.19.4
+      '@types/node': 24.19.5
 
   '@typescript-eslint/eslint-plugin@8.74.0(@typescript-eslint/parser@8.74.0(eslint@10.16.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(eslint@10.16.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)':
     dependencies:
@@ -12005,9 +12005,9 @@ snapshots:
 
   my-ua-parser@2.0.4: {}
 
-  mysql2@3.24.6(@types/node@24.19.4):
+  mysql2@3.24.6(@types/node@24.19.5):
     dependencies:
-      '@types/node': 24.19.4
+      '@types/node': 24.19.5
       aws-ssl-profiles: 1.1.2
       generate-function: 2.3.1
       iconv-lite: 0.7.3
