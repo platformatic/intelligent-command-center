@@ -13,7 +13,7 @@ importers:
         version: 4.3.0
       fastify:
         specifier: ^5.2.1
-        version: 5.12.8
+        version: 5.12.9
       fastify-plugin:
         specifier: ^5.0.1
         version: 5.1.0
@@ -66,7 +66,7 @@ importers:
         version: 1.0.1
       fastify:
         specifier: ^5.2.1
-        version: 5.12.8
+        version: 5.12.9
       snazzy:
         specifier: ^9.0.0
         version: 9.0.0
@@ -121,7 +121,7 @@ importers:
         version: 1.0.1
       fastify:
         specifier: ^5.2.1
-        version: 5.12.8
+        version: 5.12.9
       next:
         specifier: ^16.0.0
         version: 16.5.1(@babel/core@7.29.7(supports-color@7.2.0))(@opentelemetry/api@1.10.0)(@types/node@26.6.6)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -179,7 +179,7 @@ importers:
         version: 10.16.0(jiti@1.21.7)(supports-color@7.2.0)
       fastify:
         specifier: ^5.5.0
-        version: 5.12.8
+        version: 5.12.9
       typescript:
         specifier: ^5.9.2
         version: 5.9.3
@@ -213,7 +213,7 @@ importers:
         version: 1.0.1
       fastify:
         specifier: ^5.2.1
-        version: 5.12.8
+        version: 5.12.9
       snazzy:
         specifier: ^9.0.0
         version: 9.0.0
@@ -256,7 +256,7 @@ importers:
         version: 1.0.1
       fastify:
         specifier: ^5.2.2
-        version: 5.12.8
+        version: 5.12.9
       standard:
         specifier: ^17.1.2
         version: 17.1.2(@typescript-eslint/parser@8.74.0(eslint@10.16.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
@@ -296,7 +296,7 @@ importers:
         version: 1.0.1
       fastify:
         specifier: ^5.01.0
-        version: 5.12.8
+        version: 5.12.9
       platformatic:
         specifier: ^3.80.2
         version: 3.80.2(supports-color@7.2.0)
@@ -505,7 +505,7 @@ importers:
         version: 6.3.7
       fastify:
         specifier: ^5.2.1
-        version: 5.12.8
+        version: 5.12.9
       mercurius:
         specifier: ^16.0.0
         version: 16.13.0(graphql@16.14.2)
@@ -551,7 +551,7 @@ importers:
         version: 1.0.1
       fastify:
         specifier: ^5.3.0
-        version: 5.12.8
+        version: 5.12.9
       snazzy:
         specifier: ^9.0.0
         version: 9.0.0
@@ -585,7 +585,7 @@ importers:
     devDependencies:
       fastify:
         specifier: ^5.2.1
-        version: 5.12.8
+        version: 5.12.9
       standard:
         specifier: ^17.1.2
         version: 17.1.2(@typescript-eslint/parser@8.74.0(eslint@10.16.0(jiti@1.21.7)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3))(supports-color@7.2.0)
@@ -634,7 +634,7 @@ importers:
         version: 1.0.1
       fastify:
         specifier: ^5.2.1
-        version: 5.12.8
+        version: 5.12.9
       moment:
         specifier: ^2.30.1
         version: 2.31.0
@@ -686,7 +686,7 @@ importers:
         version: 1.0.1
       fastify:
         specifier: ^5.2.1
-        version: 5.12.8
+        version: 5.12.9
       snazzy:
         specifier: ^9.0.0
         version: 9.0.0
@@ -747,7 +747,7 @@ importers:
         version: 1.0.1
       fastify:
         specifier: ^5.4.0
-        version: 5.12.8
+        version: 5.12.9
       pg:
         specifier: ^8.16.3
         version: 8.23.1
@@ -824,7 +824,7 @@ importers:
         version: 1.0.1
       fastify:
         specifier: ^5.2.1
-        version: 5.12.8
+        version: 5.12.9
 
 packages:
 
@@ -4216,8 +4216,8 @@ packages:
     resolution: {integrity: sha512-ns3rsyNEklwhcF4x+XiSLeWtpIxYVXg8jEpd9WNJZoY3z/oya91JEPDZpaii2csG4+kRP0RKy4NHCzPfS4TdJw==}
     engines: {node: '>=22'}
 
-  fastify@5.12.8:
-    resolution: {integrity: sha512-moP8exb2sCHLUbJkwp+I6C0padhy4D8lp0SdmzY7HhSdZuqm7O/u3o2aq7u8okaQ//33QDzj3G/u+FsSdB8Qzw==}
+  fastify@5.12.9:
+    resolution: {integrity: sha512-xyRcl5HTE58OhsiIVJv6spliW8tS8dRkBTrty6C39fFzFE2yx3hh1GFlEajmBTMzI9GPaPRw5M2p6iKy4c9PZg==}
 
   fastparallel@2.4.1:
     resolution: {integrity: sha512-qUmhxPgNHmvRjZKBFUNI0oZuuH9OlSIOXmJ98lhKPxMZZ7zS/Fi0wRHOihDSz0R1YiIOjxzOY4bq65YTcdBi2Q==}
@@ -8342,7 +8342,7 @@ snapshots:
       console-table-printer: 2.16.1
       env-schema: 8.0.2
       execa: 10.2.1
-      fastify: 5.12.8
+      fastify: 5.12.9
       fastify-plugin: 6.0.1
       fastify-print-routes: 6.0.1
       graphql: 16.14.2
@@ -8389,7 +8389,7 @@ snapshots:
       console-table-printer: 2.16.1
       env-schema: 8.0.2
       execa: 10.2.1
-      fastify: 5.12.8
+      fastify: 5.12.9
       fastify-plugin: 6.0.1
       fastify-print-routes: 6.0.1
       graphql: 16.14.2
@@ -8465,7 +8465,7 @@ snapshots:
       console-table-printer: 2.16.1
       execa: 10.2.1
       fast-deep-equal: 3.1.3
-      fastify: 5.12.8
+      fastify: 5.12.9
       fastify-plugin: 6.0.1
       find-my-way: 9.10.0
       graphql: 16.14.2
@@ -8496,7 +8496,7 @@ snapshots:
       '@platformatic/foundation': 3.80.2(supports-color@7.2.0)
       change-case-all: 2.2.0
       execa: 10.2.1
-      fastify: 5.12.8
+      fastify: 5.12.9
       pino: 10.4.0
       undici: 7.30.5
     transitivePeerDependencies:
@@ -8511,7 +8511,7 @@ snapshots:
   '@platformatic/graphql-composer@0.14.0':
     dependencies:
       abstract-logger: 0.2.5
-      fastify: 5.12.8
+      fastify: 5.12.9
       graphql: 16.14.2
       mercurius: 16.13.0(graphql@16.14.2)
       metaline: 1.1.0
@@ -8643,7 +8643,7 @@ snapshots:
       cron: 4.4.0
       debounce: 4.0.0
       fastest-levenshtein: 1.0.16
-      fastify: 5.12.8
+      fastify: 5.12.9
       graphql: 16.14.2
       help-me: 5.0.0
       minimist: 1.2.8
@@ -8692,7 +8692,7 @@ snapshots:
       env-schema: 8.0.2
       execa: 10.2.1
       fast-json-patch: 3.1.1
-      fastify: 5.12.8
+      fastify: 5.12.9
       fastify-plugin: 6.0.1
       graphql: 16.14.2
       help-me: 5.0.0
@@ -8845,7 +8845,7 @@ snapshots:
       '@platformatic/foundation': 3.80.2(supports-color@7.2.0)
       '@platformatic/globals': 3.80.2
       '@platformatic/node': 3.80.2(supports-color@7.2.0)
-      fastify: 5.12.8
+      fastify: 5.12.9
       semver: 7.8.6
     transitivePeerDependencies:
       - bufferutil
@@ -10974,7 +10974,7 @@ snapshots:
   fastify-print-routes@6.0.1:
     dependencies:
       acquerello: 5.0.1
-      fastify: 5.12.8
+      fastify: 5.12.9
       fastify-plugin: 6.0.1
       table: 6.9.0
       zod: 4.6.7
@@ -10983,11 +10983,11 @@ snapshots:
     dependencies:
       '@fastify/error': 4.3.0
       '@fastify/jwt': 10.2.9
-      fastify: 5.12.8
+      fastify: 5.12.9
       fastify-plugin: 6.0.1
       get-jwks: 11.0.3
 
-  fastify@5.12.8:
+  fastify@5.12.9:
     dependencies:
       '@fastify/ajv-compiler': 4.0.7
       '@fastify/error': 4.3.0
