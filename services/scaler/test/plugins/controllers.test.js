@@ -264,3 +264,48 @@ test('updateControllerReplicas should use provided controller instead of looking
   })
   assert.strictEqual(unchangedV2[0].replicas, 5)
 })
+
+test('updateControllerReplicas sends one provider request at a time, newest last', async (t) => {
+  await startMachinist(t)
+
+  const server = await buildServer(t)
+  t.after(async () => {
+    await server.close()
+  })
+
+  const applicationId = '123e4567-e89b-12d3-a456-426614174000'
+  const controller = await server.platformatic.entities.controller.save({
+    input: {
+      applicationId,
+      deploymentId: '123e4567-e89b-12d3-a456-426614174001',
+      controllerId: 'test-controller',
+      namespace: 'test-namespace',
+      providerMetadata: { kind: 'Deployment', apiVersion: 'apps/v1' },
+      replicas: 1
+    }
+  })
+
+  // As machinist, which aborts a request for a controller when a newer one comes
+  const requestedReplicas = []
+  let isRequestInFlight = false
+  server.machinist.updateController = async (controllerId, namespace, replicas) => {
+    if (isRequestInFlight) {
+      throw new Error('a request for the controller is already in flight')
+    }
+    isRequestInFlight = true
+    await new Promise(resolve => setTimeout(resolve, 50))
+    isRequestInFlight = false
+    requestedReplicas.push(replicas)
+  }
+
+  // A scale up in flight, then two decisions while it runs: the older of them is dropped
+  const replicaUpdates = await Promise.all([
+    server.updateControllerReplicas(applicationId, 4, 'High load', controller),
+    server.updateControllerReplicas(applicationId, 2, 'Minimum saved', controller),
+    server.updateControllerReplicas(applicationId, 3, 'Schedule started', controller)
+  ])
+
+  assert.deepStrictEqual(requestedReplicas, [4, 3])
+  assert.strictEqual(replicaUpdates[1], undefined)
+  assert.strictEqual((await server.getApplicationController(applicationId)).replicas, 3)
+})

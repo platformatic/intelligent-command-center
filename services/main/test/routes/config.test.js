@@ -44,6 +44,7 @@ test('should return the config', async (t) => {
     'invite-users': false,
     provider: 'k8s',
     'scaler-algorithm-version': 'v1',
+    'time-format': '24h',
     workflow: false
   })
 })
@@ -105,4 +106,26 @@ test('the invite users flag is read from the environment', async (t) => {
 
   const { body } = await server.inject({ method: 'GET', url: '/config' })
   assert.equal(JSON.parse(body)['invite-users'], true)
+})
+
+test('the time format is read from the environment', async (t) => {
+  process.env.PLT_ICC_TIME_FORMAT = '12h'
+  t.after(() => { delete process.env.PLT_ICC_TIME_FORMAT })
+
+  const server = Fastify()
+  await server.register(require('../../lib/plugins/config'))
+  await server.register(configRoutes)
+  t.after(() => server.close())
+
+  const { body } = await server.inject({ method: 'GET', url: '/config' })
+  assert.equal(JSON.parse(body)['time-format'], '12h')
+})
+
+test('an unknown time format is refused at boot', async (t) => {
+  process.env.PLT_ICC_TIME_FORMAT = '13h'
+  t.after(() => { delete process.env.PLT_ICC_TIME_FORMAT })
+
+  const server = Fastify()
+  t.after(() => server.close())
+  await assert.rejects(server.register(require('../../lib/plugins/config')).ready())
 })

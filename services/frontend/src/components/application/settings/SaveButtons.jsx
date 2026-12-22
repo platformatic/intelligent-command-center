@@ -7,13 +7,15 @@ import React from 'react'
 
 export default function SaveButtons ({
   enabled,
-  onSaveButtonClicked = () => {}
+  onSaveButtonClicked = () => {},
+  textClass = typographyStyles.desktopButtonSmall,
+  paddingClass = commonStyles.smallButtonPadding
 }) {
   return (
     <div className={`${styles.buttons}`}>
       <Button
-        textClass={typographyStyles.desktopButtonSmall}
-        paddingClass={commonStyles.smallButtonPadding}
+        textClass={textClass}
+        paddingClass={paddingClass}
         onClick={() => onSaveButtonClicked()}
         label='Save'
         color={RICH_BLACK}

@@ -23,23 +23,17 @@ test('path-scoped read routes require app:read', async (t) => {
   const server = await buildServer(t)
   const appId = randomUUID()
   const { viewer, none } = personas(appId)
+  const url = `/applications/${appId}/scale-configs`
 
-  const urls = [
-    `/applications/${appId}/scale-configs`,
-    `/applications/${appId}/autoscaler-v2-config`
-  ]
+  const denied = await server.inject({ method: 'GET', url, headers: as(none) })
+  assert.equal(denied.statusCode, 403)
+  assert.equal(denied.json().code, 'PLT_ICC_PERMISSION_DENIED')
 
-  for (const url of urls) {
-    const denied = await server.inject({ method: 'GET', url, headers: as(none) })
-    assert.equal(denied.statusCode, 403, url)
-    assert.equal(denied.json().code, 'PLT_ICC_PERMISSION_DENIED', url)
+  const allowed = await server.inject({ method: 'GET', url, headers: as(viewer) })
+  assert.notEqual(allowed.statusCode, 403)
 
-    const allowed = await server.inject({ method: 'GET', url, headers: as(viewer) })
-    assert.notEqual(allowed.statusCode, 403, url)
-
-    const internal = await server.inject({ method: 'GET', url })
-    assert.notEqual(internal.statusCode, 403, url)
-  }
+  const internal = await server.inject({ method: 'GET', url })
+  assert.notEqual(internal.statusCode, 403)
 })
 
 test('path-scoped write routes require app:write', async (t) => {
@@ -226,7 +220,7 @@ test('generated routes: reads are filtered, writes and graphql are disabled', as
     { method: 'DELETE', url: `/scaleEvents/${own.id}` },
     { method: 'POST', url: '/applicationScaleConfigs', payload: { applicationId: appId, minPods: 1, maxPods: 2 } },
     { method: 'DELETE', url: `/applicationPatternConfigs/${appId}` },
-    { method: 'PUT', url: `/userSchedules/${randomUUID()}`, payload: {} }
+    { method: 'PUT', url: `/schedules/${randomUUID()}`, payload: {} }
   ]
   for (const write of writes) {
     const res = await server.inject({ ...write, headers: as(viewer) })

@@ -2,19 +2,16 @@
   "version": "3.22.0",
   "scripts": {
     "start": "platformatic start",
-    "test": "npm run lint && DOTENV_CONFIG_QUIET=true borp --concurrency 1 --timeout=60000 --ignore 'test/pattern-predictor/*.test.js' --ignore 'test/pattern-predictor/complex/**' --ignore 'test/pattern-predictor/schedule/**'",
-    "test:coverage": "npm run lint && DOTENV_CONFIG_QUIET=true borp --concurrency 1 --timeout=60000 --ignore 'test/pattern-predictor/*.test.js' --ignore 'test/pattern-predictor/complex/**' --ignore 'test/pattern-predictor/schedule/**' --coverage",
+    "test": "npm run lint && DOTENV_CONFIG_QUIET=true borp --concurrency 1 --timeout=60000",
+    "test:coverage": "npm run lint && DOTENV_CONFIG_QUIET=true borp --concurrency 1 --timeout=60000 --coverage",
     "test:patterns": "npm run test:patterns:unit && npm run test:patterns:complex && npm run test:patterns:schedule",
     "test:patterns:unit": "node --test test/pattern-predictor/*.test.js",
     "test:patterns:complex": "node test/pattern-predictor/complex/runner.mjs",
     "test:patterns:schedule": "node test/pattern-predictor/schedule/runner.mjs",
     "seed:planner": "node scripts/seed-time-windows.js",
-    "simulate": "node simulations/server.js",
     "lint": "standard ."
   },
   "devDependencies": {
-    "@fastify/static": "^11.0.0",
-    "@fastify/websocket": "^11.1.0",
     "borp": "^1.0.0",
     "fastify": "^5.4.0",
     "pg": "^8.16.3",

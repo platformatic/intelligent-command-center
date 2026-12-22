@@ -22,6 +22,7 @@ module.exports = async function (app) {
     output.provider = app.config.PLT_MACHINIST_PROVIDER
     output.workflow = !!app.config.PLT_WORKFLOW_URL
     output['apps-domain'] = app.config.PLT_APPS_DOMAIN
+    output['time-format'] = app.config.PLT_ICC_TIME_FORMAT
 
     return res.send(output)
   })

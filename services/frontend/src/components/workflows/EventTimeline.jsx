@@ -10,6 +10,7 @@ import WorkflowStatusPill from './WorkflowStatusPill'
 import { formatDuration, formatStepName } from './utils'
 
 import styles from './EventTimeline.module.css'
+import { formatTime } from '~/utilities/timeFormat'
 
 // Rotating palette for spans (similar to Vercel's teal/blue/green/purple/pink)
 const SPAN_PALETTE = [
@@ -245,7 +246,7 @@ function SpanDetail ({ span }) {
                 <div key={evt.eventId} className={styles.detailEvent}>
                   <span className={styles.detailEventType}>{evt.eventType}</span>
                   <span className={styles.detailEventTime}>
-                    {new Date(evt.createdAt).toLocaleTimeString()}
+                    {formatTime(evt.createdAt, { seconds: true })}
                   </span>
                 </div>
               ))}

@@ -15,6 +15,7 @@ import NextJSIcon from '@platformatic/ui-components/src/components/icons/NextJSI
 import HeadersTable from './HeadersTable'
 import CachedEntryDependentsPanelBlock from './CachedEntryDependentsPanelBlock'
 import { getCacheFunctionCall } from '~/utilities/caching'
+import { getDayjsTimePattern } from '~/utilities/timeFormat'
 
 function KeyValue ({ label, value }) {
   return (
@@ -48,7 +49,7 @@ export default function CachedEntryPanel ({
     onInvalidate(entry)
   }
   function formatCacheTimestamps (ts) {
-    return dayjs(ts).format('YYYY-MM-DD HH:mm:ss')
+    return dayjs(ts).format(`YYYY-MM-DD ${getDayjsTimePattern({ seconds: true })}`)
   }
 
   function renderIcon () {

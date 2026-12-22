@@ -10,6 +10,7 @@ import { xMargin, yMarginWithoutXAxis, radiusDotsTooltip } from './chart_constan
 import { getTicks } from './utils.js'
 import { POSITION_ABSOLUTE, POSITION_FIXED } from '~/ui-constants'
 import { findY } from './chart_utils.js'
+import { getD3TimePattern } from '~/utilities/timeFormat'
 
 const NodeJSMetricChart = ({
   data,
@@ -183,7 +184,7 @@ const NodeJSMetricChart = ({
         }
 
         // Prepare the tooltip
-        const timeString = d3.utcFormat('%H:%M:%S.%L %p')(data.time)
+        const timeString = d3.utcFormat(getD3TimePattern({ milliseconds: true }))(data.time)
 
         const valuesData = data.values.map((v, i) => {
           return {

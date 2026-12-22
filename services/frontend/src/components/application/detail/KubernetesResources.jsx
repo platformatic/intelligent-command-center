@@ -9,7 +9,7 @@ import KubernetesResourcePercentage from '~/components/application/detail/kubern
 import KubernetesResourceNumeric from '~/components/application/detail/kubernetes_resources/KubernetesResourceNumeric'
 import { getKubernetesResources } from '~/api'
 import { REFRESH_INTERVAL } from '~/ui-constants'
-import { unitPluralCap } from '~/components/application/autoscaler/v2/unitLabel'
+import { unitPluralCap } from '~/components/application/autoscaler/unitLabel'
 
 function KubernetesResources ({
   gridClassName = '',

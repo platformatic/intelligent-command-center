@@ -268,3 +268,18 @@ test('should keep history of configs and get only the last one', async (t) => {
 
   assert.strictEqual(controllerUpdates.length, 9)
 })
+
+test('the defaults are the limits of an application without a scale config', async (t) => {
+  const server = await buildServer(t, {
+    PLT_SCALER_MIN_PODS_DEFAULT: 2,
+    PLT_SCALER_MAX_PODS_DEFAULT: 7
+  })
+  const applicationId = randomUUID()
+
+  const response = await server.inject({
+    url: `/applications/${applicationId}/scale-configs/defaults`
+  })
+
+  assert.strictEqual(response.statusCode, 200, response.body)
+  assert.deepStrictEqual(response.json(), { minPods: 2, maxPods: 7 })
+})

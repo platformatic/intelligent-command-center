@@ -6,6 +6,8 @@ const createLeaderElector = require('../../../lib/leader')
 // Notification channel names
 const CHANNEL_REACTIVE_SCALER = 'trigger_scaler'
 const CHANNEL_SIGNAL_SCALER = 'trigger_signal_scaler'
+const CHANNEL_APPLICATION_PLAN = 'update_app_plan'
+const CHANNEL_SUGGESTIONS_AUTO_APPLY = 'auto_apply_suggestions'
 
 async function plugin (app) {
   const lock = Number(process.env.PLT_SCALER_LOCK) || 4242
@@ -29,9 +31,9 @@ async function plugin (app) {
       app.startK8sSync()
     }
 
-    // Start scheduler if available
-    if (app.startScheduler) {
-      app.startScheduler()
+    // Start the plan enforcer if available
+    if (app.startPlanEnforcer) {
+      app.startPlanEnforcer()
     }
 
     if (app.startPredictionUpdates) {
@@ -55,9 +57,9 @@ async function plugin (app) {
       app.stopK8sSync()
     }
 
-    // Stop scheduler if available
-    if (app.stopScheduler) {
-      app.stopScheduler()
+    // Stop the plan enforcer if available
+    if (app.stopPlanEnforcer) {
+      app.stopPlanEnforcer()
     }
 
     if (app.stopPredictionUpdates) {
@@ -88,6 +90,33 @@ async function plugin (app) {
             return app.signalScalerExecutor.checkScalingOnSignals(payload)
           }
         }
+      },
+      {
+        channel: CHANNEL_APPLICATION_PLAN,
+        onNotification: ({ applicationId, isPlanChanged }) => {
+          // Plans live in the leader's memory: a change to schedules (the plan), or to the hard limits (its
+          // clamp), saved on another instance arrives here. Not awaited, so the next notifications are not held; it
+          // never rejects.
+          if (!app.updateApplicationPlan) {
+            return
+          }
+          if (isPlanChanged === false) {
+            app.enforceCurrentApplicationPlan(applicationId)
+          } else {
+            app.updateApplicationPlan(applicationId)
+          }
+        }
+      },
+      {
+        channel: CHANNEL_SUGGESTIONS_AUTO_APPLY,
+        onNotification: ({ applicationId }) => {
+          // A model run or a settings save on another instance: only the leader applies. Not awaited, like the plan's.
+          if (!app.autoApplySuggestions) {
+            return
+          }
+          app.autoApplySuggestions(applicationId)
+            .catch((err) => app.log.error({ err, applicationId }, 'suggestions auto-apply failed'))
+        }
       }
     ],
     log: app.log,
@@ -116,6 +145,14 @@ async function plugin (app) {
     await leaderElector.notify({ applicationId, controllerId }, CHANNEL_SIGNAL_SCALER)
   })
 
+  app.decorate('notifyApplicationPlanUpdate', async function (applicationId, isPlanChanged = true) {
+    await leaderElector.notify({ applicationId, isPlanChanged }, CHANNEL_APPLICATION_PLAN)
+  })
+
+  app.decorate('notifySuggestionsAutoApply', async function (applicationId) {
+    await leaderElector.notify({ applicationId }, CHANNEL_SUGGESTIONS_AUTO_APPLY)
+  })
+
   app.decorate('isScalerLeader', function () {
     return isLeader
   })
@@ -125,5 +162,12 @@ async function plugin (app) {
 
 module.exports = fp(plugin, {
   name: 'leader',
-  dependencies: ['env', 'scaler-executor', 'k8s-sync', 'scheduler']
+  dependencies: [
+    'env',
+    'scaler-executor',
+    'k8s-sync',
+    'plan-enforcer',
+    'pattern-predictor',
+    'suggestions'
+  ]
 })

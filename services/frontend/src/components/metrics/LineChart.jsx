@@ -10,6 +10,7 @@ import { findY } from './chart_utils.js'
 import { VerticalSeparator } from '@platformatic/ui-components'
 import { OPACITY_30, WHITE } from '@platformatic/ui-components/src/components/constants.js'
 import { getTicks } from './utils.js'
+import { getD3TimePattern } from '~/utilities/timeFormat'
 
 const LineChart = ({
   data,
@@ -78,7 +79,7 @@ const LineChart = ({
       const xAxis = d3
         .axisBottom()
         .scale(x)
-        .tickFormat(d3.utcFormat(longWindow ? '%H:%M' : '%H:%M:%S'))
+        .tickFormat(d3.utcFormat(getD3TimePattern({ seconds: !longWindow })))
         .ticks(longWindow ? longWindowTicks : d3.timeSecond.every(labelSecondsInterval))
 
       d3
@@ -196,7 +197,7 @@ const LineChart = ({
         }
 
         // Prepare the tooltip
-        const timeString = d3.utcFormat('%H:%M:%S.%L %p')(data.time)
+        const timeString = d3.utcFormat(getD3TimePattern({ milliseconds: true }))(data.time)
 
         const valuesData = data.values.map((v, i) => {
           return {

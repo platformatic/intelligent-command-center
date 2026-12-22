@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { accessChanged, can, canReadAllApps, isSuperAdmin } from './permissions.js'
 import { createCoalescedRunner } from './utilities/coalesce.js'
 import { ACCESS_REFRESH_INTERVAL } from './ui-constants.js'
+import { setTimeFormat } from './utilities/timeFormat.js'
 
 const initialState = {
   termsAccepted: false,
@@ -203,6 +204,8 @@ const useICCStore = create((set, get) => ({
     })
   },
   setConfig: (config) => {
+    // how times of day show, everywhere (utilities/timeFormat)
+    setTimeFormat(config?.['time-format'])
     set((state) => {
       return {
         ...state,

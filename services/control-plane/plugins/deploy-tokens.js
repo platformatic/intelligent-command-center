@@ -22,14 +22,14 @@ function generateToken () {
 // itself the application scope, so ICC resolves the app from the token instead
 // of from the URL. This is the CI-facing surface -- a customer's pipeline holds
 // only the token (one secret) plus image/version, and never has to look up the
-// application UUID. Currently the deploy, read-only plan, and client schedule
+// application UUID. Currently the deploy, read-only plan, and scaler schedule
 // routes: POST .../deploy, POST .../deploy/plan, GET
-// .../versions/:v/actuation-plan, and GET/POST/DELETE on
-// /scaler/user-schedules[/:scheduleId].
+// .../versions/:v/actuation-plan, GET/POST /scaler/schedules and PATCH/DELETE
+// /scaler/schedules/:scheduleId.
 const tokenScopedRoutes = [
   [/(^|\/)deploy(\/plan)?$/, ['POST']],
-  [/(^|\/)scaler\/user-schedules$/, ['GET', 'POST']],
-  [/(^|\/)scaler\/user-schedules\/[^/]+$/, ['DELETE']],
+  [/(^|\/)scaler\/schedules$/, ['GET', 'POST']],
+  [/(^|\/)scaler\/schedules\/[^/]+$/, ['PATCH', 'DELETE']],
   [/(^|\/)versions\/[^/]+\/actuation-plan$/, ['GET']]
 ]
 
@@ -43,8 +43,8 @@ function isTokenScopedRoute (method, path) {
 
 // A deploy token is scoped to one application. It may create a workload (POST
 // .../deploy), read the versions surface (GET: list / detail / plan / audit)
-// and manage that application's user schedules. The app-less routes are token-scoped via isTokenScopedRoute;
-// scaler derives the schedule application from the token principal. Lifecycle
+// and manage that application's scaler schedules. The app-less routes are token-scoped via isTokenScopedRoute;
+// scaler derives the schedules' application from the token principal. Lifecycle
 // decisions (promote, approve, reject, expire) and the policy routes stay human
 // (cookie) -- keeping approve/reject human preserves the approval gate -- and
 // token-management routes are never token-authorizable. The path may carry a

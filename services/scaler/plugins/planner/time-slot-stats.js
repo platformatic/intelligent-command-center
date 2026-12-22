@@ -2,7 +2,7 @@
 
 const fp = require('fastify-plugin')
 const { IANAZone } = require('luxon')
-const { getLocalTimeSlotOfDay, getLocalSlotDate } = require('./utils')
+const { getClusterTimeSlotOfDay, getClusterSlotDate } = require('./utils')
 const { getSlotId } = require('../../lib/ids')
 const { getMaxMetricSamples } = require('../../lib/time-slot-metrics')
 const errors = require('../../lib/errors')
@@ -22,9 +22,9 @@ function validateWindowMinutes (timeWindowMinutes, timeSlotMinutes) {
   }
 }
 
-function validateTimezone (clusterTimezone) {
-  if (!IANAZone.isValidZone(clusterTimezone)) {
-    throw new errors.INVALID_TIME_SLOT_TIMEZONE(clusterTimezone)
+function validateClusterTimeZone (clusterTimeZone) {
+  if (!IANAZone.isValidZone(clusterTimeZone)) {
+    throw new errors.INVALID_TIME_SLOT_TIMEZONE(clusterTimeZone)
   }
 }
 
@@ -51,8 +51,8 @@ module.exports = fp(async function (app) {
   }
 
   const timeSlotMinutes = app.env.PLT_SCALER_TIME_SLOT_MINUTES
-  const clusterTimezone = app.env.PLT_SCALER_TIME_SLOT_TIMEZONE
-  validateTimezone(clusterTimezone)
+  const clusterTimeZone = app.env.PLT_SCALER_TIME_SLOT_TIMEZONE
+  validateClusterTimeZone(clusterTimeZone)
 
   const timeWindowMinutes = app.env.PLT_SCALER_TIME_WINDOW_MINUTES
   validateWindowMinutes(timeWindowMinutes, timeSlotMinutes)
@@ -92,10 +92,10 @@ module.exports = fp(async function (app) {
     const timeSlotEndDate = new Date(timeSlotEnd)
 
     const slotOfDay = getTimeSlotOfDay(timeSlotStart, timeSlotDurationMs)
-    const localSlotOfDay = getLocalTimeSlotOfDay(
+    const localSlotOfDay = getClusterTimeSlotOfDay(
       timeSlotStart,
       timeSlotDurationMs,
-      clusterTimezone
+      clusterTimeZone
     )
 
     await app.platformatic.entities.timeSlotStat.save({
@@ -208,13 +208,13 @@ module.exports = fp(async function (app) {
         slotStart: new Date(timeWindowStart),
         slotEnd: new Date(timeWindowEnd),
         slotOfDay: getTimeSlotOfDay(timeWindowStart, timeWindowDurationMs),
-        localSlotOfDay: getLocalTimeSlotOfDay(
+        localSlotOfDay: getClusterTimeSlotOfDay(
           timeWindowStart,
           timeWindowDurationMs,
-          clusterTimezone
+          clusterTimeZone
         ),
-        localSlotStart: getLocalSlotDate(timeWindowStart, clusterTimezone),
-        localSlotEnd: getLocalSlotDate(timeWindowEnd, clusterTimezone),
+        localSlotStart: getClusterSlotDate(timeWindowStart, clusterTimeZone),
+        localSlotEnd: getClusterSlotDate(timeWindowEnd, clusterTimeZone),
         ...values
       }
     })
@@ -255,13 +255,13 @@ module.exports = fp(async function (app) {
 
     const timeWindowStatId = getSlotId('stats', applicationId, timeWindowStart)
     const slotOfDay = getTimeSlotOfDay(timeWindowStart, timeWindowDurationMs)
-    const localSlotOfDay = getLocalTimeSlotOfDay(
+    const localSlotOfDay = getClusterTimeSlotOfDay(
       timeWindowStart,
       timeWindowDurationMs,
-      clusterTimezone
+      clusterTimeZone
     )
-    const localSlotStart = getLocalSlotDate(timeWindowStart, clusterTimezone)
-    const localSlotEnd = getLocalSlotDate(timeWindowEnd, clusterTimezone)
+    const localSlotStart = getClusterSlotDate(timeWindowStart, clusterTimeZone)
+    const localSlotEnd = getClusterSlotDate(timeWindowEnd, clusterTimeZone)
 
     const timeWindowStats = await app.platformatic.entities.timeWindowStat.save({
       input: {
@@ -317,14 +317,9 @@ module.exports = fp(async function (app) {
       )
     }
 
-    const timeWindowStats = await saveTimeWindowStats(applicationId, timeWindowStart)
-    if (!timeWindowStats) return
-
-    try {
-      await app.updateTimeWindowCategories(applicationId)
-    } catch (err) {
-      app.log.error({ err, applicationId }, '[time-slot-stats] failed to categorize windows')
-    }
+    // (the color thresholds are not recomputed here: only after a prediction run, so colors stay
+    // put between runs)
+    await saveTimeWindowStats(applicationId, timeWindowStart)
   }
 
   // Serialize per application so concurrent controllers can't race the read-close-reset.
@@ -352,5 +347,5 @@ module.exports = fp(async function (app) {
   })
 }, {
   name: 'time-slot-stats',
-  dependencies: ['env', 'time-slot-bucket', 'time-window-categories']
+  dependencies: ['env', 'time-slot-bucket']
 })

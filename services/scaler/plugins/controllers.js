@@ -131,14 +131,16 @@ module.exports = fp(async function (app) {
     return controller
   })
 
-  // The scale downs in progress here, by controller: { superseded, done }. With Durable Objects one takes a while, see
-  // scaleDown(), and a newer decision for the controller can come meanwhile: a higher minimum, or load. The newer one
-  // wins: the one in progress stops, resumes the pods it drained and writes nothing, and the newer one runs after it.
-  // So the provider is also told the machines to remove by one request at a time for a controller, as machinist asks.
+  // The replica updates in progress here, by provider controller: { superseded, done }. Each one
+  // waits for the one before it, as machinist aborts a request for a controller when a newer one
+  // comes (and the older decision would fail). With Durable Objects a scale down takes a while, see
+  // scaleDown(), and a newer decision for the controller can come meanwhile: a higher minimum, or
+  // load. The newer one wins: a scale down still preparing stops, resumes the pods it drained and
+  // writes nothing, a decision still waiting is dropped, and the newer one runs after them.
   //
   // This holds for the decisions taken by this process, which is the leader for all the scaling but the one of a
   // scale configuration saved through another replica of ICC: see docs/durable-objects.md for what is not covered.
-  const scalingDown = new Map()
+  const replicaUpdatesByControllerKey = new Map()
 
   // Lowers the count of a controller. With Durable Objects the pods to remove are chosen and drained first, the
   // provider is told to remove those, and the ones which stay are resumed: see plugins/durable-objects.js. Whatever
@@ -195,61 +197,75 @@ module.exports = fp(async function (app) {
       throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(applicationId)
     }
 
-    // This decision is newer than a scale down still in progress for the controller, which stops for it. That one can
-    // have lowered the count already, when it was past its preparation: the controller is read again.
-    const previous = scalingDown.get(controller.id)
+    // Queued at once, with no wait before: a decision coming while this one waits supersedes it
+    const controllerKey = `${controller.namespace}/${controller.controllerId}`
+    const previousReplicaUpdate = replicaUpdatesByControllerKey.get(controllerKey)
+    const replicaUpdate = { superseded: false, done: null }
+    let finishReplicaUpdate
+    replicaUpdate.done = new Promise(resolve => { finishReplicaUpdate = resolve })
+    replicaUpdatesByControllerKey.set(controllerKey, replicaUpdate)
 
-    if (previous) {
-      previous.superseded = true
-      await previous.done
+    let oldReplicas
+    let replicasDiff
 
-      const rows = await app.platformatic.entities.controller.find({ where: { id: { eq: controller.id } }, limit: 1 })
-      controller = rows[0] ?? controller
-    }
+    try {
+      // The update in progress can have changed the count: the controller is read again
+      if (previousReplicaUpdate) {
+        previousReplicaUpdate.superseded = true
+        await previousReplicaUpdate.done
 
-    const oldReplicas = controller.replicas
-    const replicasDiff = replicas - oldReplicas
+        if (replicaUpdate.superseded) {
+          app.log.info(
+            { applicationId, replicas },
+            'The update was superseded by a newer decision, skipping update'
+          )
+          return
+        }
 
-    if (replicasDiff === 0) {
-      app.log.info({ applicationId, replicas }, 'No change in replicas, skipping update')
-      return
-    }
+        const rows = await app.platformatic.entities.controller.find({
+          where: { id: { eq: controller.id } },
+          limit: 1
+        })
+        controller = rows[0] ?? controller
+      }
 
-    // Apply scaling decision via the provider
-    if (replicasDiff < 0) {
-      const current = { superseded: false, done: null }
-      let finish
-      current.done = new Promise(resolve => { finish = resolve })
-      scalingDown.set(controller.id, current)
+      oldReplicas = controller.replicas
+      replicasDiff = replicas - oldReplicas
 
-      try {
-        if (!(await scaleDown(applicationId, controller, replicas, current))) {
+      if (replicasDiff === 0) {
+        app.log.info({ applicationId, replicas }, 'No change in replicas, skipping update')
+        return
+      }
+
+      // Apply scaling decision via the provider
+      if (replicasDiff < 0) {
+        if (!(await scaleDown(applicationId, controller, replicas, replicaUpdate))) {
           app.log.info({ applicationId, replicas }, 'The scale down was superseded by a newer decision, skipping update')
           return
         }
-      } finally {
-        if (scalingDown.get(controller.id) === current) {
-          scalingDown.delete(controller.id)
+      } else {
+        await app.machinist.updateController(
+          controller.controllerId,
+          controller.namespace,
+          replicas,
+          controller.providerMetadata ?? {}
+        )
+      }
+
+      await app.platformatic.entities.controller.save({
+        input: {
+          id: controller.id,
+          applicationId,
+          replicas
         }
-
-        finish()
+      })
+    } finally {
+      if (replicaUpdatesByControllerKey.get(controllerKey) === replicaUpdate) {
+        replicaUpdatesByControllerKey.delete(controllerKey)
       }
-    } else {
-      await app.machinist.updateController(
-        controller.controllerId,
-        controller.namespace,
-        replicas,
-        controller.providerMetadata ?? {}
-      )
+
+      finishReplicaUpdate()
     }
-
-    await app.platformatic.entities.controller.save({
-      input: {
-        id: controller.id,
-        applicationId,
-        replicas
-      }
-    })
 
     // Create scale event record
     const input = {

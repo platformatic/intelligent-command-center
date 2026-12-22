@@ -10,7 +10,7 @@ import { BorderedBox } from '@platformatic/ui-components'
 import PodServicesMetrics from '~/components/metrics/PodServicesMetrics'
 import { getPodPerformances } from '~/components/pods/performances'
 import { UNKNOWN_PERFORMANCE, GREAT_PERFORMANCE, GOOD_PERFORMANCE } from '~/ui-constants'
-import { unitSingularCap } from '~/components/application/autoscaler/v2/unitLabel'
+import { unitSingularCap } from '~/components/application/autoscaler/unitLabel'
 
 export default function PodServicesCharts () {
   const [showAggregatedMetrics, setShowAggregatedMetrics] = useState(false)

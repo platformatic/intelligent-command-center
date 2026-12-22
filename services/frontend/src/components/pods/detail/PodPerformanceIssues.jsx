@@ -5,7 +5,7 @@ import commonStyles from '~/styles/CommonStyles.module.css'
 import { BorderedBox, VerticalSeparator } from '@platformatic/ui-components'
 import { BLACK_RUSSIAN, MEDIUM, OPACITY_15, SMALL, TRANSPARENT, WARNING_YELLOW, WHITE } from '@platformatic/ui-components/src/components/constants'
 import Icons from '@platformatic/ui-components/src/components/icons'
-import { unitSingularCap } from '~/components/application/autoscaler/v2/unitLabel'
+import { unitSingularCap } from '~/components/application/autoscaler/unitLabel'
 
 function PodPerformanceIssues ({
   reasons = []

@@ -63,7 +63,9 @@ Overrides (env): `ICC_API_URL` (default `https://icc.plt`), `SEED_MAX_PODS` (30)
 `ICC_INSECURE_TLS` (default on, skips the local k3d self-signed cert).
 
 Before inserting the mock history, the seed sets the application's hard maximum to `SEED_MAX_PODS`
-while preserving its existing hard minimum. It then rebuilds categories, predictions, and scheduled slots.
+while preserving its existing hard minimum. It then rebuilds categories, predictions and suggestions. A window's
+`setMinPods` is recorded as what was applied then (`applied_limits`, no schedule); each `applied[]` entry becomes a
+recurring schedule with the `suggestion` source (replacing the ones an earlier seed made).
 
 The endpoint replaces the app's existing windows and is gated by `PLT_SCALER_SEED_API_ENABLED`
 (default `false`). When enabled, the scaler registers `POST /applications/seed` (v2 algorithm only)

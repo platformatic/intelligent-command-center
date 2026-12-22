@@ -12,19 +12,29 @@ const machinistPlugin = require('../../plugins/machinist')
 const k8sSyncPlugin = require('../../plugins/k8s-sync')
 const scaleConfigsPlugin = require('../../plugins/scale-configs')
 const activitiesPlugin = require('../../plugins/activities')
-const schedulerPlugin = require('../../plugins/planner/scheduler')
+const planEnforcerPlugin = require('../../plugins/planner/plan-enforcer')
 const patternConfigPlugin = require('../../plugins/planner/pattern-config')
+const categoryThresholdsPlugin = require('../../plugins/planner/category-thresholds')
+const applicationSettingsPlugin = require('../../plugins/application-settings')
+const schedulesPlugin = require('../../plugins/planner/schedules')
+const suggestionsPlugin = require('../../plugins/planner/suggestions')
+const predictionsPlugin = require('../../plugins/planner/predictions')
 
 const getPlugins = (executor) => [
   envPlugin,
   createExecutor(executor),
   storePlugin,
   machinistPlugin,
+  applicationSettingsPlugin,
   scaleConfigsPlugin,
   activitiesPlugin,
   k8sSyncPlugin,
   patternConfigPlugin,
-  schedulerPlugin,
+  planEnforcerPlugin,
+  categoryThresholdsPlugin,
+  schedulesPlugin,
+  suggestionsPlugin,
+  predictionsPlugin,
   leaderPlugin,
   scalerPlugin
 ]

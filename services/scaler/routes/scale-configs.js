@@ -12,6 +12,15 @@ module.exports = fp(async function (app) {
     }
   })
 
+  app.get('/applications/:applicationId/scale-configs/defaults', {
+    operationId: 'getDefaultHardLimits',
+    handler: async (req) => {
+      const applicationId = req.params.applicationId
+      req.assertCan('app:read', applicationId)
+      return app.getDefaultHardLimits()
+    }
+  })
+
   app.post('/applications/:applicationId/scale-configs', {
     operationId: 'saveScaleConfig',
     schema: {

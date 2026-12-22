@@ -3,7 +3,7 @@ import Honeycomb from './honeycomb/Honeycomb'
 import Hexagon from './honeycomb/Hexagon'
 import styles from './PodHoneycomb.module.css'
 import { calculateHexagonPerformance } from '../../../utils/podPerformance'
-import { unitPluralCap } from './v2/unitLabel'
+import { unitPluralCap } from './unitLabel'
 
 export default function PodHoneyComb ({
   pods,

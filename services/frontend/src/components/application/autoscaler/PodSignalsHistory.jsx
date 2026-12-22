@@ -10,6 +10,7 @@ import { getScaleEventMetrics, getAlertMetrics } from '../../../api/autoscaler'
 import LineChart from '../../metrics/LineChart'
 import ExperimentalTag from '@platformatic/ui-components/src/components/ExperimentalTag'
 import dayjs from 'dayjs'
+import { formatDateTime } from '~/utilities/timeFormat'
 function SignalBox ({ title, count }) {
   return (
     <div className={styles.signalBox}>
@@ -242,7 +243,7 @@ function SignalDetail ({ signal }) {
         <div className={styles.metricsCharts}>
           <div className={styles.chartInfo}>
             <span className={styles.infoText}>
-              Alert registered at {new Date(signal.createdAt).toLocaleString()} with {signal.type.toUpperCase()} value of {signal.value}{signal.type === 'elu' ? '%' : 'MB'}{signal.scaleEventId ? ' contributed to scaling event' : ''}. Showing metrics 2 minutes before and 1 minute after the alert.
+              Alert registered at {formatDateTime(signal.createdAt, { seconds: true })} with {signal.type.toUpperCase()} value of {signal.value}{signal.type === 'elu' ? '%' : 'MB'}{signal.scaleEventId ? ' contributed to scaling event' : ''}. Showing metrics 2 minutes before and 1 minute after the alert.
             </span>
           </div>
 

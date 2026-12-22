@@ -8,6 +8,7 @@ const envPlugin = require('../../plugins/env')
 const storePlugin = require('../../plugins/store')
 const metricsPlugin = require('../../plugins/metrics')
 const scaleConfigPlugin = require('../../plugins/scale-configs')
+const applicationSettingsPlugin = require('../../plugins/application-settings')
 const controllerPlugin = require('../../plugins/controllers')
 const activitiesPlugin = require('../../plugins/activities')
 
@@ -25,6 +26,7 @@ test('checkScalingOnAlert should return error when pod has no alerts', async (t)
     storePlugin,
     metricsPlugin,
     activitiesPlugin,
+    applicationSettingsPlugin,
     scaleConfigPlugin,
     executorPlugin,
     controllerPlugin
@@ -57,6 +59,7 @@ test('checkScalingOnAlert should return error when application has no metrics', 
     storePlugin,
     metricsPlugin,
     activitiesPlugin,
+    applicationSettingsPlugin,
     scaleConfigPlugin,
     executorPlugin,
     controllerPlugin
@@ -135,6 +138,7 @@ test('checkScalingOnAlert should call scaling algorithm and return result', asyn
     storePlugin,
     metricsPlugin,
     activitiesPlugin,
+    applicationSettingsPlugin,
     scaleConfigPlugin,
     executorPlugin,
     controllerPlugin
@@ -227,6 +231,7 @@ test('checkScalingOnAlert should return error when no podId is provided', async 
     storePlugin,
     metricsPlugin,
     activitiesPlugin,
+    applicationSettingsPlugin,
     scaleConfigPlugin,
     executorPlugin,
     controllerPlugin
@@ -247,6 +252,7 @@ test('checkScalingOnAlert should merge metrics from alerts with pod metrics for 
     storePlugin,
     metricsPlugin,
     activitiesPlugin,
+    applicationSettingsPlugin,
     scaleConfigPlugin,
     executorPlugin,
     controllerPlugin
@@ -343,6 +349,7 @@ test('checkScalingOnAlert should handle unexpected errors', async (t) => {
     storePlugin,
     metricsPlugin,
     activitiesPlugin,
+    applicationSettingsPlugin,
     scaleConfigPlugin,
     executorPlugin,
     controllerPlugin

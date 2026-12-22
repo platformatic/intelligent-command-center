@@ -1,7 +1,0 @@
-.container {
-  @apply flex items-center gap-2;
-}
-
-.iconWrapper {
-  @apply flex-shrink-0 flex items-center justify-center;
-}

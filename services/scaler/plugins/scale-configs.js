@@ -17,6 +17,20 @@ module.exports = fp(async function (app) {
     return scaleConfigs.length > 0 ? scaleConfigs[0] : null
   })
 
+  // The limits of an application without a scale config
+  app.decorate('getDefaultHardLimits', () => {
+    return { minPods: defaultMinPods, maxPods: defaultMaxPods }
+  })
+
+  // The application's own limits: its scale config's, or the defaults without one
+  app.decorate('getHardLimits', async (applicationId) => {
+    const scaleConfig = await app.getScaleConfig(applicationId)
+    return {
+      minPods: scaleConfig?.minPods ?? defaultMinPods,
+      maxPods: scaleConfig?.maxPods ?? defaultMaxPods
+    }
+  })
+
   function clamp (value, lo, hi) {
     if (lo != null && value < lo) value = lo
     if (hi != null && value > hi) value = hi
@@ -60,10 +74,14 @@ module.exports = fp(async function (app) {
   // A schedule has to be able to raise the floor with no traffic at all, so it actuates here.
   async function applyPodWindow (applicationId, controller, { minPods, maxPods }) {
     const replicas = controller.replicas
-    if (minPods != null && replicas < minPods) {
+    // Live scaling off: nothing follows the load, so the pods are kept at the minimum (a schedule's that ends
+    // brings them down to the next one)
+    const applicationSettings = await app.getApplicationSettings(applicationId)
+    const isLiveScalingOff = applicationSettings.live.enabled === false
+    const isAboveKeptMin = isLiveScalingOff && minPods != null && replicas > minPods
+    if (minPods != null && (replicas < minPods || isAboveKeptMin)) {
       await app.updateControllerReplicas(applicationId, minPods)
-    }
-    if (maxPods != null && replicas > maxPods) {
+    } else if (maxPods != null && replicas > maxPods) {
       await app.updateControllerReplicas(applicationId, maxPods)
     }
 
@@ -74,18 +92,20 @@ module.exports = fp(async function (app) {
     }
   }
 
-  // Re-apply the EFFECTIVE window (hard ∩ soft). The scheduler calls this on every tick — that is what
-  // makes an accepted suggestion actually scale the application.
+  // Re-apply the EFFECTIVE window (hard ∩ soft). The plan enforcer calls this when the minimum
+  // it enforces changes — that is what makes a schedule actually scale the application.
   //
   // Unlike saveScaleConfig this must never throw: the tick sweeps every application with a schedule or
-  // an active suggestion, and one that is not deployed yet simply has no controller to move.
+  // a scale config, and one that is not deployed yet simply has no controller to move. With no
+  // limits at all: the defaults (as getHardLimits), so with live scaling off a schedule's that
+  // ends brings the pods down to them (v1's algorithm still reads no limits as none)
   app.decorate('enforceScalingLimits', async (applicationId) => {
-    const [limits, controller] = await Promise.all([
+    const [scalingLimits, controller] = await Promise.all([
       app.getScalingLimits(applicationId),
       app.getApplicationController(applicationId)
     ])
-    if (limits === null || controller === null) return
-    await applyPodWindow(applicationId, controller, limits)
+    if (controller === null) return
+    await applyPodWindow(applicationId, controller, scalingLimits ?? app.getDefaultHardLimits())
   })
 
   app.decorate('saveScaleConfig', async (applicationId, config) => {
@@ -94,7 +114,6 @@ module.exports = fp(async function (app) {
     if (controller === null) {
       throw new errors.APPLICATION_CONTROLLER_NOT_FOUND(applicationId)
     }
-    await applyPodWindow(applicationId, controller, { minPods: config.minPods, maxPods: config.maxPods })
 
     const scaleConfigInput = {
       applicationId,
@@ -104,22 +123,13 @@ module.exports = fp(async function (app) {
     const savedScaleConfig = await app.platformatic.entities.applicationScaleConfig.save({
       input: scaleConfigInput
     })
+    // Saved first, then the window in force pushed (the new limits with a running schedule's minimum
+    // in them): never the bare limits, under which the scaler could drop a schedule's pods for a moment
+    const scalingLimits = await app.getScalingLimits(applicationId)
+    await applyPodWindow(applicationId, controller, scalingLimits)
 
-    if (app.updateAppScheduledSlots) {
-      app.updateAppScheduledSlots(applicationId)
-        .catch((err) => app.log.error(
-          { err, applicationId },
-          'scheduled slots update failed'
-        ))
-    }
-
-    if (app.updateApplicationPredictions) {
-      app.updateApplicationPredictions(applicationId)
-        .catch((err) => app.log.error(
-          { err, applicationId },
-          'failed to regenerate suggestions after scale config change'
-        ))
-    }
+    // the plan does not change, only its clamp; never rejects
+    app.enforceCurrentApplicationPlan?.(applicationId)
     return savedScaleConfig
   })
 
@@ -137,23 +147,10 @@ module.exports = fp(async function (app) {
     await app.platformatic.entities.applicationScaleConfig.save({
       input: scaleConfigInput
     })
-    if (app.updateAppScheduledSlots) {
-      app.updateAppScheduledSlots(applicationId)
-        .catch((err) => app.log.error(
-          { err, applicationId },
-          'scheduled slots update failed'
-        ))
-    }
-
-    if (app.updateApplicationPredictions) {
-      app.updateApplicationPredictions(applicationId)
-        .catch((err) => app.log.error(
-          { err, applicationId },
-          'failed to regenerate suggestions after scale config change'
-        ))
-    }
+    // the plan does not change, only its clamp; never rejects
+    app.enforceCurrentApplicationPlan?.(applicationId)
   })
 }, {
   name: 'scale-config',
-  dependencies: ['env', 'store']
+  dependencies: ['env', 'store', 'application-settings']
 })

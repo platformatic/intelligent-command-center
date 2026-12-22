@@ -147,6 +147,20 @@ test('should NOT whitelist OpenaAPI spec for an unknown service', async (t) => {
   })
 })
 
+test('an application\'s suggestions need a signed-in user', async (t) => {
+  const server = await createMinimalFastifyInstance(t)
+  server.get('/scaler/applications/:applicationId/suggestions', async () => {
+    assert.fail('handler should not be reached')
+  })
+
+  const res = await server.inject({
+    method: 'GET',
+    path: '/scaler/applications/7c4cbe63-7a8b-4c48-8a4a-1b4bcd1d8a0b/suggestions'
+  })
+  assert.equal(res.statusCode, 401)
+  assert.equal(res.json().code, 'PLT_MAIN_MISSING_AUTH_CREDENTIALS')
+})
+
 test('scaler seed endpoint is not whitelisted by default', async (t) => {
   delete process.env.PLT_SCALER_SEED_API_ENABLED
   const server = await createMinimalFastifyInstance(t)

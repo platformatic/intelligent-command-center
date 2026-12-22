@@ -6,7 +6,6 @@ import useICCStore, { resetAccessRefresh } from '~/useICCStore'
 import ActuationModeConfiguration from '~/components/application/settings/ActuationModeConfiguration'
 import DeployTokensConfiguration from '~/components/application/settings/DeployTokensConfiguration'
 import ApplicationSettings from '~/components/application/settings/Settings'
-import SuggestionCard from '~/components/application/autoscaler/v2/SuggestionCard'
 import DetailView from '~/components/recommendations/DetailView'
 import AllWatts from '~/components/applications/all/AllWatts'
 import { WattsGridView, filterWatts } from '~/components/applications/all/WattsGrid'
@@ -86,28 +85,18 @@ describe('mutating controls on a visible Watt', () => {
     expect(render(<DeployTokensConfiguration applicationId='app1' />)).toContain('New token')
   })
 
-  test('row actions: disabled for a viewer, enabled for an admin', () => {
-    const suggestion = { id: 's1', status: 'candidate', minPods: 3, details: { title: 'Every Monday' } }
-    setUser(viewer)
-    const asViewer = render(<SuggestionCard appId='app1' suggestion={suggestion} />)
-    expect(asViewer).toMatch(/<button[^>]*disabled=""[^>]*>Accept<\/button>/)
-
-    setUser(appAdmin)
-    const asAdmin = render(<SuggestionCard appId='app1' suggestion={suggestion} />)
-    expect(asAdmin).toMatch(/<button[^>]*>Accept<\/button>/)
-    expect(asAdmin).not.toMatch(/<button[^>]*disabled=""[^>]*>Accept<\/button>/)
-  })
-
   test('a grant change is reflected without logging out', async () => {
-    const suggestion = { id: 's1', status: 'candidate', minPods: 3, details: { title: 'Every Monday' } }
     setUser(viewer)
-    expect(render(<SuggestionCard appId='app1' suggestion={suggestion} />)).toMatch(/disabled=""[^>]*>Accept/)
+    const asViewer = render(<ActuationModeConfiguration applicationId='app1' />)
+    expect(buttonTag(asViewer, 'Observe')).toContain('disabled')
 
-    vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(200, { ...viewer, grants: appAdmin.grants })))
+    const adminGrantsResponse = jsonResponse(200, { ...viewer, grants: appAdmin.grants })
+    vi.stubGlobal('fetch', vi.fn(async () => adminGrantsResponse))
     await useICCStore.getState().refreshAccess()
 
     expect(useICCStore.getState().accessVersion).toBe(1)
-    expect(render(<SuggestionCard appId='app1' suggestion={suggestion} />)).not.toMatch(/disabled=""[^>]*>Accept/)
+    const asAdmin = render(<ActuationModeConfiguration applicationId='app1' />)
+    expect(buttonTag(asAdmin, 'Observe')).not.toContain('disabled')
   })
 
   test('the Watt settings hide the Danger Zone from viewers', async () => {

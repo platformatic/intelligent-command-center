@@ -27,7 +27,10 @@ export default function Settings () {
   // they only apply once the Watt is deployed. A not-yet-deployed Watt shows
   // just Deploy Tokens -- the credential needed to bring it online.
   if (isDeployed) {
-    sections.push({ label: 'Autoscaler Configuration', component: <AutoscalerConfigration applicationId={application.id} />, icon: Icons.AppSettingsIcon })
+    // The v2 autoscaler's minimum and maximum are set on its own page
+    if (config['scaler-algorithm-version'] !== 'v2') {
+      sections.push({ label: 'Autoscaler Configuration', component: <AutoscalerConfigration applicationId={application.id} />, icon: Icons.AppSettingsIcon })
+    }
     // Skew Protection is version-routing config and stays gated on the global flag;
     // it also owns the actuation-mode selector. When skew is off, expose the mode
     // on its own so deploy-token deploys can still be driven to manage/advise.
@@ -44,7 +47,7 @@ export default function Settings () {
     sections.push({ label: 'Danger Zone', component: <RemoveApplication applicationId={application.id} />, icon: Icons.TrashIcon })
   }
 
-  const [currentSection, setCurrentSection] = useState(isDeployed ? 'Autoscaler Configuration' : 'Deploy Tokens')
+  const [currentSection, setCurrentSection] = useState(sections[0].label)
   return (
     <div className={styles.container}>
       <div className={styles.leftPane}>

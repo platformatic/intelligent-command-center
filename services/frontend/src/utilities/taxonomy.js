@@ -11,6 +11,7 @@ import {
 } from '../ui-constants.js'
 import dayjs from 'dayjs'
 import utc from 'dayjs/plugin/utc.js'
+import { getDayjsTimePattern } from './timeFormat.js'
 
 dayjs.extend(utc)
 
@@ -111,7 +112,7 @@ export function getGroupedTaxonomyGeneration (taxonomyGenerations, today = new D
       groupName = currentGenerationDate.format('MMM YYYY')
     }
     const currentDate = currentGenerationDate.format('MMM DD, YYYY')
-    const currentTime = currentGenerationDate.format('hh:mm A')
+    const currentTime = currentGenerationDate.format(getDayjsTimePattern())
     if (acc[groupName]) {
       const foundElement = acc[groupName].find(group => group.label === currentDate)
       if (foundElement) {

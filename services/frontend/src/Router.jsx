@@ -36,7 +36,6 @@ import NamespaceDetail from './components/durable-objects/NamespaceDetail'
 import PodDetail from './components/durable-objects/PodDetail'
 import ScheduledJobDetail from './components/scheduled-jobs/ScheduledJobDetail'
 import Autoscaler from './components/application/autoscaler/Autoscaler'
-import AutoscalerV2 from './components/application/autoscaler/v2/AutoscalerV2'
 import ApplicationSettings from './components/application/settings/Settings'
 import NotFound from './pages/NotFound'
 import ServiceDetails from './components/application/services/ServiceDetails'
@@ -51,6 +50,14 @@ import PodSignalsHistory from './components/application/autoscaler/PodSignalsHis
 // Import Flamegraph utils
 import { fetchProfile } from 'react-pprof'
 import { convertThreadsToArray } from './components/metrics/utils'
+
+// The v2 autoscaler's page is not in the open-source build (oss/filter-commercial-features.js
+// removes its folder): found by a glob, so without it there is no route and nothing to import
+const autoscalerV2Modules = import.meta.glob(
+  './components/application/autoscaler/v2/AutoscalerV2.jsx',
+  { eager: true }
+)
+const AutoscalerV2 = Object.values(autoscalerV2Modules)[0]?.default ?? null
 export function getRouter () {
   // TODO: check if this is needed
   // import useErrorBoundary from 'use-error-boundary'
@@ -295,11 +302,13 @@ export function getRouter () {
           path: 'autoscaler',
           element: <Autoscaler />
         },
-        {
-          id: 'watt/autoscaler-v2',
-          path: 'autoscaler-v2',
-          element: <AutoscalerV2 />
-        },
+        ...(AutoscalerV2 === null
+          ? []
+          : [{
+              id: 'watt/autoscaler-v2',
+              path: 'autoscaler-v2',
+              element: <AutoscalerV2 />
+            }]),
         {
           id: 'watt/settings',
           loader: async ({ params }) => {

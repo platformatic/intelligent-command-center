@@ -13,7 +13,7 @@ import { getPodSignals } from '~/api/autoscaler'
 import { getPodPerformances } from '~/components/pods/performances'
 
 import ArcMetric from '~/components/application/autoscaler/ArcMetrics'
-import { unitSingularCap } from '~/components/application/autoscaler/v2/unitLabel'
+import { unitSingularCap } from '~/components/application/autoscaler/unitLabel'
 import AlertEvent from '../../application/autoscaler/AlertEvent'
 
 export default function PodOverview () {

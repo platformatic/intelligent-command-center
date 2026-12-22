@@ -13,7 +13,7 @@ import {
   setBaseUrl as setBaseUrlCompendium
 } from '../clients/compendium/compendium.mjs'
 
-import { unitSingular, unitSingularCap } from './components/application/autoscaler/v2/unitLabel'
+import { unitSingular, unitSingularCap } from './components/application/autoscaler/unitLabel'
 
 import {
   setBaseUrl as setBaseURiskManager

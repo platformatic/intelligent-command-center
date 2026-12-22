@@ -18,6 +18,7 @@ import { useInterval } from '~/hooks/useInterval'
 import styles from './RunDetail.module.css'
 import typographyStyles from '~/styles/Typography.module.css'
 import commonStyles from '~/styles/CommonStyles.module.css'
+import { formatTime } from '~/utilities/timeFormat'
 
 const WorkflowGraph = lazy(() => import('./WorkflowGraph'))
 
@@ -181,7 +182,7 @@ function formatTimestamp (dateStr) {
   const d = new Date(dateStr)
   const now = new Date()
   const isToday = d.toDateString() === now.toDateString()
-  const time = d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+  const time = formatTime(d)
   if (isToday) return `today at ${time}`
   return `${d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${time}`
 }

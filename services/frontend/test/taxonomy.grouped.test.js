@@ -1,13 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert'
 import { getGroupedTaxonomyGeneration } from '../src/utilities/taxonomy.js'
+import { setTimeFormat } from '../src/utilities/timeFormat.js'
 
-test('return elements', async () => {
+// (its times written on the 12-hour clock; ICC's own default is 24-hour)
+test('return elements', async (t) => {
+  setTimeFormat('12h')
+  t.after(() => setTimeFormat('24h'))
   const expected = {
     today: [{
       label: 'Jan 03, 2025',
       elements: [{
-        label: '08:52 AM',
+        label: '8:52 AM',
         id: '11'
       }]
     }],
@@ -20,13 +24,13 @@ test('return elements', async () => {
         label: '10:52 AM',
         id: '1'
       }, {
-        label: '09:52 AM',
+        label: '9:52 AM',
         id: '2'
       }]
     }, {
       label: 'May 19, 2024',
       elements: [{
-        label: '09:52 AM',
+        label: '9:52 AM',
         id: '3'
       }, {
         label: '11:00 AM',
@@ -35,42 +39,42 @@ test('return elements', async () => {
     }, {
       label: 'May 17, 2024',
       elements: [{
-        label: '09:52 AM',
+        label: '9:52 AM',
         id: '5'
       }]
     }],
     'Apr 2024': [{
       label: 'Apr 20, 2024',
       elements: [{
-        label: '09:52 AM',
+        label: '9:52 AM',
         id: '6'
       }]
     }],
     'Mar 2024': [{
       label: 'Mar 20, 2024',
       elements: [{
-        label: '09:52 AM',
+        label: '9:52 AM',
         id: '7'
       }]
     }],
     'Feb 2024': [{
       label: 'Feb 20, 2024',
       elements: [{
-        label: '09:52 AM',
+        label: '9:52 AM',
         id: '8'
       }]
     }],
     'Jan 2024': [{
       label: 'Jan 20, 2024',
       elements: [{
-        label: '09:52 AM',
+        label: '9:52 AM',
         id: '9'
       }]
     }],
     'Dec 2023': [{
       label: 'Dec 20, 2023',
       elements: [{
-        label: '09:52 AM',
+        label: '9:52 AM',
         id: '10'
       }]
     }]

@@ -8,6 +8,7 @@ import { getTicks } from './utils.js'
 import { POSITION_ABSOLUTE, POSITION_FIXED, DEFAULT_HEIGHT_CHART } from '~/ui-constants'
 import NoDataFound from '~/components/ui/NoDataFound'
 import colorSetLatency from './latency.module.css'
+import { getD3TimePattern } from '~/utilities/timeFormat'
 
 const PodServiceStackedBarsChart = ({
   data,
@@ -72,7 +73,10 @@ const PodServiceStackedBarsChart = ({
 
       // We always show 10 labels on the x axis
       const labelSecondsInterval = windowInMinutes * 60 / numberLabelsOnXAxis
-      const xAxis = d3.axisBottom().scale(x).tickFormat(d3.utcFormat('%H:%M:%S')).ticks(d3.timeSecond.every(labelSecondsInterval))
+      const xAxis = d3.axisBottom()
+        .scale(x)
+        .tickFormat(d3.utcFormat(getD3TimePattern({ seconds: true })))
+        .ticks(d3.timeSecond.every(labelSecondsInterval))
       const yAxis = d3.axisLeft().scale(y).tickValues(yAxisTickValues)
 
       svg.attr('width', w)
@@ -158,7 +162,7 @@ const PodServiceStackedBarsChart = ({
         }
 
         // Prepare the tooltip
-        const timeString = d3.utcFormat('%H:%M:%S.%L %p')(data.time)
+        const timeString = d3.utcFormat(getD3TimePattern({ milliseconds: true }))(data.time)
         const valuesData = labels.map((label, i) => {
           return {
             label,

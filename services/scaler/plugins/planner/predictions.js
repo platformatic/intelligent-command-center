@@ -1,11 +1,10 @@
 'use strict'
 
 const fp = require('fastify-plugin')
-const { DateTime } = require('luxon')
 const { setTimeout: sleep } = require('node:timers/promises')
-const { getSlotId } = require('../../lib/ids')
 const { getClusterDate } = require('./utils')
 const { retry } = require('../utils')
+const errors = require('../../lib/errors')
 
 const MINUTES_PER_DAY = 24 * 60
 const MS_PER_DAY = MINUTES_PER_DAY * 60 * 1000
@@ -27,90 +26,93 @@ function createPredictionUpdater (app) {
   }
 
   const { generateScalingSuggestions } = patternPredictor
-  const { sql, db } = app.platformatic
+  const { sql, db, entities } = app.platformatic
+  const timeWindowDecompositionEntity = entities.timeWindowDecomposition
 
   const timeWindowDurationMs = app.env.PLT_SCALER_TIME_WINDOW_MINUTES * 60 * 1000
   const timeWindowCountPerDay = MS_PER_DAY / timeWindowDurationMs
-  const timeWindowPercentile = app.env.PLT_SCALER_PATTERN_PERCENTILE
-  const clusterTimezone = app.env.PLT_SCALER_TIME_SLOT_TIMEZONE
-  const predictionHorizonDays = app.env.PLT_SCALER_PATTERN_PREDICTION_DAYS
-  const suggestionOccurrencesLimit = app.env.PLT_SCALER_SUGGESTION_OCCURRENCES_LIMIT
-  const enabled = app.env.PLT_SCALER_SCHEDULER_ENABLED
+  const clusterTimeZone = app.env.PLT_SCALER_TIME_SLOT_TIMEZONE
+  // (the env var named after the scheduler the planner replaced: it gates the plan enforcer too)
+  const isPredictionUpdatesEnabled = app.env.PLT_SCALER_SCHEDULER_ENABLED
 
   let controller = null
   let closed = false
 
-  // Model applications sequentially because each calculation is memory-intensive. A failure still
-  // does not prevent the remaining applications from being updated.
-  async function updatePredictions () {
-    const applicationRows = await db.query(
-      sql`SELECT DISTINCT application_id AS "applicationId" FROM time_window_stats`
-    )
+  // The model run over an application's history, then its suggestions auto-applied, best effort: a
+  // failed auto-apply does not fail the model run, the next one applies what is still suggested
+  async function updateAndAutoApplyPredictions (applicationId) {
+    await predictionUpdater.updateApplicationPredictions(applicationId)
+    try {
+      await app.autoApplySuggestions(applicationId)
+    } catch (err) {
+      app.log.error({ err, applicationId }, 'suggestions auto-apply failed')
+    }
+  }
 
-    let failedApplicationsCount = 0
-    for (const { applicationId } of applicationRows) {
+  // Model applications sequentially because each calculation is memory-intensive. A failure still
+  // does not prevent the remaining applications from being updated. Stopped between applications
+  // once `signal` aborts (leadership lost: the new leader runs the model itself).
+  // → the ids of those that failed
+  async function updatePredictions (applicationIds, signal) {
+    const failedApplicationIds = []
+    for (const applicationId of applicationIds) {
+      if (signal?.aborted) {
+        app.log.info({ applications: applicationIds.length }, 'prediction update stopped')
+        return failedApplicationIds
+      }
       try {
-        await predictionUpdater.updateApplicationPredictions(applicationId)
+        await updateAndAutoApplyPredictions(applicationId)
       } catch (err) {
-        failedApplicationsCount++
+        failedApplicationIds.push(applicationId)
         app.log.error({ err, applicationId }, 'application prediction update failed')
       }
     }
 
-    if (failedApplicationsCount > 0) {
-      throw new Error(`prediction regeneration failed for ${failedApplicationsCount} application(s)`)
-    }
-
-    app.log.info({ applications: applicationRows.length }, 'prediction update complete')
+    app.log.info({ applications: applicationIds.length }, 'prediction update complete')
+    return failedApplicationIds
   }
 
+  // The model run over an application's history: its suggestions and decompositions saved, its
+  // time windows' categories updated. → the categories' thresholds
   async function updateApplicationPredictions (applicationId) {
     const now = Date.now()
-    const historyStartTs = getHistoryStartTs(now, clusterTimezone)
-
-    const scaleConfig = await app.getScaleConfig(applicationId)
-    const minPods = scaleConfig?.minPods ?? null
-    const maxPods = scaleConfig?.maxPods ?? null
+    const historyStartTs = getHistoryStartTs(now, clusterTimeZone)
 
     for (let timeWindowNumber = 1; timeWindowNumber <= timeWindowCountPerDay; timeWindowNumber++) {
-      const timeWindowSamples = await getAppTimeWindowSamplesByNumber(
-        applicationId,
-        timeWindowNumber,
-        historyStartTs
-      )
+      // The last run's decomposition is where this run starts: its applied effects are the gate's
+      // starting point (an effect changes only when the new value is more likely right than
+      // wrong), and its segment starts let the predictor keep the old baseline segments instead of
+      // searching the whole history again.
+      const [timeWindowSamples, previousDecomposition] = await Promise.all([
+        getAppTimeWindowSamplesByNumber(applicationId, timeWindowNumber, historyStartTs),
+        getAppTimeWindowDecomposition(applicationId, timeWindowNumber)
+      ])
 
       if (timeWindowSamples.length === 0) {
-        await app.replaceAppTimeWindowSuggestions(applicationId, timeWindowNumber, [])
+        await Promise.all([
+          app.saveTimeWindowSuggestions(applicationId, timeWindowNumber, []),
+          deleteAppTimeWindowDecomposition(applicationId, timeWindowNumber)
+        ])
         continue
       }
 
-      const { predictions, suggestions } = generateScalingSuggestions({
+      const { suggestions, decomposition } = generateScalingSuggestions({
         timeWindowSamples,
         timeWindowNumber,
-        timeWindowDurationMs,
-        timeWindowCountPerDay,
-        predictionHorizonDays,
-        suggestionOccurrencesLimit,
-        clusterTimezone,
-        minPods,
-        maxPods
+        previousDecomposition
       })
 
       await Promise.all([
-        replaceAppTimeWindowPredictions(
-          applicationId,
-          timeWindowNumber,
-          predictions
-        ),
-        app.replaceAppTimeWindowSuggestions(
+        app.saveTimeWindowSuggestions(
           applicationId,
           timeWindowNumber,
           suggestions
-        )
+        ),
+        saveAppTimeWindowDecomposition(applicationId, timeWindowNumber, decomposition)
       ])
     }
 
-    await app.updateTimeWindowCategories(applicationId)
+    return app.updateCategoryThresholds(applicationId)
   }
 
   function getAppTimeWindowSamplesByNumber (
@@ -132,38 +134,75 @@ function createPredictionUpdater (app) {
     `)
   }
 
-  function getHistoryStartTs (timestamp, clusterTimezone) {
-    const historyStart = DateTime.fromMillis(timestamp, { zone: clusterTimezone })
+  function getHistoryStartTs (timestamp, timezone) {
+    const historyStart = getClusterDate(timestamp, timezone)
       .startOf('day')
       .minus({ days: TIME_WINDOW_HISTORY_DAYS })
     return Date.UTC(historyStart.year, historyStart.month - 1, historyStart.day)
   }
 
-  // Upsert one window's batch of daily predictions by its deterministic ids.
-  // Raw SQL: ON CONFLICT upsert is not expressible through the entity API.
-  function replaceAppTimeWindowPredictions (applicationId, timeWindowNumber, predictions) {
-    const predictionValues = sql.join(
-      // id is derived from (application_id, slot_start) — see lib/ids.js. The DB has no id default.
-      predictions.map((prediction) => sql`(
-        ${getSlotId('pred', applicationId, prediction.slotStart)},
-        ${applicationId}, ${prediction.slotStart}, ${prediction.slotEnd},
-        ${timeWindowNumber}, ${timeWindowPercentile}, ${prediction.predictedPods})`),
-      sql`, `
-    )
+  async function getAppTimeWindowDecomposition (applicationId, timeWindowNumber) {
+    const timeWindowDecompositions = await timeWindowDecompositionEntity.find({
+      fields: ['baseline', 'effects', 'modelState'],
+      where: {
+        applicationId: { eq: applicationId },
+        timeWindowNumber: { eq: timeWindowNumber }
+      }
+    })
+    return timeWindowDecompositions[0] ?? null
+  }
+
+  // Raw SQL: ON CONFLICT upsert is not expressible through the entity API. The JSONB values are
+  // passed as JSON text: the driver would send a nested array as a Postgres array.
+  function saveAppTimeWindowDecomposition (applicationId, timeWindowNumber, decomposition) {
+    const { baseline, effects, modelState } = decomposition
     return db.query(sql`
-      INSERT INTO time_window_predictions
-        (id, application_id, slot_start, slot_end, slot_of_day, percentile, predicted_pods)
-      VALUES ${predictionValues}
-      ON CONFLICT (id) DO UPDATE SET
-        slot_end = EXCLUDED.slot_end,
-        slot_of_day = EXCLUDED.slot_of_day,
-        percentile = EXCLUDED.percentile,
-        predicted_pods = EXCLUDED.predicted_pods
+      INSERT INTO time_window_decompositions
+        (application_id, time_window_number, baseline, effects, model_state, updated_at)
+      VALUES (
+        ${applicationId}, ${timeWindowNumber}, ${JSON.stringify(baseline)},
+        ${JSON.stringify(effects)}, ${JSON.stringify(modelState)},
+        now()
+      )
+      ON CONFLICT (application_id, time_window_number) DO UPDATE SET
+        baseline = EXCLUDED.baseline,
+        effects = EXCLUDED.effects,
+        model_state = EXCLUDED.model_state,
+        updated_at = EXCLUDED.updated_at
     `)
   }
 
+  function deleteAppTimeWindowDecomposition (applicationId, timeWindowNumber) {
+    return timeWindowDecompositionEntity.delete({
+      where: {
+        applicationId: { eq: applicationId },
+        timeWindowNumber: { eq: timeWindowNumber }
+      },
+      fields: ['id']
+    })
+  }
+
+  // A retry runs the model again only for the applications that failed: a run moves an
+  // application's saved decompositions on, and auto-applies its suggestions
   function updatePredictionsWithRetry (signal) {
-    return retry(predictionUpdater.updatePredictions, {
+    let pendingApplicationIds = null
+    async function updatePendingPredictions () {
+      if (pendingApplicationIds === null) {
+        const applicationRows = await db.query(
+          sql`SELECT DISTINCT application_id AS "applicationId" FROM time_window_stats`
+        )
+        pendingApplicationIds = applicationRows.map(({ applicationId }) => applicationId)
+      }
+      pendingApplicationIds = await predictionUpdater.updatePredictions(
+        pendingApplicationIds,
+        signal
+      )
+      if (pendingApplicationIds.length > 0) {
+        throw new errors.PREDICTIONS_UPDATE_FAILED(pendingApplicationIds.length)
+      }
+    }
+
+    return retry(updatePendingPredictions, {
       retries: PREDICTIONS_UPDATE_RETRIES,
       minTimeout: PREDICTIONS_UPDATE_MIN_TIMEOUT_MS,
       maxTimeout: PREDICTIONS_UPDATE_MAX_TIMEOUT_MS,
@@ -178,7 +217,7 @@ function createPredictionUpdater (app) {
   }
 
   async function startPredictionUpdates () {
-    if (!enabled || closed) return
+    if (!isPredictionUpdatesEnabled || closed) return
     if (controller && !controller.signal.aborted) return
 
     controller = new AbortController()
@@ -197,7 +236,7 @@ function createPredictionUpdater (app) {
           app.log.error({ err }, 'prediction updates failed')
         }
 
-        nextPredictionsUpdateAt = getClusterDate(now, clusterTimezone)
+        nextPredictionsUpdateAt = getClusterDate(now, clusterTimeZone)
           .plus({ days: 1 })
           .startOf('day')
           .toMillis()
@@ -227,6 +266,7 @@ function createPredictionUpdater (app) {
   const predictionUpdater = {
     updatePredictions,
     updateApplicationPredictions,
+    updateAndAutoApplyPredictions,
     updatePredictionsWithRetry,
     startPredictionUpdates,
     stopPredictionUpdates,
@@ -248,6 +288,7 @@ async function predictionsPlugin (app) {
   app.decorate('startPredictionUpdates', predictionUpdater.startPredictionUpdates)
   app.decorate('stopPredictionUpdates', predictionUpdater.stopPredictionUpdates)
   app.decorate('updateApplicationPredictions', predictionUpdater.updateApplicationPredictions)
+  app.decorate('updateAndAutoApplyPredictions', predictionUpdater.updateAndAutoApplyPredictions)
 
   app.addHook('onClose', async () => {
     predictionUpdater.closePredictionUpdates()
@@ -258,8 +299,7 @@ const plugin = fp(predictionsPlugin, {
   name: 'pattern-predictor',
   dependencies: [
     'env',
-    'time-window-categories',
-    'scale-config',
+    'category-thresholds',
     'suggestions'
   ]
 })

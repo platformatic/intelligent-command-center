@@ -8,6 +8,7 @@ import { findY } from '~/components/metrics/chart_utils.js'
 import { getTicks } from '~/components/metrics/utils.js'
 import { findNextNumberDivisibleBy } from '../../../metrics/utils'
 import dayjs from 'dayjs'
+import { getD3TimePattern } from '~/utilities/timeFormat'
 
 const HistoricalScalerTrendChart = ({
   data,
@@ -71,7 +72,7 @@ const HistoricalScalerTrendChart = ({
       const xAxis = d3
         .axisBottom()
         .scale(x)
-        .tickFormat(d3.utcFormat('%H:%M:%S'))
+        .tickFormat(d3.utcFormat(getD3TimePattern({ seconds: true })))
 
       const yAxis = d3
         .axisLeft()
@@ -183,7 +184,7 @@ const HistoricalScalerTrendChart = ({
         }
 
         // Prepare the tooltip
-        const timeString = d3.utcFormat('%H:%M:%S.%L %p')(data.time)
+        const timeString = d3.utcFormat(getD3TimePattern({ milliseconds: true }))(data.time)
 
         const valuesData = data.values.map((v, i) => {
           return {

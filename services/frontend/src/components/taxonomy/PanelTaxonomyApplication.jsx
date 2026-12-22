@@ -13,7 +13,7 @@ import {
   getApiApplicationScaleConfig,
   getApiCompliancy
 } from '~/api'
-import { unitPluralCap } from '~/components/application/autoscaler/v2/unitLabel'
+import { unitPluralCap } from '~/components/application/autoscaler/unitLabel'
 
 function PanelTaxonomyApplication ({ id, name, services, mainTaxonomyId, islatestGeneration = true }) {
   const TOOLTIP_OFFSET = 16

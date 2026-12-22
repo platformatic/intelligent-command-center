@@ -12,7 +12,7 @@ import { REFRESH_INTERVAL_METRICS } from '../../ui-constants.js'
 import useRefreshData from '~/hooks/useRefreshData'
 import callApi from '~/api/common'
 import { convertThreadsToArray } from './utils'
-import { unitSingularCap } from '~/components/application/autoscaler/v2/unitLabel'
+import { unitSingularCap } from '~/components/application/autoscaler/unitLabel'
 
 const ThreadUsage = ({
   data = [],

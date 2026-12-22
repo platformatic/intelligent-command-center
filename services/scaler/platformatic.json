@@ -9,6 +9,30 @@
     "openapi": {
       "ignoreRoutes": [
         {
+          "method": "GET",
+          "path": "/applicationSettings"
+        },
+        {
+          "method": "POST",
+          "path": "/applicationSettings"
+        },
+        {
+          "method": "PUT",
+          "path": "/applicationSettings"
+        },
+        {
+          "method": "GET",
+          "path": "/applicationSettings/{applicationId}"
+        },
+        {
+          "method": "PUT",
+          "path": "/applicationSettings/{applicationId}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/applicationSettings/{applicationId}"
+        },
+        {
           "method": "POST",
           "path": "/applicationScaleConfigs"
         },
@@ -154,22 +178,6 @@
         },
         {
           "method": "POST",
-          "path": "/timeWindowPredictions"
-        },
-        {
-          "method": "PUT",
-          "path": "/timeWindowPredictions"
-        },
-        {
-          "method": "PUT",
-          "path": "/timeWindowPredictions/{id}"
-        },
-        {
-          "method": "DELETE",
-          "path": "/timeWindowPredictions/{id}"
-        },
-        {
-          "method": "POST",
           "path": "/timeSlotStats"
         },
         {
@@ -202,19 +210,35 @@
         },
         {
           "method": "POST",
-          "path": "/schedules"
+          "path": "/timeSlotMetricStats"
         },
         {
           "method": "PUT",
-          "path": "/schedules"
+          "path": "/timeSlotMetricStats"
         },
         {
           "method": "PUT",
-          "path": "/schedules/{id}"
+          "path": "/timeSlotMetricStats/{id}"
         },
         {
           "method": "DELETE",
-          "path": "/schedules/{id}"
+          "path": "/timeSlotMetricStats/{id}"
+        },
+        {
+          "method": "POST",
+          "path": "/timeWindowMetricStats"
+        },
+        {
+          "method": "PUT",
+          "path": "/timeWindowMetricStats"
+        },
+        {
+          "method": "PUT",
+          "path": "/timeWindowMetricStats/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/timeWindowMetricStats/{id}"
         },
         {
           "method": "POST",
@@ -233,36 +257,124 @@
           "path": "/suggestions/{id}"
         },
         {
-          "method": "POST",
-          "path": "/userSchedules"
+          "method": "GET",
+          "path": "/schedules"
         },
         {
-          "method": "PUT",
-          "path": "/userSchedules"
+          "method": "GET",
+          "path": "/schedules/{id}"
         },
         {
-          "method": "PUT",
-          "path": "/userSchedules/{id}"
-        },
-        {
-          "method": "DELETE",
-          "path": "/userSchedules/{id}"
+          "method": "GET",
+          "path": "/schedules/{id}/scheduleTags"
         },
         {
           "method": "POST",
-          "path": "/scheduledSlots"
+          "path": "/schedules"
         },
         {
           "method": "PUT",
-          "path": "/scheduledSlots"
+          "path": "/schedules"
         },
         {
           "method": "PUT",
-          "path": "/scheduledSlots/{id}"
+          "path": "/schedules/{id}"
         },
         {
           "method": "DELETE",
-          "path": "/scheduledSlots/{id}"
+          "path": "/schedules/{id}"
+        },
+        {
+          "method": "GET",
+          "path": "/tags"
+        },
+        {
+          "method": "GET",
+          "path": "/tags/{id}"
+        },
+        {
+          "method": "GET",
+          "path": "/tags/{id}/scheduleTags"
+        },
+        {
+          "method": "POST",
+          "path": "/tags"
+        },
+        {
+          "method": "PUT",
+          "path": "/tags"
+        },
+        {
+          "method": "PUT",
+          "path": "/tags/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/tags/{id}"
+        },
+        {
+          "method": "GET",
+          "path": "/scheduleTags"
+        },
+        {
+          "method": "POST",
+          "path": "/scheduleTags"
+        },
+        {
+          "method": "PUT",
+          "path": "/scheduleTags"
+        },
+        {
+          "method": "GET",
+          "path": "/scheduleTags/schedule/{scheduleId}/scheduleTags/tag/{tagId}"
+        },
+        {
+          "method": "POST",
+          "path": "/scheduleTags/schedule/{scheduleId}/scheduleTags/tag/{tagId}"
+        },
+        {
+          "method": "PUT",
+          "path": "/scheduleTags/schedule/{scheduleId}/scheduleTags/tag/{tagId}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/scheduleTags/schedule/{scheduleId}/scheduleTags/tag/{tagId}"
+        },
+        {
+          "method": "GET",
+          "path": "/appliedLimits"
+        },
+        {
+          "method": "POST",
+          "path": "/appliedLimits"
+        },
+        {
+          "method": "PUT",
+          "path": "/appliedLimits"
+        },
+        {
+          "method": "DELETE",
+          "path": "/appliedLimits"
+        },
+        {
+          "method": "GET",
+          "path": "/appliedLimits/{applicationId}/appliedLimits/{windowStart}"
+        },
+        {
+          "method": "POST",
+          "path": "/appliedLimits/{applicationId}/appliedLimits/{windowStart}"
+        },
+        {
+          "method": "PUT",
+          "path": "/appliedLimits/{applicationId}/appliedLimits/{windowStart}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/appliedLimits/{applicationId}/appliedLimits/{windowStart}"
+        },
+        {
+          "method": "GET",
+          "path": "/schedules/{id}/appliedLimits"
         },
         {
           "method": "GET",
@@ -274,11 +386,67 @@
         },
         {
           "method": "GET",
-          "path": "/timeWindowPredictions"
+          "path": "/applicationPatternConfigs"
+        },
+        {
+          "method": "POST",
+          "path": "/timeWindowDecompositions"
+        },
+        {
+          "method": "PUT",
+          "path": "/timeWindowDecompositions"
         },
         {
           "method": "GET",
-          "path": "/applicationPatternConfigs"
+          "path": "/timeWindowDecompositions"
+        },
+        {
+          "method": "GET",
+          "path": "/timeWindowDecompositions/{id}"
+        },
+        {
+          "method": "PUT",
+          "path": "/timeWindowDecompositions/{id}"
+        },
+        {
+          "method": "DELETE",
+          "path": "/timeWindowDecompositions/{id}"
+        },
+        {
+          "method": "GET",
+          "path": "/suggestions"
+        },
+        {
+          "method": "GET",
+          "path": "/suggestions/{id}"
+        },
+        {
+          "method": "GET",
+          "path": "/timeSlotStats"
+        },
+        {
+          "method": "GET",
+          "path": "/timeSlotStats/{id}"
+        },
+        {
+          "method": "GET",
+          "path": "/timeSlotMetricStats"
+        },
+        {
+          "method": "GET",
+          "path": "/timeSlotMetricStats/{id}"
+        },
+        {
+          "method": "GET",
+          "path": "/timeWindowStats/{id}"
+        },
+        {
+          "method": "GET",
+          "path": "/timeWindowMetricStats/{id}"
+        },
+        {
+          "method": "GET",
+          "path": "/applicationPatternConfigs/{applicationId}"
         }
       ]
     },

@@ -7,6 +7,7 @@ import { xMargin, yMarginWithoutXAxis } from './chart_constants.js'
 import colorSetLatency from './latency.module.css'
 import { getTicks } from './utils.js'
 import { POSITION_ABSOLUTE, POSITION_FIXED } from '~/ui-constants'
+import { getD3TimePattern } from '~/utilities/timeFormat'
 
 const LatencyChart = ({
   data,
@@ -124,7 +125,7 @@ const LatencyChart = ({
         }
 
         // Prepare the tooltip
-        const timeString = d3.utcFormat('%H:%M:%S.%L %p')(data.time)
+        const timeString = d3.utcFormat(getD3TimePattern({ milliseconds: true }))(data.time)
         const valuesData = labels.map((label, i) => {
           return {
             name: label.name,

@@ -8,6 +8,7 @@ const envPlugin = require('../../plugins/env')
 const storePlugin = require('../../plugins/store')
 const metricsPlugin = require('../../plugins/metrics')
 const scaleConfigPlugin = require('../../plugins/scale-configs')
+const applicationSettingsPlugin = require('../../plugins/application-settings')
 const controllerPlugin = require('../../plugins/controllers')
 const activitiesPlugin = require('../../plugins/activities')
 
@@ -17,6 +18,7 @@ test('checkScalingOnMetrics should handle no metrics case', async (t) => {
     storePlugin,
     metricsPlugin,
     activitiesPlugin,
+    applicationSettingsPlugin,
     scaleConfigPlugin,
     executorPlugin
   ]
@@ -87,6 +89,7 @@ test('checkScalingOnMetrics should process all applications with metrics', async
     storePlugin,
     metricsPlugin,
     activitiesPlugin,
+    applicationSettingsPlugin,
     scaleConfigPlugin,
     executorPlugin,
     controllerPlugin
@@ -204,6 +207,7 @@ test('checkScalingOnMetrics should handle errors gracefully', async (t) => {
     storePlugin,
     metricsPlugin,
     activitiesPlugin,
+    applicationSettingsPlugin,
     scaleConfigPlugin,
     executorPlugin,
     controllerPlugin
@@ -232,6 +236,7 @@ test('checkScalingOnMetrics should skip the unknown application ID', async (t) =
     storePlugin,
     metricsPlugin,
     activitiesPlugin,
+    applicationSettingsPlugin,
     scaleConfigPlugin,
     executorPlugin,
     controllerPlugin

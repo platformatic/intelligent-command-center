@@ -1,30 +1,30 @@
-# Planner and Scheduler
+# Planner: history and suggestions
 
-This document explains how the planner works around the pattern-prediction algorithm. It does not
-explain the algorithm itself.
+This document explains how the planner records history and turns it into suggestions around the
+pattern-prediction algorithm. What runs (schedules, the plan enforcer and `applied_limits`) is
+described in `services/scaler/CLAUDE.md`, and its HTTP API in `docs/planner-api.md` (icc-3 root).
 
 ## The short version
 
-The flow has four steps:
-
 1. Record how many pods the reactive scaler wanted and how many pods were actually running.
-2. Turn that history into future predictions and scaling suggestions.
-3. Turn accepted suggestions and user schedules into one common schedule format.
-4. Resolve those schedules into a concrete plan and apply it to the application.
+2. Turn that history into suggestions (the model's output only).
+3. A user (or a deploy) applies what they want as **schedules**; applying a suggestion creates a schedule with the
+   `suggestion` source. Nothing marks a suggestion as taken.
+4. The plan enforcer resolves the schedules into the next 24 hours of winners, enforces the current time window's as
+   soft limits and records it in `applied_limits`.
 
 ```mermaid
 flowchart LR
   reactive[Reactive scaler] --> history[(History)]
   history --> predictor[Pattern predictor]
-  predictor --> predictions[(Predictions)]
   predictor --> suggestions[(Suggestions)]
 
-  suggestions -->|accepted| schedules[(Schedules)]
-  user[User schedule] --> schedules
+  suggestions -. pre-fill .-> schedules[(Schedules)]
+  user[User / deploy] --> schedules
 
-  schedules --> builder[Plan builder]
-  builder --> slots[(Scheduled slots)]
-  slots --> scaler[Scaling limits]
+  schedules --> enforcer[Plan enforcer: 24-hour plan]
+  enforcer --> limits[Soft limits]
+  enforcer --> applied[(applied_limits)]
 ```
 
 ## Main terms
@@ -34,89 +34,14 @@ flowchart LR
 **Time window** is the unit used by the planner. It is usually one hour and contains several time
 slots.
 
-**Suggestion** is a recurring scaling rule proposed by the pattern predictor.
+**Suggestion** is the model's minimum for one time window and rule (every day, or a deviation on a weekday or a
+day of the month). It is read grouped into stretches: neighbouring windows with the same rule, value and confidence.
 
-**User schedule** is a recurring scaling rule created directly by a user.
+**Schedule** is pods for some hours, once or recurring, at a place in its application's
+priorities. Schedules are the only thing that runs.
 
-**Schedule** is the common format used by the scheduler. The scheduler does not care whether it
-came from a suggestion or a user.
-
-**Scheduled slot** is one concrete result of the plan. For example: “from 17:00 to 18:00 on July 30,
-keep at least 10 pods.”
-
-## Planner and scheduler responsibilities
-
-The planner decides **what should happen**:
-
-- records historical pod demand;
-- creates predictions;
-- creates algorithm suggestions;
-- manages accepted suggestions and user schedules;
-- converts an accepted source into the common `schedules` format.
-
-The planner owns:
-
-- `time_slot_stats`;
-- `time_window_stats`;
-- `time_window_predictions`;
-- `suggestions`;
-- `user_schedules`;
-- `application_pattern_configs`.
-
-The scheduler decides **what should run now**:
-
-- reads active `schedules`;
-- expands their RRULEs;
-- resolves overlaps and priorities;
-- writes the concrete `scheduled_slots` plan;
-- applies the current slot as a scaling limit.
-
-The scheduler owns:
-
-- `scheduled_slots`;
-- temporary soft limits in Valkey.
-
-`schedules` is the boundary between them. The planner creates or deactivates schedule rows. The
-scheduler reads those rows without reading `suggestions` or `user_schedules`.
-
-After changing a schedule, the planner calls:
-
-```js
-app.updateAppScheduledSlots(applicationId)
-```
-
-This is the scheduler's public update call. It rebuilds the concrete plan for that application.
-The scheduler never calls the pattern predictor.
-
-```mermaid
-flowchart LR
-  subgraph Planner
-    history[(History)]
-    predictor[Pattern predictor]
-    suggestions[Suggestions]
-    userSchedules[User schedules]
-
-    history --> predictor
-    predictor --> suggestions
-  end
-
-  schedules[(Schedules)]
-
-  subgraph Scheduler
-    update[updateAppScheduledSlots]
-    slots[(scheduled_slots)]
-    tick[Scheduler tick]
-    limits[Soft scaling limits]
-
-    update --> slots
-    slots --> tick
-    tick --> limits
-  end
-
-  suggestions -->|accept or cancel| schedules
-  userSchedules -->|create or cancel| schedules
-  schedules --> update
-```
+**Applied limit** is the record of one past time window: the limits the plan enforcer applied and the schedule they
+came from.
 
 ## 1. Recording history
 
@@ -158,12 +83,13 @@ It saves one `time_window_stats` row:
 This table is the historical input for the pattern predictor. It is also the history shown in the
 planner UI.
 
-## 2. Creating predictions and suggestions
+## 2. Creating suggestions
 
-A prediction update reads `time_window_stats` and writes:
+A model update (`plugins/planner/predictions.js`) reads `time_window_stats` and writes:
 
-- `time_window_predictions`: predicted pod counts for future windows;
-- `suggestions`: recurring scaling rules proposed to the user.
+- `suggestions`: recurring scaling rules proposed to the user;
+- `time_window_decompositions`: one row per time-window number with the history's baseline
+  segments, calendar effects and the predictor's model state, read back by its next run.
 
 The code processes one application at a time. Inside an application, it processes one time-window
 number at a time.
@@ -171,23 +97,26 @@ number at a time.
 For each time-window number:
 
 1. Read up to one year of history for that time of day.
-2. Run the pattern predictor.
-3. Save future predictions.
+2. Read the last run's model state from `time_window_decompositions`.
+3. Run the pattern predictor.
 4. Replace the generated suggestions for that time-window number.
+5. Overwrite its decomposition row.
 
-If there is no history for a time-window number, its generated suggestions are removed.
+If there is no history for a time-window number, its suggestions and its decomposition are removed.
 
-Only suggestions with status `suggested` are replaced. Accepted and cancelled suggestions are
-history and are never changed by prediction updates.
+A time window's suggestions are replaced as a whole (`app.saveTimeWindowSuggestions`, one transaction); a row is
+keyed by (application, time window, rule). A rule the model keeps keeps its `starts_on`, the day it joined the rule:
+a stretch starts on the rule's first day since. Schedules made from a suggestion are not touched: they hold their own
+pods.
 
 ```mermaid
 flowchart LR
-  history[(time_window_stats)] --> update[Update application predictions]
-  update --> future[(time_window_predictions)]
-  update --> candidates[(suggestions: suggested)]
+  history[(time_window_stats)] --> update[Update the application's model]
+  update --> candidates[(suggestions)]
+  update --> decompositions[(time_window_decompositions)]
 ```
 
-### When predictions are updated
+### When the model is updated
 
 The leader updates all applications:
 
@@ -197,163 +126,217 @@ The leader updates all applications:
 One application can also be updated:
 
 - through `POST /applications/:applicationId/predictions`;
-- after its scale config changes;
 - during the seed/import flow.
 
-A scale-config change starts prediction regeneration in the background. The API does not wait for
-it.
+## 3. Schedules and the plan enforcer
 
-## 3. Suggestion lifecycle
+The old suggestion lifecycle (accept, cancel, expire), user schedules, the old `schedules` table (unrelated to today's)
+and the pre-generated `scheduled_slots` were removed with the planner rewrite.
+`services/scaler/CLAUDE.md` describes schedules and their recurrence, resolution
+(`lib/planner/schedule-resolver.js`), the plan enforcer's 24-hour plan
+(`plugins/planner/plan-enforcer.js`) and `applied_limits`; `docs/planner-api.md` their HTTP API.
 
-A generated suggestion has status `suggested`. It contains everything needed to show and accept the
-suggestion. It does not have a schedule yet.
+## Prediction model
 
-### Accepting
+Each time-of-day window is modeled independently from its historical `pods`
+values in cluster-local calendar dates. The database/API contracts are unchanged.
 
-When a user accepts a suggestion, one transaction creates:
+The predictor separates a baseline from weekday (`dow|0..6`) and day-of-month
+(`dom|1..31`) effects in two passes. These are the only scope kinds: a suggestion's rule is
+`FREQ=DAILY`, `FREQ=WEEKLY;BYDAY=..` or `FREQ=MONTHLY;BYMONTHDAY=..`.
 
-1. a new active `schedule`;
-2. a new `suggestions` row with status `active`.
+Pass 1 finds approximate effects, each scope's effect over the whole history. Each weekday is read
+against the median of the seven days centred on each day (one period of the weekly
+pattern, so a weekend is a minority the median ignores, and a level change moves it
+within days); its residual series is cut into regimes by the same segmenter the baseline
+uses, with the regime model's prior noise (at least one pod and twice the band), and each
+regime takes its median — a step function in time, so an effect that started or changed
+mid-history is removed with the right value everywhere. With the weekly structure removed
+the series has no period left, and day-of-month scopes are read against its regime
+baseline (the construction pass 2 uses; a four-day month-end window is a deviation to it,
+while to a seven-day median it would be the majority of the week around it); the ones
+that are real effects get an approximate value too. Pass 2 replaces the baseline with the line
+segments of the values minus those approximate effects (`segments.js`, described below), centres
+the weekday effects so the median weekday's whole-history median residual is zero (a recent
+rise the baseline has not segmented yet shows in the current regime levels, not in the
+medians, so it does not shift the whole history), and re-estimates every scope. Weekday scopes skip days that carry a real
+day-of-month effect; day-of-month scopes subtract the confident weekday effects.
 
-The active suggestion is a snapshot of what the user accepted. Later prediction updates do not
-change it.
+`regime.js` holds the per-scope model. A scope's residual series is a sequence of
+regimes: the current regime has an unknown age `r`, the series has seen `c` changes,
+and the hazard of a change at the next occurrence is `(c + 1) / (n + 2)`. Each regime's
+level is, with equal prior odds, exactly zero (no effect) or free: a normal-inverse-gamma
+level whose prior noise is at least twice the tolerance band. The free level always fits a
+little better but pays for its freedom in the marginal likelihood, so a few residuals a
+little off zero stay "no effect" (on pure noise the gate applies an effect in well under
+one run in fifty) while a clear offset is an effect at once; one surprising occurrence never
+establishes an effect, two agreeing ones can for a large effect, and an effect of twice
+the band needs about six. The posterior over `(r, c)` is exact. The readout picks the
+integer whose Student-t predictive probability of the level staying inside the band for
+the remaining horizon is highest (ties go to the value nearest the level); that
+probability is the confidence. The band is two percent of the baseline, at least one pod,
+and widened to the current regime's own noise once the regime is at least three
+occurrences old, so a steady but noisy effect is judged against its own variability.
 
-The original generated suggestion remains in the database. The API hides it while an active
-suggestion with the same identity exists.
+An effect's applied value changes only when the new value is more likely right than
+wrong (confidence above 0.5). The applied values are the decomposition's effects whose stretch
+is still running (`to` null); the next run reads them back as `previousEffects`, so a single
+new observation changes neither the forecast nor the suggestions until a second one agrees. A
+spike reads as a low-confidence level change; there is no separate spike mechanism.
 
-### Cancelling
+Before the baseline forecast, the applied effects are subtracted from every day inside their
+current regime; earlier occurrences are cleaned of the effect where it fits within the band.
+The days keep their real values, so the noise of the forecast series stays real. A surprise on
+an effect day may be the effect changing rather than the baseline, so such a day carries its
+effect's own scatter (the spread of the regime's readings) as extra variance in the fit: a
+steady effect's day counts almost fully, a scattered one's (a noisy Monday) little. The forecast
+(`baseline.js`) is the last line segment of that series, its slope projected for 14 days
+from the last day with data and then held. The
+same model draws the history baseline and gives the forecast, so there is no second
+detector and no separate smoother. Applied effects are added back, rounded, and bounded
+below by zero. The forecast
+remains uncapped by application maximums; a suggestion stores this unclamped value, read capped to
+1..1000 pods; applied, the schedule keeps those pods, and the plan enforcer clamps them to the hard
+limits in each time window.
 
-Cancellation:
+`segments.js` is one model with no rules after it. A segment is a stretch of days with one
+line through it. With equal prior odds the line is exactly flat or leaning (the
+spike-and-slab used for effects), so a flat series has no slope that comes and goes from
+day to day; a leaning slope has a loose prior of 2% of the level per day that the data
+overrule as far as they fit a line. The noise is one scale for every segment: what the segments
+leave unexplained. The segments are fitted once at the noise of the day-to-day jumps (the mean of
+the smaller 75% of jumps), the noise is the robust scale of the residuals, pooled with the jump
+noise as a prior worth a week of days so a short history keeps a wide noise, and the segments are
+fitted again. Jumps alone miss slow swings the segments cannot explain; the residuals see them.
+The noise has heavy tails (Student-t, 4 degrees of freedom), so one odd day does not start a
+segment. A finished segment lasts at least a week. In the forecast series, where the calendar
+structure is already out, a segment may last three days, so a short surge is its own segment
+instead of bending the line around it; but not in the first two weeks of a history, where a
+short segment cannot be told from a weekday effect not yet learned. The running segment needs two
+days: one surprising day is not yet a new level. The chance of a change is fixed per day
+(1/180), not tied to how long the history is. The segmentation is the most probable one, found
+exactly by dynamic programming over prequential (day-by-day predictive) scores. Fewer than four points give a level and
+nothing else. The baseline also gets a confidence, defined as for an effect: the
+probability that tomorrow's baseline is within the band of the value shown, summed over
+the possible starts of the current segment.
 
-- changes the accepted suggestion status to `cancelled`;
-- makes its schedule inactive.
+The gate applies a value only when it is more likely right than wrong, lies outside the
+band of "no effect", and "no effect" is itself more likely wrong than right. With a band as
+wide as the noise, a value at the band's edge can win by catching a little mass of a short
+recent regime while "no effect" is nearly as likely; the third condition stops that.
 
-Nothing is deleted. The generated suggestion can become visible again.
+Known limitation: around a bump at the end of the history the running segment follows the
+bump once it has two days, so while the bump runs the forecast follows it, and for a few
+days after it ends the weekday effects falling on the ambiguous days can be lost; the
+proper answer fits the baseline and the effects jointly for those days. It is recorded as a
+pending test.
 
-### Expiration
+The line-segment search is the cost of a run: it scores every start against every end, so it
+grows with the square of the days it covers; each fit runs it twice (once to measure the noise). The model state carries
+each line-segment fit's starts (the pass-1 approximate baseline, the pass-2 baseline and the
+forecast series) to the next run, as day numbers. That run keeps the segments before its last 120 days as they were
+and searches only those days; the segment running into them may continue across. A boundary is
+therefore searched freely for its first 120 days with data and frozen after; the start of the
+segment running into the window is part of today's estimate and may still move by up to two
+weeks. A missing or
+unrecognised state, a state whose last day ended before those 120 days (the days between were
+never searched), or a stored start on a day the history lacks makes the run search everything,
+so the state can always be dropped. Effects
+still read the whole history: they are cheap, and month-day effects need it.
 
-Expiration does not update the database status.
+`time_window_decompositions.baseline` and `.effects` are what the next run reads back: the
+baseline as segments `[startDay, endDay, startLevel, endLevel]` (the baseline may jump between
+segments), and each scope's effect stretches `{ key, pods, from, to }`, where the stretches before
+an effect's current regime come from cutting its readings as pass 1 does and `to` is null for an
+applied effect. `model_state` is internal to the predictor; another algorithm may store anything
+there under its own `kind`.
 
-After `expiresAt`:
+A day without data is not part of the history: the series is the days that have a
+sample, in order. Each day's scopes come from its own date, so a gap shifts nothing; the
+seven-day reference median and the line segments simply run over the days that exist.
 
-- the accepted suggestion is no longer returned as active;
-- its schedule is no longer used;
-- the matching generated suggestion can become visible again.
+Suggestions consume the applied effects and carry the model's confidence for the
+applied value: every day's the baseline's confidence for tomorrow, a deviation's its effect's,
+stored as a level (`high`, `medium`, `low`). Values and confidence can change because the model
+changed; colors still reflect the resulting values.
 
-The old suggestion and schedule remain as history.
+## Replacement verification
 
-## 4. User schedule lifecycle
+`test:patterns:unit` includes numerical, model, behavioral, suggestion-contract,
+and timezone tests. The 156 cases in
+`test/pattern-predictor/fixtures/forecast-regressions.json` lock the current
+model's forecasts over 60 future days (138 original cases plus 18 fresh
+seeded histories); regenerate them when the model changes deliberately. Dates match both history and forecast calendar fields.
+Tolerances are one pod, scaled for explicit scaled-workload fixtures. Explicit
+behavior tests separately cover jumps, changed effects, missing observations,
+short history, the projection cap, and a full year of production-length history.
 
-A user schedule is created directly through the API. It has a name, start time, duration, timezone,
-minimum pods, and an optional RRULE.
+The updater contract test exercises the real predictor with mocked persistence and
+checks that suggestion and decomposition writes precede category refresh. It is not a
+substitute for database-backed integration tests. Those still require the existing
+Postgres and Valkey test services. Legacy benchmark CSVs remain available, but
+benchmark runners exclude cases requiring the retired seasonal families.
 
-Creation stores:
+Validation for the regime model: the unit suite passes. The database-backed planner tests need the Postgres and Valkey test services and a
+database whose migration checksums match the current migrations.
 
-1. an active `user_schedules` row;
-2. an active `schedules` row.
 
-The RRULE is stored in the user's timezone. The scheduler generates occurrences in that timezone,
-so recurring times follow its daylight-saving rules.
+### Behavioral test audit
 
-Cancelling a user schedule marks the user-facing row as cancelled and makes its schedule inactive.
-The rows are kept as history.
+The test layers have different purposes:
 
-## 5. Why `schedules` exists
+- `lib/basic-behaviors.test.js` contains 84 independently specified scenarios. It
+  checks every forecast day, not only the endpoint or an average error. Constants
+  must stay exact; short histories including `1, 2` must stay within their observed
+  range for these cases, with application limits deliberately too high to hide a
+  runaway forecast. Weekly effects cover every weekday and both signs. Monthly
+  effects cover days 1, 15, 28–31 across leap February. Overlaps add signed effects.
+  Clear jumps, isolated spikes, missing weekdays, changed/disappearing effects,
+  and baseline changes with recurring effects have explicit expected forecasts.
+  Clean trends must remain directional, stop projecting after fourteen days, and
+  settle after a month of flat observations.
+- `lib/baseline.test.js` checks the forecast: a clean line followed at its slope, a jump
+  followed at once and flat, a spike not a regime, a rise then a fall keeping its cut,
+  alternating and flat noisy series without slope, missing days.
+- Saved forecasts lock the current model, not independent correctness. They detect
+  changes across the wider reviewed scenario set, but passing them alone is not
+  evidence that the model meets the product contract.
+- Existing discovery, changed-effect, missing-history and baseline tests still
+  exercise supported behavior. Finite/integer/nonnegative checks are useful safety
+  properties, but cannot establish accuracy; the new explicit-result scenarios
+  supplement them. The mixed full-year case retains a bounded-error expectation.
+- Numerical tests cover the regime model (`regime.test.js`), the two-pass
+  decomposition and gate (`decomposition.test.js`), and the Student-t and
+  robust-statistics helpers. Parser, timezone and suggestion tests protect integration
+  contracts.
+- MAE benchmarks describe aggregate accuracy; they are not release gates for the
+  behavioral guarantees above. Retired seasonal-family benchmarks are excluded.
 
-Suggestions and user schedules are different client-facing entities. The scheduler should not know
-their details.
+These expectations are exact for the specified unambiguous synthetic histories.
+They do not assert that unknown real-world futures are perfectly predictable.
 
-Both are converted to the same `schedules` format:
 
-- minimum pods;
-- start time and duration;
-- timezone;
-- RRULEs;
-- expiration;
-- priority;
-- conflict-resolution keys.
+### Module boundaries
 
-The keys are opaque to the scheduler. It only compares them. Algorithm `scopeKeys` stay on the
-suggestion because they belong to the algorithm.
+`index.js` retains the planner's public interface. The internal flow is:
 
-Schedules are created only for accepted suggestions and user schedules. Generated suggestions do
-not have schedules.
+1. `calendar-patterns.js` parses the samples into one time window per day with data,
+   and lists each scope's days (the seven weekdays and 31 days of the month).
+2. It runs the two decomposition passes, the gate against `previousEffects`, and
+   subtracts the applied effects where they fit. `regime.js` estimates each scope's
+   effect and confidence and segments the pass-2 baseline.
+3. `segments.js` cuts a daily series into flat or leaning line segments; `baseline.js`
+   turns the last segment into the forecast state and projects it.
+4. `predictions.js` gives a day's forecast (`predictPodsOnDay`): the projected baseline plus the
+   current effects. The forecast tests and benchmarks read it; the planner stores only the
+   decomposition.
 
-Schedules are not deleted during normal operation. They are made inactive when cancelled.
+`cluster-calendar.js` holds the day representation: a cluster-local date as its UTC midnight. `math/` holds the model-independent numerics
+(statistics, log space, Student-t, conjugate estimates, changepoints, robust
+lines), re-exported by `math/index.js`. `time-weighted-percentiles.js`
+belongs to historical ingestion and remains independent of model fitting.
 
-## 6. Building the plan
-
-The scheduler turns active schedules into `scheduled_slots`.
-
-The plan starts at midnight in the cluster timezone and covers the configured prediction horizon.
-
-For every active schedule, the scheduler:
-
-1. Generates its occurrences in the schedule's timezone.
-2. Splits each occurrence into time-window-sized slots.
-3. Resolves schedules that overlap.
-4. Clamps the winning minimum pods to the application's hard limits.
-5. Stores the result in `scheduled_slots`.
-
-`scheduled_slots` is derived data. It can always be rebuilt from `schedules`.
-
-### Resolving overlaps
-
-Higher priority wins:
-
-1. User schedules.
-2. Scoped algorithm schedules, such as Monday or the 15th.
-3. Daily algorithm schedules.
-
-If schedules have the same priority, the more specific key set wins. If they are still equal, the
-higher minimum pod count wins.
-
-```mermaid
-flowchart LR
-  schedules[Active schedules] --> occurrences[Generate occurrences]
-  occurrences --> overlaps[Resolve overlaps]
-  overlaps --> clamp[Apply hard limits]
-  clamp --> slots[(scheduled_slots)]
-```
-
-### When the plan is rebuilt
-
-The leader rebuilds all applications:
-
-- immediately after it becomes leader;
-- after every midnight in the cluster timezone.
-
-One application's plan is rebuilt after:
-
-- suggestion accept or cancel;
-- user schedule create or cancel;
-- scale-config changes.
-
-These per-application rebuilds run in the background.
-
-If several rebuild requests arrive for one application while a rebuild is running, the scheduler
-runs only one extra rebuild.
-
-## 7. Applying the plan
-
-The scheduler runs on a regular tick.
-
-For each application:
-
-1. Find the `scheduled_slots` row active now.
-2. Save its minimum pods as a temporary soft limit in Valkey.
-3. Combine the soft limit with the application's hard limits.
-4. Apply the result to the application controller.
-
-If there is no active scheduled slot, the scheduler removes the soft limit.
-
-The soft limit expires after one scheduler interval plus five minutes. This prevents an old
-scheduled limit from remaining forever if the scheduler stops.
-
-```mermaid
-flowchart LR
-  slot[Scheduled slot active now] --> soft[Valkey soft minimum]
-  hard[Hard scale config] --> effective[Effective limits]
-  soft --> effective
-  effective --> controller[Application controller]
-```
+The noise regression suite covers 42 combinations of weekday alignment, upward
+or downward baseline jump, and flat/growing/falling baseline. Each checks the
+noise scale, retained weekly effect, and every forecast day. These cases failed
+with second differences and pass with centered first differences.

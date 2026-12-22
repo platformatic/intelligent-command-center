@@ -1,6 +1,7 @@
 'use strict'
 
 const { test } = require('node:test')
+const { setTimeout: sleep } = require('node:timers/promises')
 const { randomUUID } = require('node:crypto')
 const assert = require('node:assert')
 const {
@@ -933,6 +934,8 @@ test('/GET /flamegraphs pages are ordered newest first', async (t) => {
     })
     assert.strictEqual(statusCode, 200)
     createdIds.push(JSON.parse(body).id)
+    // apart in time: rows created at one instant have no order between them
+    await sleep(5)
   }
 
   // First page (limit=2) should contain the 2 most recently created flamegraphs

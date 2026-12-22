@@ -52,6 +52,7 @@
     "fflate": "^0.8.2",
     "fgh": "^2.4.0",
     "fzstd": "^0.1.1",
+    "luxon": "^3.7.2",
     "react-error-boundary": "^6.0.0",
     "react-pprof": "^1.1.1",
     "rrule": "^2.8.1",

@@ -13,7 +13,7 @@ import tooltipStyles from '~/styles/TooltipStyles.module.css'
 import { REFRESH_INTERVAL } from '~/ui-constants'
 
 import { getFormattedTimeAndDate } from '~/utilities/dates'
-import { unitSingularCap, unitPluralCap } from '~/components/application/autoscaler/v2/unitLabel'
+import { unitSingularCap, unitPluralCap } from '~/components/application/autoscaler/unitLabel'
 import dayjs from 'dayjs'
 import callApi from '~/api/common'
 import { getProfilingStates, getLivePods, setPodProfiling, requestProfile, downloadFlamegraph } from '~/api/flamegraphs'

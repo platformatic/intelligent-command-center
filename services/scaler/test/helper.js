@@ -126,7 +126,19 @@ async function cleanDb (app) {
     await db.query(sql`DELETE FROM "application_scale_configs"`)
   } catch (err) {}
   try {
+    await db.query(sql`DELETE FROM "applied_limits"`)
+  } catch (err) {}
+  try {
+    await db.query(sql`DELETE FROM "schedule_tags"`)
+  } catch (err) {}
+  try {
     await db.query(sql`DELETE FROM "schedules"`)
+  } catch (err) {}
+  try {
+    await db.query(sql`DELETE FROM "tags"`)
+  } catch (err) {}
+  try {
+    await db.query(sql`DELETE FROM "suggestions"`)
   } catch (err) {}
   try {
     await db.query(sql`DELETE FROM "flamegraphs"`)
@@ -157,7 +169,11 @@ async function cleandb () {
     await pool.query(sql`DELETE FROM application_scale_configs;`)
     await pool.query(sql`DELETE FROM controllers;`)
     await pool.query(sql`DELETE FROM scale_events;`)
+    await pool.query(sql`DELETE FROM applied_limits;`)
+    await pool.query(sql`DELETE FROM schedule_tags;`)
     await pool.query(sql`DELETE FROM schedules;`)
+    await pool.query(sql`DELETE FROM tags;`)
+    await pool.query(sql`DELETE FROM suggestions;`)
   } catch {}
 }
 

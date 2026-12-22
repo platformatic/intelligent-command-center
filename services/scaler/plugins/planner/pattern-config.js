@@ -11,7 +11,7 @@ async function patternConfigPlugin (app) {
   const defaultTimeWindowMinutes = app.env.PLT_SCALER_TIME_WINDOW_MINUTES
   const configEntity = app.platformatic.entities.applicationPatternConfig
 
-  app.decorate('updateAppPatternConfig', async (
+  app.decorate('updateApplicationPatternConfig', async (
     applicationId,
     patternConfigUpdates
   ) => {

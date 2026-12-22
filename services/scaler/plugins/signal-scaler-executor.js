@@ -400,6 +400,16 @@ class SignalScalerExecutor {
 
     const targetPodsCount = controller.replicas ?? 1
     const globalDisabled = !!this.app.env.PLT_SCALER_SCALING_DISABLED
+    const { live: liveSettings } = await this.app.getApplicationSettings(appId)
+    const appConfigOverrides = {
+      maxScaleUpStep: liveSettings.maxScaleUpStep,
+      cooldowns: {
+        scaleUpAfterScaleUpMs: liveSettings.scaleUpAfterScaleUpMs,
+        scaleUpAfterScaleDownMs: liveSettings.scaleUpAfterScaleDownMs,
+        scaleDownAfterScaleUpMs: liveSettings.scaleDownAfterScaleUpMs,
+        scaleDownAfterScaleDownMs: liveSettings.scaleDownAfterScaleDownMs
+      }
+    }
     const scale = async (targetReplicas, options = {}) => {
       // Global env var: keep running checkForPendingBatches so the predictor
       // still populates services-summary / metric snapshots in the store
@@ -412,6 +422,15 @@ class SignalScalerExecutor {
         this.app.log.info(
           { appId, controllerId, targetReplicas },
           'Scaling globally disabled, skipping action (signals + snapshots still processed)'
+        )
+        return false
+      }
+      // Live scaling turned off for this application: the same as above, for it only. Its schedules and pod limits
+      // are still applied by the plan enforcer.
+      if (liveSettings.enabled === false) {
+        this.app.log.info(
+          { appId, controllerId, targetReplicas },
+          'Live scaling off for this application, skipping action (signals + snapshots still processed)'
         )
         return false
       }
@@ -450,7 +469,9 @@ class SignalScalerExecutor {
       })
     }
 
-    const processed = await this.predictor.checkForPendingBatches(appId, controllerId, targetPodsCount, scale, onTarget)
+    const processed = await this.predictor.checkForPendingBatches(
+      appId, controllerId, targetPodsCount, scale, onTarget, appConfigOverrides
+    )
     if (processed) {
       this.#notifyProcessingRun(appId, controllerId)
       const appConfig = await this.predictor.getApplicationConfig(appId)
@@ -577,5 +598,5 @@ async function plugin (app) {
 
 module.exports = fp(plugin, {
   name: 'signal-scaler-executor',
-  dependencies: ['env', 'store', 'controllers', 'instances', 'scale-config']
+  dependencies: ['env', 'store', 'controllers', 'instances', 'scale-config', 'application-settings']
 })

@@ -51,7 +51,8 @@ const schema = {
     PLT_SSO_EMAIL_CLAIM: { type: 'string' },
     PLT_SSO_REQUIRE_VERIFIED_EMAIL: { type: 'boolean', default: true },
     PLT_SSO_SUPER_ADMIN_EMAILS: { type: 'string' },
-    PLT_SSO_CORRELATION_LOGIN_CLAIM: { type: 'string' }
+    PLT_SSO_CORRELATION_LOGIN_CLAIM: { type: 'string' },
+    PLT_ICC_TIME_FORMAT: { type: 'string', enum: ['12h', '24h'], default: '24h' }
   }
 }
 

@@ -7,6 +7,7 @@ import { xMargin, yMargin, windowInMinutes } from './chart_constants.js'
 import { OPACITY_30, WHITE } from '@platformatic/ui-components/src/components/constants.js'
 import { VerticalSeparator } from '@platformatic/ui-components'
 import { getTicks } from './utils.js'
+import { getD3TimePattern } from '~/utilities/timeFormat'
 
 const StackedBarsChart = ({
   data,
@@ -87,7 +88,10 @@ const StackedBarsChart = ({
       // We always show 10 labels on the x axis
       const labelSecondsInterval = windowInMinutes * 60 / 10
 
-      const xAxis = d3.axisBottom().scale(x).tickFormat(d3.utcFormat('%H:%M:%S')).ticks(d3.timeSecond.every(labelSecondsInterval))
+      const xAxis = d3.axisBottom()
+        .scale(x)
+        .tickFormat(d3.utcFormat(getD3TimePattern({ seconds: true })))
+        .ticks(d3.timeSecond.every(labelSecondsInterval))
       const yAxis = d3.axisLeft().scale(y).tickValues(yAxisTickValues)
 
       svg.attr('width', w)
@@ -173,7 +177,7 @@ const StackedBarsChart = ({
         }
 
         // Prepare the tooltip
-        const timeString = d3.utcFormat('%H:%M:%S.%L %p')(data.time)
+        const timeString = d3.utcFormat(getD3TimePattern({ milliseconds: true }))(data.time)
         const valuesData = labels.map(label => {
           return {
             label,

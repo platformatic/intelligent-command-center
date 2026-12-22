@@ -330,6 +330,9 @@ importers:
       fzstd:
         specifier: ^0.1.1
         version: 0.1.1
+      luxon:
+        specifier: ^3.7.2
+        version: 3.7.2
       react-error-boundary:
         specifier: ^6.0.0
         version: 6.1.7(@types/react@19.3.3)(react@19.3.1)
@@ -736,12 +739,6 @@ importers:
         specifier: ^7.8.0
         version: 7.30.5
     devDependencies:
-      '@fastify/static':
-        specifier: ^11.0.0
-        version: 11.0.0
-      '@fastify/websocket':
-        specifier: ^11.1.0
-        version: 11.3.8
       borp:
         specifier: ^1.0.0
         version: 1.0.1
@@ -1436,9 +1433,6 @@ packages:
 
   '@fastify/static@10.1.12':
     resolution: {integrity: sha512-D0pmf8OgurIsKiIjxC8ZJP/bCYnUSAiU6PS/se/6Me63UoliAu8FqrzDRX8FdgJMqFMXy45ISlfUZ1Gi6AJnqA==}
-
-  '@fastify/static@11.0.0':
-    resolution: {integrity: sha512-QCa8K1wesN35bBXnI0zmXJWjUoisrTtiaXJpbGBUjWH6vATzQ9B0Z4GVjmoF08N7CtLHAOvUWzpUqxrFIJBuMQ==}
 
   '@fastify/swagger@9.9.2':
     resolution: {integrity: sha512-ayxItVgf/1axBvw33lqsA5ns02YMpT1r59G/HCJraRNWWBzvLgN+oiCBPhuzTiN67TvctlCYkG0+40WLKYuusQ==}
@@ -7477,16 +7471,6 @@ snapshots:
       mime: 3.0.0
 
   '@fastify/static@10.1.12':
-    dependencies:
-      '@fastify/accept-negotiator': 2.1.2
-      '@fastify/error': 4.3.0
-      '@fastify/send': 4.2.0
-      content-disposition: 3.0.0
-      fastify-plugin: 6.0.1
-      fastq: 1.20.3
-      glob: 14.0.6
-
-  '@fastify/static@11.0.0':
     dependencies:
       '@fastify/accept-negotiator': 2.1.2
       '@fastify/error': 4.3.0

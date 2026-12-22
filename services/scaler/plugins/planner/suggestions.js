@@ -1,379 +1,217 @@
 'use strict'
 
 const fp = require('fastify-plugin')
-const { DateTime, IANAZone } = require('luxon')
-const { getSuggestionId } = require('../../lib/ids')
-const { formatSuggestionWhen } = require('./suggestion-formatting')
-const errors = require('../../lib/errors')
+const { DateTime } = require('luxon')
+const { getSuggestedPods, acquireTransactionLock } = require('./utils')
+const {
+  LOCAL_DATE_TIME_FORMAT,
+  shiftLocalDateTime
+} = require('../../lib/planner/schedule-resolver')
+const { buildSuggestionScheduleOperations } = require('../../lib/planner/suggestion-applier')
+const { buildSuggestionsUnderUserPriorities } = require('../../lib/planner/schedule-priorities')
+
+// Suggestions are the model's output only: one row per time window and rule (every day, or a deviation for a
+// weekday or a day of the month). Nothing marks one as taken: schedules are what runs. Read grouped into stretches:
+// neighbouring windows with the same rule, value and confidence. Deviations below the application's minimum confidence
+// are dropped; every day's are always there: the best value known.
+//
+// An application with auto-apply on gets its suggestions at its minimum confidence applied as schedules (as the UI
+// applies them, see lib/planner/suggestion-applier.js) after each model run, and when the setting changes.
+const CONFIDENCE_RANK = { low: 0, medium: 1, high: 2 }
+const DAILY_PRIORITY = 0
+const DEVIATION_PRIORITY = 10
+const DAY_MINUTES = 24 * 60
 
 module.exports = fp(async function (app) {
-  const algorithmVersion = app.env.PLT_SCALER_ALGORITHM_VERSION
-  if (algorithmVersion === 'v1') {
-    app.log.info({ algorithmVersion }, '[Suggestions] Skipped - algorithm version is v1')
+  if (app.env.PLT_SCALER_ALGORITHM_VERSION === 'v1') {
     return
   }
 
-  let patternPredictor
+  let scopeRRules
   try {
-    patternPredictor = require('../../lib/pattern-predictor')
+    scopeRRules = require('../../lib/pattern-predictor/scope-rrules')
   } catch {
     throw new Error(
       'The pattern scaling algorithm is not available in the OSS version of ICC. ' +
       'Please set PLT_SCALER_ALGORITHM_VERSION to "v1" or upgrade to the commercial version.'
     )
   }
+  const { DAILY_RRULE, getFirstScopeDayTs } = scopeRRules
 
-  const { getSuggestionOccurrences, buildPatternSchedule } = patternPredictor
-
-  const { sql, db, entities } = app.platformatic
+  const { db, sql, entities } = app.platformatic
+  const clusterTimeZone = app.env.PLT_SCALER_TIME_SLOT_TIMEZONE
   const timeWindowMinutes = app.env.PLT_SCALER_TIME_WINDOW_MINUTES
-  const timeWindowDurationMs = timeWindowMinutes * 60 * 1000
-  const predictionHorizonDays = app.env.PLT_SCALER_PATTERN_PREDICTION_DAYS
-  const suggestionOccurrencesLimit = app.env.PLT_SCALER_SUGGESTION_OCCURRENCES_LIMIT
-  const clusterTimezone = app.env.PLT_SCALER_TIME_SLOT_TIMEZONE
-  const suggestionEntity = entities.suggestion
-  const scheduleEntity = entities.schedule
+  const timeWindowsPerDay = 24 * 60 / timeWindowMinutes
 
-  app.decorate('getSuggestions', async (applicationId, clientTimezone = null, now = Date.now()) => {
-    if (clientTimezone != null && !IANAZone.isValidZone(clientTimezone)) {
-      throw new errors.INVALID_CLIENT_TIMEZONE(clientTimezone)
-    }
-
-    const nowDate = new Date(now)
-    const [suggestionEntities, acceptedSuggestionEntities] = await Promise.all([
-      suggestionEntity.find({
-        fields: ['id', 'identity', 'name', 'timeWindowNumber', 'minPods', 'status', 'details'],
-        where: {
-          applicationId: { eq: applicationId },
-          status: { eq: 'suggested' }
-        },
-        orderBy: [{ field: 'createdAt', direction: 'desc' }],
-        paginate: false
-      }),
-      suggestionEntity.find({
-        fields: ['id', 'identity', 'name', 'timeWindowNumber', 'minPods', 'status', 'expiresAt'],
-        where: {
-          applicationId: { eq: applicationId },
-          status: { eq: 'active' },
-          or: [
-            { expiresAt: { eq: null } },
-            { expiresAt: { gt: nowDate } }
-          ]
-        },
-        orderBy: [{ field: 'createdAt', direction: 'desc' }],
-        paginate: false
-      })
-    ])
-
-    const acceptedSuggestionIdentities = new Set()
-    for (const acceptedSuggestion of acceptedSuggestionEntities) {
-      acceptedSuggestionIdentities.add(acceptedSuggestion.identity)
-    }
-
-    const suggestions = []
-    for (const suggestion of suggestionEntities) {
-      if (acceptedSuggestionIdentities.has(suggestion.identity)) continue
-
-      if (clientTimezone) {
-        const { when, whenLocal } = formatSuggestionWhen(
-          suggestion.details.when,
-          suggestion.timeWindowNumber,
-          timeWindowMinutes,
-          clusterTimezone,
-          clientTimezone
-        )
-        suggestion.details.when = when
-        suggestion.details.whenLocal = whenLocal
-      }
-
-      suggestions.push(suggestion)
-    }
-
-    suggestions.sort((s1, s2) => {
-      const firstConfidence = s1.details.confidence ?? 0
-      const secondConfidence = s2.details.confidence ?? 0
-      const confidenceDifference = secondConfidence - firstConfidence
-      if (confidenceDifference !== 0) {
-        return confidenceDifference
-      }
-      return s1.timeWindowNumber - s2.timeWindowNumber
-    })
-
-    acceptedSuggestionEntities.sort((s1, s2) => {
-      return s1.timeWindowNumber - s2.timeWindowNumber
-    })
-
-    return { suggestions, acceptedSuggestions: acceptedSuggestionEntities }
-  })
-
-  async function getSuggestionWithLock (applicationId, suggestionId, tx) {
-    const suggestions = await tx.query(sql`
-      SELECT
-        suggestion.identity,
-        suggestion.name,
-        suggestion.time_window_number AS "timeWindowNumber",
-        suggestion.min_pods AS "minPods",
-        suggestion.unclamped_min_pods AS "unclampedMinPods",
-        suggestion.scope_keys AS "scopeKeys",
-        suggestion.details,
-        suggestion.distribution
-      FROM suggestions AS suggestion
-      WHERE suggestion.application_id = ${applicationId}
-        AND suggestion.id = ${suggestionId}
-        AND suggestion.status = 'suggested'
-      LIMIT 1
-      FOR UPDATE OF suggestion
-    `)
-    return suggestions[0] ?? null
-  }
-
-  app.decorate('getSuggestionDetails', async (
-    applicationId,
-    suggestionId,
-    now = Date.now()
-  ) => {
-    const suggestions = await db.query(sql`
-      SELECT
-        suggestion.time_window_number AS "timeWindowNumber",
-        suggestion.scope_keys AS "scopeKeys",
-        suggestion.details,
-        suggestion.distribution
-      FROM suggestions AS suggestion
-      WHERE suggestion.application_id = ${applicationId}
-        AND suggestion.id = ${suggestionId}
-      LIMIT 1
-    `)
-    const suggestion = suggestions[0]
-    if (!suggestion) throw new errors.SUGGESTION_NOT_FOUND(suggestionId)
-
-    const suggestionPattern = {
-      slotOfDay: suggestion.timeWindowNumber,
-      scopeKeys: suggestion.scopeKeys
-    }
-    const occurrences = getSuggestionOccurrences(suggestionPattern, {
-      applicationId,
-      windowMs: timeWindowDurationMs,
-      now,
-      pastLimit: suggestionOccurrencesLimit,
-      horizonDays: predictionHorizonDays,
-      timezone: clusterTimezone
-    })
-    // `distribution` is the per-day redistribution the drill-in plots: for each of the most recent
-    // firing days, the baseline level and the deltas that fired on it. `effects` is the legend those
-    // rows point into by id — it is what says whether a delta belongs to THIS suggestion
-    // (`included`) or is a co-firing extra that happens to land on one of its days.
-    return {
-      occurrences,
-      distribution: suggestion.distribution ?? [],
-      effects: suggestion.details?.effects ?? []
-    }
-  })
-
-  function parseSuggestionExpiresAt (expiresAt) {
-    if (!expiresAt) return null
-    if (/^\d{4}-\d{2}-\d{2}$/.test(expiresAt)) {
-      return DateTime.fromISO(expiresAt, { zone: clusterTimezone })
-        .endOf('day')
-        .toJSDate()
-    }
-    return new Date(expiresAt)
-  }
-
-  function validateSuggestionExpiresAt (expiresAt) {
-    if (expiresAt == null) return
-
-    const expiresAtTs = new Date(expiresAt).getTime()
-    const isTimeWindowBoundary = expiresAtTs % timeWindowDurationMs === 0
-    if (!Number.isFinite(expiresAtTs) || !isTimeWindowBoundary) {
-      throw new errors.SUGGESTION_INVALID_EXPIRES_AT(expiresAt)
-    }
-  }
-
-  async function hasUsableAcceptedSuggestion (
-    applicationId,
-    suggestionIdentity,
-    now,
-    tx
-  ) {
-    const acceptedSuggestions = await tx.query(sql`
-      SELECT 1
-      FROM suggestions AS accepted_suggestion
-      WHERE accepted_suggestion.application_id = ${applicationId}
-        AND accepted_suggestion.identity = ${suggestionIdentity}
-        AND accepted_suggestion.status = 'active'
-        AND (
-          accepted_suggestion.expires_at IS NULL
-          OR accepted_suggestion.expires_at > ${new Date(now)}
-        )
-      LIMIT 1
-    `)
-    return acceptedSuggestions.length > 0
-  }
-
-  app.decorate('acceptSuggestion', async (
-    applicationId,
-    suggestionId,
-    { expiresAt: requestedExpiresAt = null } = {}
-  ) => {
-    validateSuggestionExpiresAt(requestedExpiresAt)
-
-    const now = Date.now()
-    const acceptedAt = new Date(now)
-    const expiresAt = parseSuggestionExpiresAt(requestedExpiresAt)
-    const acceptedSuggestion = await db.tx(async (tx) => {
-      const suggestion = await getSuggestionWithLock(
-        applicationId,
-        suggestionId,
-        tx
-      )
-      if (!suggestion) {
-        throw new errors.SUGGESTION_NOT_FOUND(suggestionId)
-      }
-
-      const hasAcceptedSuggestion = await hasUsableAcceptedSuggestion(
-        applicationId,
-        suggestion.identity,
-        now,
-        tx
-      )
-      if (hasAcceptedSuggestion) {
-        throw new errors.SUGGESTION_ALREADY_ACCEPTED(suggestion.identity)
-      }
-
-      const patternSchedule = buildPatternSchedule({
-        slotOfDay: suggestion.timeWindowNumber,
-        scopeKeys: suggestion.scopeKeys,
-        value: suggestion.minPods,
-        distribution: suggestion.distribution
-      }, {
-        timeWindowMinutes,
-        timezone: clusterTimezone
-      })
-      const acceptedSchedule = await scheduleEntity.save({
-        input: {
-          ...patternSchedule,
-          applicationId,
-          expiresAt,
-          isActive: true
-        },
-        tx
-      })
-
-      const distribution = suggestion.distribution ?? []
-      const acceptedSuggestion = await suggestionEntity.save({
-        input: {
-          scheduleId: acceptedSchedule.id,
-          identity: suggestion.identity,
-          applicationId,
-          name: suggestion.name,
-          timeWindowNumber: suggestion.timeWindowNumber,
-          scopeKeys: suggestion.scopeKeys,
-          minPods: suggestion.minPods,
-          unclampedMinPods: suggestion.unclampedMinPods,
-          details: JSON.stringify(suggestion.details),
-          distribution: JSON.stringify(distribution),
-          status: 'active',
-          expiresAt,
-          acceptedAt,
-          updatedAt: acceptedAt
-        },
-        tx
-      })
-
-      return { id: acceptedSuggestion.id }
-    })
-
-    app.updateAppScheduledSlots(applicationId)
-      .catch((err) => app.log.error(
-        { err, applicationId },
-        'scheduled slots update failed'
-      ))
-
-    return acceptedSuggestion
-  })
-
-  app.decorate('cancelSuggestion', async (applicationId, suggestionId) => {
-    const now = Date.now()
-    const endedAt = new Date(now)
-    const cancelledSuggestion = await db.tx(async (tx) => {
-      const suggestionEntities = await suggestionEntity.find({
-        fields: ['scheduleId', 'status'],
-        where: {
-          applicationId: { eq: applicationId },
-          id: { eq: suggestionId }
-        },
-        limit: 1,
-        tx
-      })
-      const suggestion = suggestionEntities[0]
-      if (!suggestion || suggestion.status !== 'active') {
-        throw new errors.SUGGESTION_NOT_FOUND(suggestionId)
-      }
-
-      await suggestionEntity.save({
-        input: {
-          id: suggestionId,
-          status: 'cancelled',
-          endedAt,
-          updatedAt: endedAt
-        },
-        tx
-      })
-      await scheduleEntity.save({
-        input: {
-          id: suggestion.scheduleId,
-          isActive: false,
-          updatedAt: endedAt
-        },
-        tx
-      })
-
-      return { id: suggestionId, status: 'cancelled' }
-    })
-
-    app.updateAppScheduledSlots(applicationId)
-      .catch((err) => app.log.error(
-        { err, applicationId },
-        'scheduled slots update failed'
-      ))
-    return cancelledSuggestion
-  })
-
-  app.decorate('replaceAppTimeWindowSuggestions', async (
-    applicationId,
-    timeWindowNumber,
-    suggestions
-  ) => {
+  // A time window's suggestions replaced by the model's; a rule the model keeps keeps its starts_on.
+  app.decorate('saveTimeWindowSuggestions', async (applicationId, timeWindowNumber, suggestions, now = Date.now()) => {
+    const today = DateTime.fromMillis(now, { zone: clusterTimeZone }).toISODate()
     await db.tx(async (tx) => {
-      await suggestionEntity.delete({
-        where: {
-          applicationId: { eq: applicationId },
-          timeWindowNumber: { eq: timeWindowNumber },
-          status: { eq: 'suggested' }
-        },
+      // Two model runs replacing the window at once (one on another instance too): the later one
+      // waits, then replaces the rows the first saved
+      await acquireTransactionLock(`suggestions:${applicationId}`, tx, sql)
+      const savedSuggestions = await entities.suggestion.find({
+        fields: ['rrule', 'startsOn'],
+        where: { applicationId: { eq: applicationId }, timeWindowNumber: { eq: timeWindowNumber } },
+        paginate: false,
+        tx
+      })
+      const startsOnByRrule = new Map(savedSuggestions.map(({ rrule, startsOn }) => [rrule, startsOn]))
+      await entities.suggestion.delete({
+        where: { applicationId: { eq: applicationId }, timeWindowNumber: { eq: timeWindowNumber } },
         fields: ['id'],
         tx
       })
-
-      for (const suggestion of suggestions) {
-        const suggestionInput = {
-          id: getSuggestionId(applicationId, suggestion.identity),
-          identity: suggestion.identity,
-          applicationId,
-          name: suggestion.details.title,
-          timeWindowNumber: suggestion.slotOfDay,
-          scopeKeys: suggestion.scopeKeys,
-          status: 'suggested',
-          minPods: suggestion.value,
-          unclampedMinPods: suggestion.unclampedValue,
-          details: suggestion.details,
-          distribution: suggestion.distribution
-        }
-        await suggestionEntity.insert({ inputs: [suggestionInput], tx })
+      const suggestionInputs = suggestions.map((suggestion) => ({
+        applicationId,
+        timeWindowNumber,
+        rrule: suggestion.rrule,
+        minPods: suggestion.unclampedValue,
+        confidence: suggestion.confidence,
+        startsOn: startsOnByRrule.get(suggestion.rrule) ?? today
+      }))
+      if (suggestionInputs.length > 0) {
+        await entities.suggestion.insert({ inputs: suggestionInputs, tx })
       }
     })
   })
+
+  // The suggestion stretches: every day's, and the deviations at `minConfidence` or above
+  app.decorate('getSuggestionStretches', async (applicationId, minConfidence, tx) => {
+    const suggestions = await entities.suggestion.find({
+      fields: ['timeWindowNumber', 'rrule', 'minPods', 'confidence', 'startsOn'],
+      where: { applicationId: { eq: applicationId } },
+      paginate: false,
+      tx
+    })
+    const minConfidenceRank = CONFIDENCE_RANK[minConfidence]
+    const confidentSuggestions = suggestions.filter(({ rrule, confidence }) => {
+      return rrule === DAILY_RRULE || CONFIDENCE_RANK[confidence] >= minConfidenceRank
+    })
+    const suggestionsByRrule = Map.groupBy(confidentSuggestions, ({ rrule }) => rrule)
+
+    const suggestionStretches = []
+    for (const [rrule, ruleSuggestions] of suggestionsByRrule) {
+      for (const stretchSuggestions of buildSuggestionStretches(rrule, ruleSuggestions)) {
+        const firstSuggestion = stretchSuggestions[0]
+        // The stretch holds from when its last window joined the rule, on the rule's first day since.
+        let startsOn = firstSuggestion.startsOn
+        for (const suggestion of stretchSuggestions) {
+          if (suggestion.startsOn > startsOn) {
+            startsOn = suggestion.startsOn
+          }
+        }
+        const startsOnTs = DateTime.fromISO(startsOn, { zone: 'utc' }).toMillis()
+        // (its times in local time from the day's midnight, so a DST day does not move
+        // window N off its hour)
+        const startDayTs = getFirstScopeDayTs(rrule, startsOnTs)
+        const startDayMidnight = DateTime.fromMillis(startDayTs, { zone: 'utc' })
+          .toFormat(LOCAL_DATE_TIME_FORMAT)
+        const startMinutes = (firstSuggestion.timeWindowNumber - 1) * timeWindowMinutes
+        const endMinutes = startMinutes + stretchSuggestions.length * timeWindowMinutes
+        // (over midnight: from the day before, so its windows past midnight hold on that first
+        // day too; the day before's, before midnight, are past)
+        const dayShiftMinutes = endMinutes > DAY_MINUTES ? -DAY_MINUTES : 0
+        const start = shiftLocalDateTime(startDayMidnight, startMinutes + dayShiftMinutes)
+        const end = shiftLocalDateTime(startDayMidnight, endMinutes + dayShiftMinutes)
+        suggestionStretches.push({
+          timeZone: clusterTimeZone,
+          start,
+          end,
+          recurrence: [`RRULE:${rrule}`],
+          // (the model's own value, not clamped: applied, it takes effect once the limits allow it)
+          pods: getSuggestedPods(firstSuggestion),
+          confidence: firstSuggestion.confidence,
+          priority: rrule === DAILY_RRULE ? DAILY_PRIORITY : DEVIATION_PRIORITY
+        })
+      }
+    }
+    return suggestionStretches.toSorted((a, b) => a.start.localeCompare(b.start))
+  })
+
+  // With auto-apply on, the suggestions at the application's minimum confidence applied. Only the leader applies, so
+  // two instances never apply the same suggestion; another instance notifies the leader.
+  //
+  // They are applied in one batch built from the settings, the stretches and the schedules in force
+  // read under the batch's lock (an auto-apply or a user's edit at the same time waits for it), so
+  // the last auto-apply acts on the last settings. An applied suggestion exactly matching a stretch
+  // is kept, every other one deleted, and the stretches not applied created; the user's own
+  // schedules are never changed. Then every applied suggestion, a kept one too, is moved under all
+  // the user's own.
+  app.decorate('autoApplySuggestions', async (applicationId) => {
+    if (app.notifySuggestionsAutoApply && !app.isScalerLeader()) {
+      await app.notifySuggestionsAutoApply(applicationId)
+      return
+    }
+    const now = Date.now()
+    const createdScheduleIds = await app.saveBuiltScheduleOperations(
+      applicationId,
+      async (schedulesInForce, tx) => {
+        const { planner: plannerSettings } = await app.getApplicationSettings(applicationId, tx)
+        if (!plannerSettings.autoApplySuggestions) {
+          return []
+        }
+        const suggestionStretches = await app.getSuggestionStretches(
+          applicationId,
+          plannerSettings.suggestionMinConfidence,
+          tx
+        )
+        const scheduleOperations = buildSuggestionScheduleOperations({
+          suggestionStretches,
+          schedules: schedulesInForce,
+          now
+        })
+        // (nothing to change: nothing saved, the plan not rebuilt)
+        const prioritizedIds = buildSuggestionsUnderUserPriorities(schedulesInForce)
+        if (scheduleOperations.length === 0 && !prioritizedIds) {
+          return []
+        }
+        return [...scheduleOperations, { op: 'prioritize-suggestions' }]
+      },
+      now
+    )
+    if (createdScheduleIds.length > 0) {
+      app.log.info({ applicationId, createdScheduleIds }, 'suggestions auto-applied')
+    }
+  })
+
+  function canJoinSuggestions (suggestion, nextSuggestion) {
+    // (0 and 1 joined: both suggest a pod)
+    return getSuggestedPods(suggestion) === getSuggestedPods(nextSuggestion) &&
+      suggestion.confidence === nextSuggestion.confidence
+  }
+
+  // One rule's rows as stretches of neighbouring time windows that join, each its rows. Every day's
+  // stretch ending at the day's last window and its stretch starting at the first are one stretch
+  // over midnight; a deviation's windows belong to its own day, so its first and last windows never
+  // join.
+  function buildSuggestionStretches (rrule, ruleSuggestions) {
+    const sortedSuggestions = ruleSuggestions.toSorted((a, b) => a.timeWindowNumber - b.timeWindowNumber)
+    const stretches = []
+    for (const suggestion of sortedSuggestions) {
+      const lastStretch = stretches.at(-1)
+      const lastSuggestion = lastStretch?.at(-1)
+      const isNextTimeWindow = lastSuggestion?.timeWindowNumber === suggestion.timeWindowNumber - 1
+      if (isNextTimeWindow && canJoinSuggestions(lastSuggestion, suggestion)) {
+        lastStretch.push(suggestion)
+      } else {
+        stretches.push([suggestion])
+      }
+    }
+    const firstStretch = stretches[0]
+    const lastStretch = stretches.at(-1)
+    const isJoinedOverMidnight = rrule === DAILY_RRULE &&
+      stretches.length > 1 &&
+      firstStretch[0].timeWindowNumber === 1 &&
+      lastStretch.at(-1).timeWindowNumber === timeWindowsPerDay &&
+      canJoinSuggestions(lastStretch.at(-1), firstStretch[0])
+    if (isJoinedOverMidnight) {
+      stretches.shift()
+      lastStretch.push(...firstStretch)
+    }
+    return stretches
+  }
 }, {
   name: 'suggestions',
-  dependencies: ['env', 'scheduler']
+  dependencies: ['env', 'application-settings', 'schedules']
 })

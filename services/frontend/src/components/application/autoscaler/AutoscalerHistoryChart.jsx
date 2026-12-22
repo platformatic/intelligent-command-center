@@ -5,6 +5,7 @@ import styles from './AutoscalerHistoryChart.module.css'
 import typographyStyles from '~/styles/Typography.module.css'
 import { xMargin, yMargin } from '~/components/metrics/chart_constants.js'
 import { POSITION_ABSOLUTE } from '~/ui-constants'
+import { getD3TimePattern } from '~/utilities/timeFormat'
 
 const AutoscalerHistoryChart = ({
   // We assume the data is an array of objects with a time and a value
@@ -70,7 +71,7 @@ const AutoscalerHistoryChart = ({
         .range([0, width - 2 * xMargin]) // For data visualization
 
       const xAxis = d3.axisBottom(x)
-        .tickFormat(d3.utcFormat('%H:%M:%S'))
+        .tickFormat(d3.utcFormat(getD3TimePattern({ seconds: true })))
         .ticks(4)
 
       svg
@@ -182,7 +183,7 @@ const AutoscalerHistoryChart = ({
           .attr('transform', `translate(${xPos},${y(d0.values[1]) + yMargin})`)
 
         // Prepare the tooltip, ensure timestring is always in the same format
-        const timeString = d3.utcFormat('%H:%M:%S.%L %p')(x0)
+        const timeString = d3.utcFormat(getD3TimePattern({ milliseconds: true }))(x0)
         const valuesData = [{
           label: 'Scaled from:',
           value: d0.values[0]

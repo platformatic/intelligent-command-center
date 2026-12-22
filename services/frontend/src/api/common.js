@@ -1,4 +1,5 @@
-const baseUrl = `${import.meta.env.VITE_API_BASE_URL}`
+// (no import.meta.env under node:test, where the API modules' mappers are tested)
+const baseUrl = `${import.meta.env?.VITE_API_BASE_URL}`
 
 // Like callApi (GET), but returns the row array together with the total row
 // count from the platformatic auto-entity X-Total-Count header (sent when the
@@ -57,6 +58,9 @@ export default async function callApi (service, url, method, body, headers) {
     headers,
     credentials: 'include'
   })
+  // done, with nothing to read
+  if (response.status === 204) return null
+
   let output = null
   if (response.headers.get('content-type').includes('application/json')) {
     output = await response.json()

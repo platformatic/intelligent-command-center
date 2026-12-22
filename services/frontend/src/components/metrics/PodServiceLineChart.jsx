@@ -8,6 +8,7 @@ import colorSetCpu from './cpu.module.css'
 import { xMargin, yMargin, windowInMinutes } from './chart_constants.js'
 import { getTicks } from './utils.js'
 import { POSITION_ABSOLUTE, POSITION_FIXED, DEFAULT_HEIGHT_CHART } from '~/ui-constants'
+import { getD3TimePattern } from '~/utilities/timeFormat'
 
 const PodServiceLineChart = ({
   data,
@@ -71,7 +72,7 @@ const PodServiceLineChart = ({
       const xAxis = d3
         .axisBottom()
         .scale(x)
-        .tickFormat(d3.utcFormat('%H:%M:%S'))
+        .tickFormat(d3.utcFormat(getD3TimePattern({ seconds: true })))
         .ticks(d3.timeSecond.every(labelSecondsInterval))
 
       const yAxis = d3
@@ -181,7 +182,7 @@ const PodServiceLineChart = ({
         }
 
         // Prepare the tooltip
-        const timeString = d3.utcFormat('%H:%M:%S.%L %p')(data.time)
+        const timeString = d3.utcFormat(getD3TimePattern({ milliseconds: true }))(data.time)
 
         const valuesData = data.values.map((v, i) => {
           return {

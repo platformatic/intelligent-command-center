@@ -45,7 +45,8 @@ const schema = {
     PLT_SCALER_DASHBOARD_API_ENABLED: { type: 'boolean', default: false },
     PLT_SCALER_SEED_API_ENABLED: { type: 'boolean', default: false },
     PLT_SCALER_SCHEDULER_ENABLED: { type: 'boolean', default: true },
-    PLT_SCALER_SCHEDULER_TICK_MINUTES: { type: 'number', default: 1 },
+    PLT_SCALER_SUGGESTION_MIN_CONFIDENCE: { type: 'string', enum: ['low', 'medium', 'high'], default: 'medium' },
+    PLT_SCALER_AUTO_APPLY_SUGGESTIONS: { type: 'boolean', default: false },
     PLT_SCALER_TIME_SLOT_MINUTES: { type: 'number', default: 5 },
     PLT_SCALER_TIME_SLOT_TIMEZONE: { type: 'string', default: 'UTC' },
     PLT_SCALER_TIME_WINDOW_MINUTES: { type: 'number', default: 60 },
@@ -53,13 +54,6 @@ const schema = {
     PLT_SCALER_ELU_PERCENTILE: METRIC_PERCENTILE,
     PLT_SCALER_HEAP_PERCENTILE: METRIC_PERCENTILE,
     PLT_SCALER_RPS_PERCENTILE: METRIC_PERCENTILE,
-    PLT_SCALER_PATTERN_PREDICTION_DAYS: { type: 'number', default: 60 },
-    // How many PAST occurrences a suggestion surfaces (its distribution, and the calendar highlight).
-    // The future side needs no limit — it is already bounded by the forecast horizon above.
-    PLT_SCALER_SUGGESTION_OCCURRENCES_LIMIT: { type: 'number', default: 14 },
-    PLT_SCALER_WINDOW_CATEGORIES: { type: 'number', default: 5 },
-    PLT_SCALER_WINDOW_MIN_PODS: { type: 'number', default: 3 },
-    PLT_SCALER_WINDOW_MIN_FRACTION: { type: 'number', default: 0.1 },
     PLT_ICC_SESSION_SECRET: { type: 'string' },
 
     // Scale down of the applications with Durable Objects, see plugins/durable-objects.js. The time the pods to remove

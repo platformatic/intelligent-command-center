@@ -19,12 +19,14 @@ import ExperimentalTag from '@platformatic/ui-components/src/components/Experime
 import typographyStyles from '~/styles/Typography.module.css'
 import commonStyles from '~/styles/CommonStyles.module.css'
 import { downloadFlamegraph } from '~/api/flamegraphs'
+import { getDayjsTimePattern } from '~/utilities/timeFormat'
 
 export default function FlamegraphDetail () {
   const { flamegraph, profile } = useLoaderData()
   function renderFlamegraphDate () {
+    const timePattern = getDayjsTimePattern({ seconds: true })
     return flamegraph.createdAt
-      ? `[${dayjs(flamegraph.createdAt).format('YYYY-MM-DD HH:mm:ss')}]`
+      ? `[${dayjs(flamegraph.createdAt).format(`YYYY-MM-DD ${timePattern}`)}]`
       : 'Unknown'
   }
   async function downloadProfile () {
