@@ -3,7 +3,7 @@ import { DULLS_BACKGROUND_COLOR, ERROR_RED, MARGIN_0, OPACITY_30, RICH_BLACK, TR
 import { Button, HorizontalSeparator } from '@platformatic/ui-components'
 import typographyStyles from '~/styles/Typography.module.css'
 import commonStyles from '~/styles/CommonStyles.module.css'
-import teamsStyles from '~/components/settings/teams/Teams.module.css'
+import teamsStyles from '~/components/settings/Access.module.css'
 import AccessDetails from '~/components/common/AccessDetails'
 import ChangeRoleUser from './ChangeRoleUser'
 import RemoveUser from './RemoveUser'

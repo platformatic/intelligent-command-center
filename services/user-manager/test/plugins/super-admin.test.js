@@ -69,28 +69,3 @@ test('promotes an existing account and is idempotent', async (t) => {
   const promoted = users[0]
   assert.deepEqual(await second.getGrants(promoted), { all: 'admin', apps: {} })
 })
-
-test('reads the super-admins of the OIDC login', async (t) => {
-  t.after(() => { delete process.env.PLT_SSO_ENABLED })
-  process.env.PLT_SSO_ENABLED = 'true'
-  process.env.PLT_USER_MANAGER_SUPER_ADMIN_EMAIL = 'john@doe.com'
-  process.env.PLT_SSO_SUPER_ADMIN_EMAILS = 'Admin@Example.com'
-
-  const server = await getServer(t)
-
-  const found = await server.platformatic.entities.user.find({ orderBy: [{ field: 'email', direction: 'asc' }] })
-  assert.deepEqual(found.map((u) => [u.email, u.role, u.joined]), [
-    ['admin@example.com', 'super-admin', false],
-    ['john@doe.com', 'super-admin', false]
-  ])
-})
-
-test('ignores the super-admins of the OIDC login while it is disabled', async (t) => {
-  process.env.PLT_USER_MANAGER_SUPER_ADMIN_EMAIL = 'john@doe.com'
-  process.env.PLT_SSO_SUPER_ADMIN_EMAILS = 'admin@example.com'
-
-  const server = await getServer(t)
-
-  const found = await server.platformatic.entities.user.find({})
-  assert.deepEqual(found.map((u) => u.email), ['john@doe.com'])
-})

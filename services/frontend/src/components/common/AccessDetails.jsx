@@ -1,7 +1,7 @@
 import React from 'react'
 import typographyStyles from '~/styles/Typography.module.css'
 import commonStyles from '~/styles/CommonStyles.module.css'
-import teamsStyles from '~/components/settings/teams/Teams.module.css'
+import teamsStyles from '~/components/settings/Access.module.css'
 import { effectiveAccessLines, roleLabel, teamScopeLabel } from '~/permissions'
 
 // Read-only view of GET /users/:id/grants: global role, team memberships and

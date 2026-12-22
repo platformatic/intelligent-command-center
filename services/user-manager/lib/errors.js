@@ -66,6 +66,9 @@ const errors = {
   ),
   SsoAccountBoundError: createError(
     `${ERROR_PREFIX}_SSO_ACCOUNT_BOUND`, 'The account of %s logs in with SSO', 403
+  ),
+  SsoNotAvailableError: createError(
+    `${ERROR_PREFIX}_SSO_NOT_AVAILABLE`, 'The OIDC login is not available in the OSS version of ICC', 501
   )
 }
 

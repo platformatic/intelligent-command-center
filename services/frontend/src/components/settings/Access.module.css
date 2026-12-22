@@ -1,0 +1,195 @@
+.container {
+  @apply flex items-center justify-between mb-4;
+}
+.header {
+  @apply flex items-center gap-2 w-full;
+}
+.toolbar {
+  @apply flex items-center gap-2 w-full justify-between mb-4;
+}
+.search {
+  @apply min-w-[16rem];
+}
+.table {
+  @apply w-full;
+}
+.table table {
+  @apply w-full border-collapse text-left;
+}
+.table th {
+  @apply text-xs text-white/50 font-normal py-2 px-3 border-b border-white/10;
+}
+.table td {
+  @apply text-sm text-white/70 py-2 px-3 border-b border-white/5 align-middle;
+}
+.clickableRow {
+  @apply hover:bg-white/5 cursor-pointer;
+}
+.selectedRow {
+  @apply bg-white/10;
+}
+.actions {
+  @apply flex items-center justify-end gap-2;
+}
+.section {
+  @apply flex flex-col gap-y-2 w-full;
+}
+.sectionHeader {
+  @apply flex items-center justify-between gap-2 w-full;
+}
+.chips {
+  @apply flex flex-wrap gap-2;
+}
+.chip {
+  @apply flex items-center gap-x-1 rounded-full px-3 py-1 text-xs text-white border border-white/30;
+}
+.chipRemove {
+  @apply cursor-pointer text-white/70 hover:text-white;
+}
+.picker {
+  @apply flex flex-col gap-y-1 max-h-[16rem] overflow-y-auto w-full border border-white/20 rounded p-2;
+}
+.pickerRow {
+  @apply flex items-center gap-x-2 text-sm text-white py-1 cursor-pointer;
+}
+.notice {
+  @apply rounded px-4 py-2;
+}
+.noticeWarning {
+  background-color: rgba(255, 176, 32, 0.1);
+  border: 1px solid rgba(255, 176, 32, 0.4);
+}
+.noticeError {
+  background-color: rgba(255, 107, 107, 0.12);
+  border: 1px solid rgba(255, 107, 107, 0.4);
+}
+.noticeSuccess {
+  background-color: rgba(33, 250, 144, 0.12);
+  border: 1px solid rgba(33, 250, 144, 0.4);
+}
+.detail {
+  @apply flex flex-col gap-y-6 w-full;
+}
+.muted {
+  @apply text-white/50;
+}
+.link {
+  @apply underline cursor-pointer text-white;
+}
+.list {
+  @apply flex flex-col gap-y-1 list-disc pl-5 text-white/70 text-sm;
+}
+/* Dropdown styled like a bordered button, with a chevron on the right. */
+.select {
+  @apply bg-transparent text-white text-sm border border-solid border-white/70 rounded pl-3 pr-8 py-1 cursor-pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4.5 2.5 8 6l-3.5 3.5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+}
+/* Full-width variant, sized like the form inputs around it. */
+.selectFull {
+  @apply w-full py-2;
+}
+.select:hover {
+  @apply border-white;
+}
+.select option {
+  @apply bg-rich-black text-white;
+}
+/* A section shown as a card: slightly lighter than the modal, as in the
+   user access panel's Teams block. */
+.card {
+  @apply flex flex-col gap-y-2 w-full rounded bg-alternate-rich-black px-3 pt-3 pb-1;
+}
+.card .table th {
+  @apply uppercase tracking-[0.2em] px-0 pt-3 pb-2 border-b-0;
+}
+.card .table td {
+  @apply px-0 py-3 border-b border-solid border-white/10;
+}
+.card .table tr:last-child td {
+  @apply border-b-0;
+}
+.divider {
+  @apply w-full border-0 border-t border-solid border-white/15 m-0;
+}
+.plainList {
+  @apply flex flex-col gap-y-1 list-none p-0 m-0 text-white/70 text-sm;
+}
+.input {
+  @apply bg-rich-black text-white text-sm border border-white/30 rounded px-2 py-1 w-full;
+}
+
+/* The Teams pages: letter-spaced sortable headers, white rows separated by
+   a line, no side padding. Secondary text is white at 70%, as in the design. */
+.listTable th {
+  @apply uppercase tracking-[0.2em] px-0 pt-2 pb-3 border-b-0 whitespace-nowrap text-white/70;
+}
+.listTable td {
+  @apply text-white px-0 py-3 border-b border-solid border-white/15;
+}
+.listTable tr:last-child td {
+  @apply border-b-0;
+}
+.sortButton {
+  @apply flex items-center gap-x-2 bg-transparent border-0 p-0 m-0 cursor-pointer uppercase text-xs text-white/70 hover:text-white;
+  letter-spacing: inherit;
+}
+.rowDescription {
+  @apply text-xs text-white/70 ml-4;
+}
+.count {
+  @apply text-xs font-normal text-white/70 ml-3;
+}
+.detailHeader {
+  @apply flex flex-col gap-y-1 w-full;
+}
+/* The back link and the description start where the team name starts,
+   after the icon of the title (24px and its gap). */
+.back {
+  @apply flex items-center gap-x-1 bg-transparent border-0 p-0 pl-8 cursor-pointer text-xs text-white/70 hover:text-white w-fit;
+}
+.description {
+  @apply text-xs text-white/70 pl-8 mt-1;
+}
+/* One step below the team name (18px), as in the design. */
+.sectionTitle {
+  @apply text-base font-normal text-white whitespace-nowrap;
+}
+/* A line of explanation: the grey of the other secondary text, in the
+   regular weight (the light one reads dimmer). */
+.hint {
+  @apply text-sm font-normal text-white/70;
+}
+.rows {
+  @apply flex flex-col w-full list-none p-0 m-0;
+}
+.row {
+  @apply flex items-center justify-between gap-x-2 text-sm text-white py-2 border-0 border-b border-solid border-white/15;
+}
+.user {
+  @apply flex items-center gap-x-2;
+}
+.avatar {
+  @apply h-6 w-6 rounded-full;
+}
+.userName {
+  @apply cursor-pointer text-white hover:underline;
+}
+.you {
+  @apply text-xs text-white/70 ml-1;
+}
+.selectWide {
+  @apply min-w-[20rem];
+}
+.back svg {
+  @apply opacity-70;
+}
+.back:hover svg {
+  @apply opacity-100;
+}
+.scopeChoice {
+  @apply mt-2 w-full;
+}

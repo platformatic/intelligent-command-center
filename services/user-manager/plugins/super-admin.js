@@ -2,16 +2,21 @@
 'use strict'
 
 const { normalizeEmail } = require('../lib/normalize-email')
+const { loadLoginIdentity } = require('../lib/optional-login-identity')
 
-// Bootstraps super-admins from PLT_USER_MANAGER_SUPER_ADMIN_EMAIL. A missing
-// account is created; an existing one is promoted. Runs after migrations, so
-// an installation left without a super-admin can recover by setting the
-// variable and restarting.
+// Bootstraps super-admins from PLT_USER_MANAGER_SUPER_ADMIN_EMAIL and, where
+// the OIDC login exists, from its own list (see lib/login-identity.js). A
+// missing account is created; an existing one is promoted. Runs after
+// migrations, so an installation left without a super-admin can recover by
+// setting the variable and restarting.
 /** @param {import('fastify').FastifyInstance} fastify */
 module.exports = async function (fastify, opts) {
   const { user: userEntity } = fastify.platformatic.entities
   const { db, sql } = fastify.platformatic
-  const superAdminEmails = fastify.config.PLT_USER_MANAGER_SUPER_ADMIN_EMAIL?.split(',') ?? []
+  const superAdminEmails = [
+    ...(fastify.config.PLT_USER_MANAGER_SUPER_ADMIN_EMAIL?.split(',') ?? []),
+    ...(loadLoginIdentity()?.ssoSuperAdminEmails(fastify.config) ?? [])
+  ]
 
   for (const rawEmail of superAdminEmails) {
     const email = normalizeEmail(rawEmail)

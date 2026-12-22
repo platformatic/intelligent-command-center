@@ -18,21 +18,21 @@ function render (logins) {
 }
 
 test('the provider buttons come first, the development login on its own row', () => {
-  const html = render('sso,dev,github')
+  const html = render('google,dev,github')
 
-  const sso = html.indexOf('alt="Log in with SSO"')
+  const google = html.indexOf('alt="Log in with Google"')
   const github = html.indexOf('alt="Log in with GitHub"')
   const devRow = html.indexOf('data-testid="dev-login"')
-  expect(sso).toBeGreaterThan(-1)
-  expect(github).toBeGreaterThan(sso)
+  expect(google).toBeGreaterThan(-1)
+  expect(github).toBeGreaterThan(google)
   expect(devRow).toBeGreaterThan(github)
   expect(html.indexOf('name="devLoginEmail"')).toBeGreaterThan(devRow)
 })
 
 test('without dev there is no development row', () => {
-  const html = render('sso')
+  const html = render('github')
 
-  expect(html).toContain('alt="Log in with SSO"')
+  expect(html).toContain('alt="Log in with GitHub"')
   expect(html).not.toContain('data-testid="dev-login"')
   expect(html).not.toContain('Development only')
 })

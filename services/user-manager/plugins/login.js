@@ -3,9 +3,11 @@
 
 const {
   UnknownUserError,
-  SsoAccountBoundError
+  SsoAccountBoundError,
+  SsoNotAvailableError
 } = require('../lib/errors')
 const { normalizeEmail } = require('../lib/normalize-email')
+const { loadLoginIdentity } = require('../lib/optional-login-identity')
 
 // The session keeps only the identity. Role and grants are reloaded on every
 // request by /authorize, so changes apply without a new login.
@@ -16,6 +18,12 @@ function sessionUserOf (user) {
 /** @param {import('fastify').FastifyInstance} fastify */
 module.exports = async function (fastify, opts) {
   const { db, sql, entities } = fastify.platformatic
+  const loginIdentity = loadLoginIdentity()
+  const loginWithIdentity = loginIdentity
+    ? loginIdentity.createLoginWithIdentity(fastify)
+    : async () => {
+      throw new SsoNotAvailableError()
+    }
 
   // GitHub and Google: the account is found by email. An account bound to an
   // OIDC identity is not: its email may have been reassigned since.
@@ -59,8 +67,9 @@ module.exports = async function (fastify, opts) {
     }
   }, async (req) => {
     const body = { ...req.body, email: normalizeEmail(req.body.email) || undefined }
-    if (body.identity) throw new Error('The OIDC login is not available in the OSS version of ICC')
-    const user = await loginWithEmail(body)
+    const user = body.identity
+      ? await loginWithIdentity(body)
+      : await loginWithEmail(body)
 
     req.session.set('user', sessionUserOf(user))
     return user

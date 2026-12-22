@@ -110,7 +110,7 @@ describe('mutating controls on a visible Watt', () => {
     expect(render(<SuggestionCard appId='app1' suggestion={suggestion} />)).not.toMatch(/disabled=""[^>]*>Accept/)
   })
 
-  test('the Watt settings hide the Danger Zone from viewers and list the teams with access', async () => {
+  test('the Watt settings hide the Danger Zone from viewers', async () => {
     const routes = [{
       id: 'appRoot',
       path: '/watts/:applicationId',
@@ -119,7 +119,6 @@ describe('mutating controls on a visible Watt', () => {
     }]
     setUser(viewer)
     const asViewer = await renderRoutes(routes, '/watts/app1/settings')
-    expect(asViewer).toContain('Teams with access')
     expect(asViewer).not.toContain('Danger Zone')
 
     setUser(appAdmin)

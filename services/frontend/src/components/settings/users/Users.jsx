@@ -3,7 +3,7 @@ import { WHITE, RICH_BLACK, DULLS_BACKGROUND_COLOR, TRANSPARENT, MODAL_POPUP_V2,
 import typographyStyles from '~/styles/Typography.module.css'
 import commonStyles from '~/styles/CommonStyles.module.css'
 import styles from './Users.module.css'
-import teamsStyles from '~/components/settings/teams/Teams.module.css'
+import teamsStyles from '~/components/settings/Access.module.css'
 import Icons from '@platformatic/ui-components/src/components/icons'
 import { BorderedBox, Button, Modal, SearchBarV2 } from '@platformatic/ui-components'
 import Forms from '@platformatic/ui-components/src/components/forms'

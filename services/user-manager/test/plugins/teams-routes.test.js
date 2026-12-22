@@ -2,106 +2,21 @@
 
 const { test } = require('node:test')
 const assert = require('node:assert')
-const {
-  getServer,
-  createUser,
-  createTeam,
-  startMocks,
-  xUser,
-  superAdminPrincipal,
-  userPrincipal
-} = require('../helper')
+const { getServer, createUser, createTeam, xUser, superAdminPrincipal } = require('../helper')
+const { setup, APP_A } = require('./teams-fixture')
 
-const APP_A = '6f0c2b4e-8f56-4a2b-9a57-1a2f6c1f4b10'
-const APP_B = '0b8f5d3c-2e4a-4c7b-8f1d-9a6e5c4b3a21'
-const APP_UNKNOWN = '9d7c6b5a-4e3f-4a2b-8c1d-0e9f8a7b6c5d'
-
-async function setup (t, { emails = false } = {}) {
-  const mocks = await startMocks(t, { activeApplicationIds: [APP_A, APP_B] })
-  if (emails) {
-    process.env.PLT_USER_MANAGER_SEND_INVITE_EMAILS = 'true'
-    t.after(() => { delete process.env.PLT_USER_MANAGER_SEND_INVITE_EMAILS })
-  }
-  const server = await getServer(t)
-  const sent = []
-  server.setInviteEmailSender(async (email) => {
-    sent.push(email)
-    return { success: true }
-  })
-
-  const superAdmin = await createUser(server, { email: 'sa@icc.dev', role: 'super-admin' })
-  const teamAdmin = await createUser(server, { email: 'team-admin@icc.dev' })
-  const viewer = await createUser(server, { email: 'viewer@icc.dev' })
-  const team = await createTeam(server, {
-    name: 'billing',
-    applicationIds: [APP_A],
-    members: [{ user: teamAdmin, role: 'admin' }, { user: viewer, role: 'viewer' }]
-  })
-
-  function as (user, grants) {
-    const principal = user.role === 'super-admin' ? superAdminPrincipal(user) : userPrincipal(user, grants)
-    return (method, url, body) => server.inject({
-      method,
-      url,
-      headers: {
-        'x-user': xUser(principal),
-        ...(body !== undefined ? { 'content-type': 'application/json' } : {})
-      },
-      body: body !== undefined ? JSON.stringify(body) : undefined
-    })
-  }
-
-  return {
-    server,
-    mocks,
-    sent,
-    team,
-    users: { superAdmin, teamAdmin, viewer },
-    sa: as(superAdmin),
-    admin: as(teamAdmin, { all: null, apps: { [APP_A]: 'admin' } }),
-    view: as(viewer, { all: null, apps: { [APP_A]: 'viewer' } })
-  }
-}
-
-test('team CRUD is super-admin only', async (t) => {
-  const { sa, admin, view, team, mocks } = await setup(t)
+test('the members of a team are super-admin only', async (t) => {
+  const { admin, view, team } = await setup(t)
 
   for (const call of [admin, view]) {
-    assert.equal((await call('POST', '/teams', { name: 'x' })).statusCode, 403)
-    assert.equal((await call('PUT', `/teams/${team.id}`, { name: 'x' })).statusCode, 403)
-    assert.equal((await call('DELETE', `/teams/${team.id}`)).statusCode, 403)
     assert.equal((await call('GET', `/teams/${team.id}/members`)).statusCode, 403)
+    assert.equal((await call('POST', `/teams/${team.id}/members`, { userId: team.id, role: 'viewer' })).statusCode, 403)
   }
-
-  const created = await sa('POST', '/teams', { name: ' ops ', description: 'Operations', applicationIds: [APP_A, APP_B] })
-  assert.equal(created.statusCode, 200)
-  const ops = created.json()
-  assert.equal(ops.name, 'ops')
-  assert.equal(ops.allApplications, false)
-  assert.equal(ops.applicationsCount, 2)
-  assert.equal(ops.membersCount, 0)
-
-  assert.equal((await sa('POST', '/teams', { name: 'ops' })).statusCode, 409)
-  assert.equal((await sa('POST', '/teams', { name: 'bad', applicationIds: [APP_UNKNOWN] })).statusCode, 400)
-
-  const updated = await sa('PUT', `/teams/${ops.id}`, { name: 'operations', allApplications: true })
-  assert.equal(updated.statusCode, 200)
-  assert.equal(updated.json().name, 'operations')
-  assert.equal(updated.json().allApplications, true)
-
-  const deleted = await sa('DELETE', `/teams/${ops.id}`)
-  assert.equal(deleted.statusCode, 200)
-  assert.equal((await sa('GET', `/teams/${ops.id}`)).statusCode, 404)
-
-  const types = mocks.events.map((e) => e.type)
-  assert.deepEqual(types, ['TEAM_CREATE', 'TEAM_UPDATE', 'TEAM_DELETE'])
-  assert.equal(mocks.events[0].targetId, ops.id)
-  assert.equal(mocks.events[0].username, 'sa')
 })
 
 test('team list shows only the caller teams unless super-admin', async (t) => {
-  const { sa, view, team } = await setup(t)
-  await sa('POST', '/teams', { name: 'other' })
+  const { server, sa, view, team } = await setup(t)
+  await createTeam(server, { name: 'other' })
 
   const all = (await sa('GET', '/teams')).json()
   assert.deepEqual(all.map((t) => t.name), ['billing', 'Default', 'other'])
@@ -151,32 +66,6 @@ test('membership changes update grants and emit events', async (t) => {
   ])
 })
 
-test('Watt assignments', async (t) => {
-  const { server, sa, admin, team, users, mocks } = await setup(t)
-
-  assert.equal((await admin('POST', `/teams/${team.id}/applications/${APP_B}`)).statusCode, 403)
-
-  const replaced = await sa('PUT', `/teams/${team.id}/applications`, { applicationIds: [APP_B] })
-  assert.deepEqual(replaced.json(), { allApplications: false, applicationIds: [APP_B] })
-  assert.deepEqual(await server.getGrants(users.viewer), { all: null, apps: { [APP_B]: 'viewer' } })
-
-  const added = await sa('POST', `/teams/${team.id}/applications/${APP_A}`)
-  assert.deepEqual(added.json().applicationIds.sort(), [APP_A, APP_B].sort())
-
-  const removed = await sa('DELETE', `/teams/${team.id}/applications/${APP_B}`)
-  assert.deepEqual(removed.json().applicationIds, [APP_A])
-
-  assert.equal((await sa('POST', `/teams/${team.id}/applications/${APP_UNKNOWN}`)).statusCode, 400)
-
-  const assignEvents = mocks.events.filter((e) => e.type.startsWith('TEAM_APPLICATION'))
-  assert.deepEqual(assignEvents.map((e) => [e.type, e.applicationId]), [
-    ['TEAM_APPLICATION_ASSIGN', APP_B],
-    ['TEAM_APPLICATION_UNASSIGN', APP_A],
-    ['TEAM_APPLICATION_ASSIGN', APP_A],
-    ['TEAM_APPLICATION_UNASSIGN', APP_B]
-  ])
-})
-
 test('user grants lookup: self or super-admin', async (t) => {
   const { sa, view, users, server } = await setup(t)
   await createTeam(server, { name: 'all-viewers', allApplications: true, members: [{ user: users.viewer, role: 'viewer' }] })
@@ -195,27 +84,6 @@ test('user grants lookup: self or super-admin', async (t) => {
   const other = await sa('GET', `/users/${users.teamAdmin.id}/grants`)
   assert.deepEqual(other.json().grants, { all: null, apps: { [APP_A]: 'admin' } })
   assert.deepEqual(other.json().sources.apps, { [APP_A]: ['billing'] })
-})
-
-test('teams with access to a Watt', async (t) => {
-  const { view, server, users } = await setup(t)
-  await createTeam(server, { name: 'everyone', allApplications: true })
-
-  const res = await view('GET', `/applications/${APP_A}/teams`)
-  assert.equal(res.statusCode, 200)
-  assert.deepEqual(res.json().map((t) => t.name), ['Default', 'everyone', 'billing'])
-
-  const denied = await view('GET', `/applications/${APP_B}/teams`)
-  assert.equal(denied.statusCode, 403)
-
-  const none = await createUser(server, { email: 'none@icc.dev' })
-  const noneRes = await server.inject({
-    method: 'GET',
-    url: `/applications/${APP_A}/teams`,
-    headers: { 'x-user': xUser(userPrincipal(none)) }
-  })
-  assert.equal(noneRes.statusCode, 403)
-  assert.ok(users)
 })
 
 test('grants summary is super-admin only and has every Users table field', async (t) => {
@@ -406,8 +274,8 @@ test('invitation routes are super-admin only', async (t) => {
   assert.equal((await admin('POST', `/teams/${team.id}/invitations`, { email: 'x@example.com', role: 'viewer' })).statusCode, 403)
 })
 
-test('user, team and membership changes signal open browsers', async (t) => {
-  const { sa, server, mocks, users } = await setup(t)
+test('user and membership changes signal open browsers', async (t) => {
+  const { sa, server, mocks, users, team } = await setup(t)
   const { setTimeout: sleep } = require('node:timers/promises')
 
   async function signals () {
@@ -429,14 +297,8 @@ test('user, team and membership changes signal open browsers', async (t) => {
   await sa('POST', '/users/invitations', { email: 'signal@example.com' })
   assert.equal(await signals(), 1, 'invited user')
 
-  const created = await sa('POST', '/teams', { name: 'signal-team', applicationIds: [APP_A, APP_B] })
-  assert.equal(await signals(), 1, 'team with two Watts is one signal')
-
-  await sa('POST', `/teams/${created.json().id}/members`, { userId: users.viewer.id, role: 'viewer' })
-  assert.equal(await signals(), 1, 'member added')
-
-  await sa('DELETE', `/teams/${created.json().id}`)
-  assert.equal(await signals(), 1, 'team deleted')
+  await sa('PUT', `/teams/${team.id}/members/${users.viewer.id}`, { role: 'admin' })
+  assert.equal(await signals(), 1, 'member role changed')
 
   await server.inject({ method: 'DELETE', url: `/users/${users.viewer.id}`, headers: { 'x-user': xUser(superAdminPrincipal(users.superAdmin)) } })
   assert.equal(await signals(), 1, 'user removed')
